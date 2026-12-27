@@ -2011,6 +2011,7 @@ class AdminCommandReceiver : BroadcastReceiver() {
         const val ACTION_START_CALL = "io.echomuse.app.ACTION_START_CALL"
         const val ACTION_HANGUP = "io.echomuse.app.ACTION_HANGUP"
         const val ACTION_TOGGLE_WAKEWORD = "io.echomuse.app.ACTION_TOGGLE_WAKEWORD"
+        const val ACTION_CONFIG_INTEGRATIONS = "io.echomuse.app.ACTION_CONFIG_INTEGRATIONS"
 
         internal fun startCall(intent: Intent, start: (String?) -> Boolean): Boolean {
             if (!intent.hasExtra("thread_id")) return start(null)
@@ -2060,6 +2061,25 @@ class AdminCommandReceiver : BroadcastReceiver() {
                 EchoMuseRuntime.setWakeWordEnabled(next)
                 resultCode = 0
                 resultData = "OK: wakeWordEnabled=$next"
+            }
+            ACTION_CONFIG_INTEGRATIONS -> {
+                val cur = IntegrationSettings.load(context)
+                val updated = cur.copy(
+                    haUrl = intent.getStringExtra("ha_url")?.trim() ?: cur.haUrl,
+                    haToken = intent.getStringExtra("ha_token")?.trim() ?: cur.haToken,
+                    haWeatherEntity = intent.getStringExtra("ha_weather")?.trim() ?: cur.haWeatherEntity,
+                    haMediaEntity = intent.getStringExtra("ha_media")?.trim() ?: cur.haMediaEntity,
+                    haQuickEntities = intent.getStringExtra("ha_quick")?.let { raw ->
+                        raw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    } ?: cur.haQuickEntities,
+                    haActionsEnabled = if (intent.hasExtra("ha_actions")) intent.getBooleanExtra("ha_actions", cur.haActionsEnabled) else cur.haActionsEnabled,
+                    haEventsEnabled = if (intent.hasExtra("ha_events")) intent.getBooleanExtra("ha_events", cur.haEventsEnabled) else cur.haEventsEnabled,
+                    metersKey = intent.getStringExtra("meters_key")?.trim() ?: cur.metersKey,
+                    micGainDb = if (intent.hasExtra("mic_gain_db")) intent.getIntExtra("mic_gain_db", cur.micGainDb).coerceIn(0, 15) else cur.micGainDb,
+                )
+                EchoMuseRuntime.applyConfigChanges(context, updated)
+                resultCode = 0
+                resultData = "OK: ha=${updated.haUrl.isNotBlank()} actions=${updated.haActionsEnabled} meters=${updated.metersKey.isNotBlank()}"
             }
             "io.echomuse.app.ACTION_PREVIEW_UI" -> {
                 val mode = intent.getStringExtra("mode") ?: "reset"
