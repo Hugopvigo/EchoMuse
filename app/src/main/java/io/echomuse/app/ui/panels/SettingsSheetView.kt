@@ -15,11 +15,14 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import io.echomuse.app.BuildConfig
+import io.echomuse.app.R
 import io.echomuse.app.alarms.Alarm
 import io.echomuse.app.alarms.AlarmScheduler
 import io.echomuse.app.audio.MicPreampProcessor
 import io.echomuse.app.integrations.EchoMuseConfig
 import io.echomuse.app.integrations.IntegrationSettings
+import io.echomuse.app.service.AppLocale
+import io.echomuse.app.service.ChatTargets
 import io.echomuse.app.service.EchoMuseRuntime
 import io.echomuse.app.service.EchoMuseUiState
 import io.echomuse.app.service.WakeTest
@@ -33,12 +36,12 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Locale
 
-enum class SettingsCategory(val title: String) {
-    MUSE_VOICE("Muse y Voz"),
-    DISPLAY("Pantalla"),
-    HOME_ASSISTANT("Home Assistant"),
-    ALARMS("Alarmas"),
-    SYSTEM("Meters y Sistema"),
+enum class SettingsCategory(val titleRes: Int) {
+    MUSE_VOICE(R.string.settings_cat_muse_voice),
+    DISPLAY(R.string.settings_cat_display),
+    HOME_ASSISTANT(R.string.settings_cat_ha),
+    ALARMS(R.string.settings_cat_alarms),
+    SYSTEM(R.string.settings_cat_system),
 }
 
 /**
@@ -54,6 +57,7 @@ class SettingsSheetView(
     private val onOpenRepair: () -> Unit,
     private val onOpenTokenDialog: () -> Unit,
     private val onConfigUpdated: (EchoMuseConfig) -> Unit,
+    private val onLanguageChanged: () -> Unit = {},
 ) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -95,14 +99,14 @@ class SettingsSheetView(
             setBackgroundColor(0xFF11192C.toInt())
         }
         val title = TextView(context).apply {
-            text = "Ajustes · EchoMuse"
+            text = context.getString(R.string.settings_sheet_title)
             textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFF4F7FC.toInt())
         }
         header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
-        val closeBtn = chipButton("✕ Cerrar", active = false) { onClose() }
+        val closeBtn = chipButton(context.getString(R.string.settings_sheet_close), active = false) { onClose() }
         header.addView(closeBtn)
         outer.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -118,7 +122,7 @@ class SettingsSheetView(
         }
         for (cat in SettingsCategory.values()) {
             val btn = TextView(context).apply {
-                text = cat.title
+                text = context.getString(cat.titleRes)
                 textSize = 15f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -203,18 +207,18 @@ class SettingsSheetView(
         val cfg = IntegrationSettings.load(context)
 
         // Conversation card
-        val convCard = card("Conversación")
-        val chatRow = row("Destino de chat")
-        val chatBtn = chipButton("Principal ▾", active = false) { onOpenChatPicker() }
+        val convCard = card(context.getString(R.string.settings_group_chat))
+        val chatRow = row(context.getString(R.string.settings_row_chat))
+        val chatBtn = chipButton("${context.getString(R.string.chat_main)} ▾", active = false) { onOpenChatPicker() }
         chatValueView = chatBtn
         chatRow.addView(chatBtn)
         convCard.addView(chatRow)
 
-        val modeRow = row("Modo de llamada")
-        val voiceBtn = chipButton("Voz", active = !latestState.videoCallEnabled) {
+        val modeRow = row(context.getString(R.string.settings_row_call_mode))
+        val voiceBtn = chipButton(context.getString(R.string.settings_mode_voice), active = !latestState.videoCallEnabled) {
             if (latestState.videoCallEnabled) EchoMuseRuntime.toggleVideoCallMode()
         }
-        val videoBtn = chipButton("Vídeo", active = latestState.videoCallEnabled) {
+        val videoBtn = chipButton(context.getString(R.string.settings_mode_video), active = latestState.videoCallEnabled) {
             if (!latestState.videoCallEnabled) EchoMuseRuntime.toggleVideoCallMode()
         }
         voiceBtnView = voiceBtn
@@ -226,8 +230,8 @@ class SettingsSheetView(
         contentBox.addView(convCard)
 
         // Hey Muse & Mic Preamp card
-        val wakeCard = card("Hey Muse y Micrófono")
-        val wakeRow = row("Activar por voz (\"Hey Muse\")")
+        val wakeCard = card(context.getString(R.string.settings_card_wake_mic))
+        val wakeRow = row(context.getString(R.string.settings_row_wake_voice))
         val sw = Switch(context).apply {
             isChecked = latestState.wakeWordEnabled
             setOnCheckedChangeListener { _, checked ->
@@ -240,14 +244,14 @@ class SettingsSheetView(
         wakeRow.addView(sw)
         wakeCard.addView(wakeRow)
 
-        val sensRow = row("Calibrar sensibilidad (Prueba 3 s)")
-        val sensBtn = chipButton("Normal ›", active = true) { onOpenWakeTuning() }
+        val sensRow = row(context.getString(R.string.settings_row_calibrate_3s))
+        val sensBtn = chipButton("${context.getString(R.string.settings_sensitivity_default)} ›", active = true) { onOpenWakeTuning() }
         sensitivityValueView = sensBtn
         sensRow.addView(sensBtn)
         wakeCard.addView(sensRow)
 
         val currentGain = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
-        val gainRow = row("Ganancia Preamp Micro (Echo Show Gen1 = +6 dB)")
+        val gainRow = row(context.getString(R.string.settings_row_mic_preamp))
         val minusBtn = chipButton("−", active = false) {
             val c = IntegrationSettings.load(context)
             val g = ((if (c.micGainDb >= 0) c.micGainDb else MicPreampProcessor.defaultGainDbForDevice()) - 1).coerceIn(0, 15)
@@ -275,21 +279,21 @@ class SettingsSheetView(
         contentBox.addView(wakeCard)
 
         // Connection card
-        val connCard = card("Conexión Muse")
-        val pairRow = row("Vinculación Bluetooth")
+        val connCard = card(context.getString(R.string.settings_card_muse_link))
+        val pairRow = row(context.getString(R.string.settings_row_pairing))
         val pairTxt = subtitleText("")
         pairStatusView = pairTxt
         pairRow.addView(pairTxt)
         pairRow.addView(spacer(10))
-        pairRow.addView(chipButton("Revincular", active = false) { onOpenRepair() })
+        pairRow.addView(chipButton(context.getString(R.string.settings_action_repair), active = false) { onOpenRepair() })
         connCard.addView(pairRow)
 
-        val tokRow = row("Token SDK")
+        val tokRow = row(context.getString(R.string.settings_row_token))
         val tokTxt = subtitleText("")
         tokenStatusView = tokTxt
         tokRow.addView(tokTxt)
         tokRow.addView(spacer(10))
-        tokRow.addView(chipButton("Cambiar", active = false) { onOpenTokenDialog() })
+        tokRow.addView(chipButton(context.getString(R.string.settings_action_change), active = false) { onOpenTokenDialog() })
         connCard.addView(tokRow)
         contentBox.addView(connCard)
 
@@ -298,15 +302,24 @@ class SettingsSheetView(
 
     private fun refreshMuseVoiceDynamicViews() {
         val st = latestState
-        chatValueView?.text = "${st.chats?.selected ?: "Principal"} ▾"
+        val selectedChat = st.chats?.selected
+        val chatDisplay = if (selectedChat == null || selectedChat == ChatTargets.MAIN) {
+            context.getString(R.string.chat_main)
+        } else {
+            selectedChat
+        }
+        chatValueView?.text = "$chatDisplay ▾"
         wakeSwitchView?.let { sw ->
             if (sw.isChecked != st.wakeWordEnabled) sw.isChecked = st.wakeWordEnabled
         }
         val sensLabel = when (st.wakeThreshold) {
-            WakeTest.LOW -> "Baja"
-            WakeTest.DEFAULT -> "Normal"
-            WakeTest.HIGH -> "Alta"
-            else -> "Manual ${String.format(Locale.ROOT, "%.2f", st.wakeThreshold / 100f)}"
+            WakeTest.LOW -> context.getString(R.string.settings_sensitivity_low)
+            WakeTest.DEFAULT -> context.getString(R.string.settings_sensitivity_default)
+            WakeTest.HIGH -> context.getString(R.string.settings_sensitivity_high)
+            else -> context.getString(
+                R.string.settings_sensitivity_custom,
+                String.format(Locale.ROOT, "%.2f", st.wakeThreshold / 100f),
+            )
         }
         sensitivityValueView?.text = "$sensLabel ›"
         sensitivityValueView?.isEnabled = st.wakeWordEnabled
@@ -314,23 +327,58 @@ class SettingsSheetView(
         styleChip(voiceBtnView, !st.videoCallEnabled)
         styleChip(videoBtnView, st.videoCallEnabled)
         pairStatusView?.text = if (st.isPaired) {
-            "${st.bleName} · ${if (st.linkConnected) "Conectado" else "Desconectado"}"
+            val connText = if (st.linkConnected) {
+                context.getString(R.string.settings_status_connected)
+            } else {
+                context.getString(R.string.settings_pair_disconnected)
+            }
+            "${st.bleName} · $connText"
         } else {
-            "Sin vincular"
+            context.getString(R.string.status_unpaired)
         }
-        tokenStatusView?.text = if (st.hasSdkToken) "Registrado" else "No configurado"
+        tokenStatusView?.text = if (st.hasSdkToken) {
+            context.getString(R.string.settings_token_registered)
+        } else {
+            context.getString(R.string.settings_token_unregistered)
+        }
     }
 
     private fun buildDisplayTab() {
         val cfg = IntegrationSettings.load(context)
         val currentStyle = runCatching { ClockStyle.valueOf(cfg.clockStyle) }.getOrDefault(ClockStyle.DASHBOARD)
         val currentSkin = runCatching { ClockSkin.valueOf(cfg.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
+        val currentLang = AppLocale.normalize(cfg.appLanguage)
 
-        val styleCard = card("Estilo de Reloj en Standby (o desliza lateralmente)")
+        val langCard = card(context.getString(R.string.settings_card_language))
+        val langRow = flowRow()
+        val langOptions = listOf(
+            AppLocale.SYSTEM to context.getString(R.string.settings_lang_system),
+            AppLocale.SPANISH to context.getString(R.string.settings_lang_es),
+            AppLocale.ENGLISH to context.getString(R.string.settings_lang_en),
+        )
+        for ((code, label) in langOptions) {
+            langRow.addView(
+                chipButton(label, active = currentLang == code) {
+                    if (currentLang != code) {
+                        saveAndNotify(IntegrationSettings.load(context).copy(appLanguage = code))
+                        onLanguageChanged()
+                    }
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { rightMargin = dp(10) }
+                },
+            )
+        }
+        langCard.addView(langRow)
+        contentBox.addView(langCard)
+
+        val styleCard = card(context.getString(R.string.settings_card_clock_style))
         val styleWrap = flowRow()
         for (style in ClockStyle.values()) {
             styleWrap.addView(
-                chipButton(style.name.replace('_', ' '), active = style == currentStyle) {
+                chipButton(formatEnumDisplayName(style.name), active = style == currentStyle) {
                     saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = style.name))
                     rebuildContent()
                 }.apply {
@@ -347,11 +395,11 @@ class SettingsSheetView(
         })
         contentBox.addView(styleCard)
 
-        val skinCard = card("Tema / Paleta (TECHO5)")
+        val skinCard = card(context.getString(R.string.settings_card_clock_skin))
         val skinWrap = flowRow()
         for (skin in ClockSkin.values()) {
             skinWrap.addView(
-                chipButton(skin.name.replace('_', ' '), active = skin == currentSkin) {
+                chipButton(formatEnumDisplayName(skin.name), active = skin == currentSkin) {
                     saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = skin.name))
                     rebuildContent()
                 }.apply {
@@ -368,11 +416,11 @@ class SettingsSheetView(
         })
         contentBox.addView(skinCard)
 
-        val optCard = card("Comportamiento de Pantalla")
-        optCard.addView(toggleRow("Modo noche rojo automático (sensor de luz)", cfg.autoNightLight) { checked ->
+        val optCard = card(context.getString(R.string.settings_card_screen_behavior))
+        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_auto_night), cfg.autoNightLight) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(autoNightLight = checked))
         })
-        optCard.addView(toggleRow("Modo Kiosk Launcher (Home del Echo Show)", cfg.kioskLauncherEnabled) { checked ->
+        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_kiosk), cfg.kioskLauncherEnabled) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(kioskLauncherEnabled = checked))
         })
         contentBox.addView(optCard)
@@ -380,14 +428,14 @@ class SettingsSheetView(
 
     private fun buildHomeAssistantTab() {
         val cfg = IntegrationSettings.load(context)
-        val haCard = card("Conexión Home Assistant (Kotlin nativo)")
+        val haCard = card(context.getString(R.string.settings_card_ha_native))
 
-        val urlInput = inputField("URL (ej. http://192.168.1.50:8123)", cfg.haUrl)
-        val tokenInput = inputField("Long-Lived Access Token", cfg.haToken, secret = true)
-        val weatherInput = inputField("Entidad Clima (ej. weather.forecast_home)", cfg.haWeatherEntity)
-        val mediaInput = inputField("Entidad Media / Spotify (ej. media_player.spotify)", cfg.haMediaEntity)
-        val quickInput = inputField("Entidades rápidas Drawer (coma: light.salon,switch.mesa)", cfg.haQuickEntities.joinToString(","))
-        val watchedInput = inputField("Entidades vigiladas para eventos (opcional)", cfg.haWatchedEntities.joinToString(","))
+        val urlInput = inputField(context.getString(R.string.settings_ha_hint_url), cfg.haUrl)
+        val tokenInput = inputField(context.getString(R.string.settings_ha_hint_token), cfg.haToken, secret = true)
+        val weatherInput = inputField(context.getString(R.string.settings_ha_hint_weather), cfg.haWeatherEntity)
+        val mediaInput = inputField(context.getString(R.string.settings_ha_hint_media), cfg.haMediaEntity)
+        val quickInput = inputField(context.getString(R.string.settings_ha_hint_quick), cfg.haQuickEntities.joinToString(","))
+        val watchedInput = inputField(context.getString(R.string.settings_ha_hint_watched), cfg.haWatchedEntities.joinToString(","))
 
         haCard.addView(urlInput)
         haCard.addView(tokenInput)
@@ -398,17 +446,21 @@ class SettingsSheetView(
 
         var actionsEnabled = cfg.haActionsEnabled
         var eventsEnabled = cfg.haEventsEnabled
-        haCard.addView(toggleRow("Permitir que Muse controle entidades (home.call)", actionsEnabled) { actionsEnabled = it })
-        haCard.addView(toggleRow("Escuchar cambios de estado en vivo (WebSocket)", eventsEnabled) { eventsEnabled = it })
+        haCard.addView(toggleRow(context.getString(R.string.settings_ha_toggle_actions), actionsEnabled) { actionsEnabled = it })
+        haCard.addView(toggleRow(context.getString(R.string.settings_ha_toggle_events), eventsEnabled) { eventsEnabled = it })
 
         val statusOut = subtitleText(
-            if (EchoMuseRuntime.haClient?.connectedFlow?.value == true) "WebSocket conectado" else "Sin probar todavía",
+            if (EchoMuseRuntime.haClient?.connectedFlow?.value == true) {
+                context.getString(R.string.settings_ha_ws_connected)
+            } else {
+                context.getString(R.string.settings_ha_not_tested)
+            },
         ).apply { setPadding(0, dp(6), 0, dp(10)) }
         haCard.addView(statusOut)
 
         val actionsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         actionsRow.addView(
-            chipButton("Guardar Home Assistant", active = true) {
+            chipButton(context.getString(R.string.settings_ha_save), active = true) {
                 val updated = IntegrationSettings.load(context).copy(
                     haUrl = urlInput.text.toString().trim(),
                     haToken = tokenInput.text.toString().trim(),
@@ -420,13 +472,13 @@ class SettingsSheetView(
                     haEventsEnabled = eventsEnabled,
                 )
                 saveAndNotify(updated)
-                statusOut.text = "Guardado. Reconectando…"
-                Toast.makeText(context, "Home Assistant guardado", Toast.LENGTH_SHORT).show()
+                statusOut.text = context.getString(R.string.settings_ha_saved_reconnecting)
+                Toast.makeText(context, R.string.settings_ha_saved_toast, Toast.LENGTH_SHORT).show()
             },
         )
         actionsRow.addView(spacer(12))
         actionsRow.addView(
-            chipButton("Probar conexión", active = false) {
+            chipButton(context.getString(R.string.settings_ha_test), active = false) {
                 val updated = IntegrationSettings.load(context).copy(
                     haUrl = urlInput.text.toString().trim(),
                     haToken = tokenInput.text.toString().trim(),
@@ -438,14 +490,24 @@ class SettingsSheetView(
                     haEventsEnabled = eventsEnabled,
                 )
                 saveAndNotify(updated)
-                statusOut.text = "Probando conexión…"
+                statusOut.text = context.getString(R.string.settings_ha_testing)
                 uiScope.launch {
                     val result = withContext(Dispatchers.IO) {
                         runCatching { EchoMuseRuntime.haClient?.status() }
                     }
                     statusOut.text = result.fold(
-                        onSuccess = { json -> "✓ Conectado (${json?.optString("message").orEmpty().ifEmpty { "API OK" }})" },
-                        onFailure = { err -> "✕ Error: ${err.message ?: err.javaClass.simpleName}" },
+                        onSuccess = { json ->
+                            context.getString(
+                                R.string.settings_ha_test_ok,
+                                json?.optString("message").orEmpty().ifEmpty { "API OK" },
+                            )
+                        },
+                        onFailure = { err ->
+                            context.getString(
+                                R.string.settings_ha_test_err,
+                                err.message ?: err.javaClass.simpleName,
+                            )
+                        },
                     )
                 }
             },
@@ -456,8 +518,8 @@ class SettingsSheetView(
 
     private fun buildAlarmsTab() {
         val cfg = IntegrationSettings.load(context)
-        val callCard = card("Llamadas Entrantes de Muse y Pruebas Rápidas")
-        callCard.addView(toggleRow("Permitir que Muse llame a este dispositivo (call.request)", cfg.allowMuseCalls) { checked ->
+        val callCard = card(context.getString(R.string.settings_card_calls_tests))
+        callCard.addView(toggleRow(context.getString(R.string.settings_toggle_allow_calls), cfg.allowMuseCalls) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(allowMuseCalls = checked))
         })
 
@@ -466,34 +528,34 @@ class SettingsSheetView(
             setPadding(0, dp(8), 0, 0)
         }
         testRow.addView(
-            chipButton("+ Nueva alarma", active = true) {
+            chipButton(context.getString(R.string.drawer_alarms_add), active = true) {
                 showAddAlarmDialog()
             },
         )
         testRow.addView(spacer(10))
         testRow.addView(
-            chipButton("+ Timer 5 min", active = false) {
-                AlarmScheduler.setTimer(context, 300, "Temporizador 5 min")
-                Toast.makeText(context, "Timer de 5 min activado", Toast.LENGTH_SHORT).show()
+            chipButton(context.getString(R.string.settings_btn_timer_5m), active = false) {
+                AlarmScheduler.setTimer(context, 300, context.getString(R.string.settings_timer_5m_label))
+                Toast.makeText(context, R.string.settings_timer_5m_toast, Toast.LENGTH_SHORT).show()
                 rebuildContent()
             },
         )
         testRow.addView(spacer(10))
         testRow.addView(
-            chipButton("+ Timer 10 s (test)", active = false) {
-                AlarmScheduler.setTimer(context, 10, "Prueba rápida")
-                Toast.makeText(context, "Timer de 10 s activado", Toast.LENGTH_SHORT).show()
+            chipButton(context.getString(R.string.settings_btn_timer_10s), active = false) {
+                AlarmScheduler.setTimer(context, 10, context.getString(R.string.settings_timer_10s_label))
+                Toast.makeText(context, R.string.settings_timer_10s_toast, Toast.LENGTH_SHORT).show()
                 rebuildContent()
             },
         )
         testRow.addView(spacer(10))
         testRow.addView(
-            chipButton("Probar timbre Muse", active = false) {
+            chipButton(context.getString(R.string.settings_btn_test_ring), active = false) {
                 onClose()
                 runCatching {
                     io.echomuse.app.calls.IncomingCallController.request(
                         context,
-                        "Prueba de timbre entrante (micro sigue cerrado hasta responder)",
+                        context.getString(R.string.settings_test_ring_reason),
                         false,
                     )
                 }
@@ -505,18 +567,21 @@ class SettingsSheetView(
         })
         contentBox.addView(callCard)
 
-        val listCard = card("Alarmas y Timers Programados (${latestAlarms.size})")
+        val listCard = card(context.getString(R.string.settings_card_scheduled_alarms, latestAlarms.size))
         if (latestAlarms.isEmpty()) {
-            listCard.addView(subtitleText("No hay alarmas ni timers activos. Pídele una a Muse por voz o usa el botón de prueba."))
+            listCard.addView(subtitleText(context.getString(R.string.settings_alarms_empty_hint)))
         } else {
             for (alarm in latestAlarms) {
                 val timeStr = if (alarm.hour != null) {
                     String.format(Locale.ROOT, "%02d:%02d%s", alarm.hour, alarm.minute, if (alarm.sunrise) " ☀" else "")
                 } else {
-                    "Timer · ${DateUtils.formatDateTime(context, alarm.at, DateUtils.FORMAT_SHOW_TIME)}"
+                    context.getString(
+                        R.string.settings_alarm_timer_prefix,
+                        DateUtils.formatDateTime(context, alarm.at, DateUtils.FORMAT_SHOW_TIME),
+                    )
                 }
                 val r = row("$timeStr  ${alarm.label}")
-                r.addView(chipButton("Borrar", active = false) {
+                r.addView(chipButton(context.getString(R.string.drawer_alarms_delete), active = false) {
                     AlarmScheduler.delete(context, alarm.id)
                     rebuildContent()
                 })
@@ -528,31 +593,36 @@ class SettingsSheetView(
 
     private fun buildSystemTab() {
         val cfg = IntegrationSettings.load(context)
-        val metersCard = card("Pantalla Usage / Meters (estilo Hey-Muse)")
-        val ip = localIpv4Address() ?: "<ip-dispositivo>"
-        metersCard.addView(subtitleText("Endpoint LAN: POST http://$ip:8181/meters  (Authorization: Bearer <clave>)"))
-        val keyInput = inputField("Clave Bearer (vacío = servidor apagado)", cfg.metersKey, secret = true)
+        val metersCard = card(context.getString(R.string.settings_card_meters))
+        val ip = localIpv4Address() ?: context.getString(R.string.settings_meters_ip_placeholder)
+        metersCard.addView(subtitleText(context.getString(R.string.settings_meters_endpoint, ip)))
+        val keyInput = inputField(context.getString(R.string.settings_meters_key_hint), cfg.metersKey, secret = true)
         metersCard.addView(keyInput)
         val metersBtns = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         metersBtns.addView(
-            chipButton("Guardar clave Meters", active = true) {
+            chipButton(context.getString(R.string.settings_meters_save), active = true) {
                 saveAndNotify(IntegrationSettings.load(context).copy(metersKey = keyInput.text.toString().trim()))
-                Toast.makeText(context, "Servidor Meters actualizado", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, R.string.settings_meters_saved_toast, Toast.LENGTH_SHORT).show()
             },
         )
         metersBtns.addView(spacer(12))
         metersBtns.addView(
-            chipButton("Cargar demo en Usage", active = false) {
+            chipButton(context.getString(R.string.settings_meters_load_demo), active = false) {
                 val nowSec = System.currentTimeMillis() / 1000L
                 val demo = org.json.JSONObject()
                     .put("title", "Usage · Demo")
-                    .put("note", "Datos de ejemplo")
+                    .put("note", context.getString(R.string.settings_meters_demo_note))
                     .put("updated_at", nowSec)
                     .put(
                         "rows",
                         org.json.JSONArray()
                             .put(org.json.JSONObject().put("label", "Claude 5h").put("percent", 34).put("resets_at", nowSec + 7200))
-                            .put(org.json.JSONObject().put("label", "Claude Semanal").put("percent", 18).put("resets_at", nowSec + 259200))
+                            .put(
+                                org.json.JSONObject()
+                                    .put("label", context.getString(R.string.settings_meters_demo_weekly))
+                                    .put("percent", 18)
+                                    .put("resets_at", nowSec + 259200),
+                            )
                             .put(org.json.JSONObject().put("label", "RAM Echo").put("percent", 42)),
                     )
                 EchoMuseRuntime.metersServer.pushLocalBoard(demo)
@@ -565,11 +635,44 @@ class SettingsSheetView(
 
         val rt = Runtime.getRuntime()
         val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
-        val infoCard = card("Diagnóstico del Dispositivo")
-        infoCard.addView(subtitleText("Modelo: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.DEVICE})"))
-        infoCard.addView(subtitleText("Android: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"))
-        infoCard.addView(subtitleText("Muse Gadget SDK: ${BuildConfig.MUSE_GADGET_SDK_VERSION} · JVM Heap usado: ${usedMb} MB"))
-        infoCard.addView(subtitleText("Node ID: ${latestState.nodeId} · BLE: ${latestState.bleName}"))
+        val infoCard = card(context.getString(R.string.settings_card_diagnostics))
+        infoCard.addView(
+            subtitleText(
+                context.getString(
+                    R.string.settings_diag_model,
+                    android.os.Build.MANUFACTURER,
+                    android.os.Build.MODEL,
+                    android.os.Build.DEVICE,
+                ),
+            ),
+        )
+        infoCard.addView(
+            subtitleText(
+                context.getString(
+                    R.string.settings_diag_android,
+                    android.os.Build.VERSION.RELEASE,
+                    android.os.Build.VERSION.SDK_INT,
+                ),
+            ),
+        )
+        infoCard.addView(
+            subtitleText(
+                context.getString(
+                    R.string.settings_diag_sdk,
+                    BuildConfig.MUSE_GADGET_SDK_VERSION,
+                    usedMb,
+                ),
+            ),
+        )
+        infoCard.addView(
+            subtitleText(
+                context.getString(
+                    R.string.settings_diag_node,
+                    latestState.nodeId,
+                    latestState.bleName,
+                ),
+            ),
+        )
         contentBox.addView(infoCard)
     }
 
@@ -582,29 +685,42 @@ class SettingsSheetView(
             setIs24HourView(true)
         }
         val labelEdit = EditText(context).apply {
-            hint = "Etiqueta (ej. Despertar)"
+            hint = context.getString(R.string.settings_dialog_alarm_label_hint)
             isSingleLine = true
         }
         val sunriseCheck = android.widget.CheckBox(context).apply {
-            text = "Amanecer progresivo 20 min antes (Sunrise)"
+            text = context.getString(R.string.settings_dialog_alarm_sunrise)
             isChecked = true
         }
         box.addView(picker)
         box.addView(labelEdit)
         box.addView(sunriseCheck)
         android.app.AlertDialog.Builder(context)
-            .setTitle("Nueva alarma")
+            .setTitle(R.string.settings_dialog_new_alarm)
             .setView(ScrollView(context).apply { addView(box) })
-            .setPositiveButton("Guardar") { _, _ ->
+            .setPositiveButton(R.string.dialog_save) { _, _ ->
                 val timeStr = String.format(Locale.ROOT, "%02d:%02d", picker.hour, picker.minute)
-                val lbl = labelEdit.text.toString().trim().ifEmpty { "Alarma" }
+                val lbl = labelEdit.text.toString().trim().ifEmpty { context.getString(R.string.alarm_default_label) }
                 AlarmScheduler.setAlarm(context, timeStr, emptyList(), lbl, sunriseCheck.isChecked)
-                Toast.makeText(context, "Alarma programada a las $timeStr", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.settings_alarm_scheduled_toast, timeStr),
+                    Toast.LENGTH_SHORT,
+                ).show()
                 if (activeCategory == SettingsCategory.ALARMS) rebuildContent()
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.dialog_cancel, null)
             .show()
     }
+
+    private fun formatEnumDisplayName(raw: String): String =
+        raw.split('_').joinToString(" ") { word ->
+            if (word.equals("LCARS", ignoreCase = true)) {
+                "LCARS"
+            } else {
+                word.lowercase(Locale.ROOT).replaceFirstChar { it.uppercaseChar() }
+            }
+        }
 
     private fun saveAndNotify(updated: EchoMuseConfig) {
         EchoMuseRuntime.applyConfigChanges(context, updated)

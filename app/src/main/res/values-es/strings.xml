@@ -84,18 +84,18 @@
     <string name="standby_action_reconnect">Reconectar</string>
     <string name="standby_action_unmute_top">Activa el micrófono con el botón superior</string>
     <string name="standby_action_tap_to_talk">Toca para hablar</string>
-    <string name="standby_mic_off">Micrófono OFF</string>
+    <string name="standby_mic_off">Micro apagado</string>
     <string name="standby_long_press_wifi">\nMantén pulsado para ajustes de Wi-Fi</string>
 
     <string name="call_jump_latest">↓ Último</string>
     <string name="call_barge_in">Interrumpir</string>
     <string name="call_hangup">Colgar</string>
     <string name="call_mode_voice">Llamada de voz</string>
-    <string name="call_mode_video_live">Videollamada  •  EN VIVO</string>
+    <string name="call_mode_video_live">Videollamada  •  DIRECTO</string>
     <string name="call_mode_video">Videollamada</string>
     <string name="call_phase_connecting">Conectando</string>
-    <string name="call_phase_waking">Iniciando (suele tardar 5–15s)</string>
-    <string name="call_phase_countdown">Finalizando en %1$ds — habla para continuar</string>
+    <string name="call_phase_waking">Iniciando (suele tardar 5–15 s)</string>
+    <string name="call_phase_countdown">Termina en %1$d s — habla para continuar</string>
     <string name="call_phase_listening">Escuchando</string>
     <string name="call_phase_thinking">Pensando</string>
     <string name="call_phase_speaking">%1$s está hablando</string>
@@ -130,7 +130,7 @@
     <string name="tune_score">Puntuación</string>
     <string name="tune_threshold">Umbral</string>
     <string name="tune_previous">Último umbral</string>
-    <string name="tune_mean">Promedio de las 5 muestras más altas</string>
+    <string name="tune_mean">Media máx. (5 muestras)</string>
     <string name="tune_raw">Pico %1$s</string>
     <string name="tune_sensitivity">Sensibilidad</string>
     <string name="tune_decrease">Bajar umbral para aumentar la sensibilidad</string>
@@ -190,5 +190,158 @@
     <string name="setup_step3_status">ID de nodo: %1$s\nEstado: %2$s</string>
     <string name="setup_step3_start">Iniciar pantalla inteligente ▶</string>
     <string name="setup_step3_help_title">Cómo usar</string>
-    <string name="setup_step3_help_body">• Di \"Hey Muse\" o toca \"Toca para hablar\" en la pantalla de espera para iniciar una conversación de voz en vivo.\n• Di \"Adiós\" o toca \"Finalizar\" abajo a la derecha para volver al reloj.</string>
+    <string name="setup_step3_help_body">• Di \"Hey Muse\" o toca \"Toca para hablar\" en la pantalla de espera para iniciar una conversación de voz en directo.\n• Di \"Adiós\" o toca \"Colgar\" abajo a la derecha para volver al reloj.</string>
+
+    <!-- Standby, Paneles, Ajustes e Integraciones (ES-ES) -->
+    <string name="dream_service_label">Echo Muse en espera</string>
+    <string name="toolbar_drawer">☰ Panel</string>
+    <string name="toolbar_settings">⚙ Ajustes</string>
+    <string name="standby_pill_mic_off">MICRO OFF</string>
+    <string name="standby_pill_listening">ESCUCHANDO</string>
+    <string name="standby_pill_ready">LISTO</string>
+    <string name="standby_hint_muse">Di \"Hey Muse\" o toca</string>
+    <string name="standby_loading_forecast">Cargando previsión…</string>
+    <string name="standby_lcars_weather">METEO</string>
+    <string name="standby_lcars_alarm">ALARMA</string>
+    <string name="standby_lcars_no_alarm">SIN ALARMA</string>
+    <string name="standby_high_low">Máx %1$d° · Mín %2$d°</string>
+    <string name="standby_internet_radio">Radio por Internet</string>
+    <string name="standby_connecting">Conectando…</string>
+    <string name="standby_live_radio">Radio en directo</string>
+
+    <string name="alarm_kicker">ALARMA</string>
+    <string name="alarm_timer_kicker">TIMER</string>
+    <string name="alarm_default_label">Alarma</string>
+    <string name="alarm_stop">DETENER</string>
+    <string name="alarm_snooze_9m">POSPONER 9 MIN</string>
+
+    <string name="incoming_call_kicker">LLAMADA ENTRANTE</string>
+    <string name="incoming_call_title">Muse está llamando</string>
+    <string name="incoming_call_answer">Responder</string>
+    <string name="incoming_call_decline">Rechazar</string>
+
+    <string name="card_close">Cerrar</string>
+
+    <string name="media_prev">Ant.</string>
+    <string name="media_play">Reproducir</string>
+    <string name="media_pause">Pausar</string>
+    <string name="media_next">Sig.</string>
+    <string name="media_nothing_playing">Nada reproduciéndose</string>
+
+    <string name="meters_default_title">Uso</string>
+    <string name="meters_waiting_title">Esperando métricas de uso</string>
+    <string name="meters_waiting_hint">Activa clave en Ajustes → Meters y envía POST :8181/meters</string>
+    <string name="meters_updated_hm">Actualizado hace %1$dh %2$dm</string>
+    <string name="meters_updated_m">Actualizado hace %1$dm</string>
+    <string name="meters_resets_soon">Se reinicia pronto</string>
+    <string name="meters_resets_hm">Reinicio en %1$dh %2$dm</string>
+    <string name="meters_resets_m">Reinicio en %1$dm</string>
+    <string name="meters_resets_lt1m">Reinicio en &lt;1m</string>
+
+    <string name="drawer_title">Panel rápido</string>
+    <string name="drawer_tab_home">Casa (HA)</string>
+    <string name="drawer_tab_media">Música / Radio</string>
+    <string name="drawer_tab_alarms">Alarmas</string>
+    <string name="drawer_ha_empty">Vincula Home Assistant y añade entidades rápidas (ej. light.salon) para ver aquí tus botones de control.</string>
+    <string name="drawer_ha_configure">⚙ Configurar Home Assistant</string>
+    <string name="drawer_media_stop">Detener radio / música</string>
+    <string name="drawer_media_empty">No hay emisoras de radio guardadas.</string>
+    <string name="drawer_alarms_add">+ Nueva alarma</string>
+    <string name="drawer_alarms_empty">No hay alarmas activas.</string>
+    <string name="drawer_alarms_delete">Borrar</string>
+
+    <string name="ha_state_on">ENCENDIDO</string>
+    <string name="ha_state_off">APAGADO</string>
+    <string name="ha_state_playing">SONANDO</string>
+    <string name="ha_state_paused">EN PAUSA</string>
+    <string name="ha_state_idle">EN ESPERA</string>
+    <string name="ha_state_unavailable">SIN CONEXIÓN</string>
+
+    <string name="weather_sunny">Despejado</string>
+    <string name="weather_clear_night">Noche despejada</string>
+    <string name="weather_partly_cloudy">Poco nuboso</string>
+    <string name="weather_cloudy">Nublado</string>
+    <string name="weather_fog">Niebla</string>
+    <string name="weather_rainy">Lluvia</string>
+    <string name="weather_pouring">Lluvia intensa</string>
+    <string name="weather_snowy">Nieve</string>
+    <string name="weather_storm">Tormenta</string>
+    <string name="weather_windy">Viento</string>
+
+    <string name="settings_sheet_title">Ajustes · EchoMuse</string>
+    <string name="settings_sheet_close">✕ Cerrar</string>
+    <string name="settings_cat_muse_voice">Muse y Voz</string>
+    <string name="settings_cat_display">Pantalla</string>
+    <string name="settings_cat_ha">Home Assistant</string>
+    <string name="settings_cat_alarms">Alarmas</string>
+    <string name="settings_cat_system">Meters y Sistema</string>
+
+    <string name="settings_card_wake_mic">Hey Muse y Micrófono</string>
+    <string name="settings_row_wake_voice">Activar por voz (\"Hey Muse\")</string>
+    <string name="settings_row_calibrate_3s">Calibrar sensibilidad (Prueba 3 s)</string>
+    <string name="settings_row_mic_preamp">Ganancia Preamp Micro (Echo Show Gen1 = +6 dB)</string>
+    <string name="settings_card_muse_link">Conexión Muse</string>
+    <string name="settings_status_connected">Conectado</string>
+
+    <string name="settings_card_language">Idioma / Language</string>
+    <string name="settings_lang_system">Sistema</string>
+    <string name="settings_lang_es">Español</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_card_clock_style">Estilo de Reloj en Standby (o desliza lateralmente)</string>
+    <string name="settings_card_clock_skin">Tema / Paleta (TECHO5)</string>
+    <string name="settings_card_screen_behavior">Comportamiento de Pantalla</string>
+    <string name="settings_toggle_auto_night">Modo noche rojo automático (sensor de luz)</string>
+    <string name="settings_toggle_kiosk">Modo Kiosk Launcher (Home del Echo Show)</string>
+
+    <string name="settings_card_ha_native">Conexión Home Assistant (Kotlin nativo)</string>
+    <string name="settings_ha_hint_url">URL (ej. http://192.168.1.50:8123)</string>
+    <string name="settings_ha_hint_token">Long-Lived Access Token</string>
+    <string name="settings_ha_hint_weather">Entidad Clima (ej. weather.forecast_home)</string>
+    <string name="settings_ha_hint_media">Entidad Media / Spotify (ej. media_player.spotify)</string>
+    <string name="settings_ha_hint_quick">Entidades rápidas Panel (coma: light.salon,switch.mesa)</string>
+    <string name="settings_ha_hint_watched">Entidades vigiladas para eventos (opcional)</string>
+    <string name="settings_ha_toggle_actions">Permitir que Muse controle entidades (home.call)</string>
+    <string name="settings_ha_toggle_events">Escuchar cambios de estado en vivo (WebSocket)</string>
+    <string name="settings_ha_ws_connected">WebSocket conectado</string>
+    <string name="settings_ha_not_tested">Sin probar todavía</string>
+    <string name="settings_ha_save">Guardar Home Assistant</string>
+    <string name="settings_ha_saved_reconnecting">Guardado. Reconectando…</string>
+    <string name="settings_ha_saved_toast">Home Assistant guardado</string>
+    <string name="settings_ha_test">Probar conexión</string>
+    <string name="settings_ha_testing">Probando conexión…</string>
+    <string name="settings_ha_test_ok">✓ Conectado (%1$s)</string>
+    <string name="settings_ha_test_err">✕ Error: %1$s</string>
+
+    <string name="settings_card_calls_tests">Llamadas Entrantes de Muse y Pruebas Rápidas</string>
+    <string name="settings_toggle_allow_calls">Permitir que Muse llame a este dispositivo (call.request)</string>
+    <string name="settings_btn_timer_5m">+ Temporizador 5 min</string>
+    <string name="settings_timer_5m_label">Temporizador 5 min</string>
+    <string name="settings_timer_5m_toast">Temporizador de 5 min activado</string>
+    <string name="settings_btn_timer_10s">+ Temporizador 10 s (test)</string>
+    <string name="settings_timer_10s_label">Prueba rápida</string>
+    <string name="settings_timer_10s_toast">Temporizador de 10 s activado</string>
+    <string name="settings_btn_test_ring">Probar timbre Muse</string>
+    <string name="settings_test_ring_reason">Prueba de timbre entrante (micro sigue cerrado hasta responder)</string>
+    <string name="settings_card_scheduled_alarms">Alarmas y Temporizadores Programados (%1$d)</string>
+    <string name="settings_alarms_empty_hint">No hay alarmas ni temporizadores activos. Pídele una a Muse por voz o usa el botón de prueba.</string>
+    <string name="settings_alarm_timer_prefix">Temporizador · %1$s</string>
+    <string name="settings_dialog_new_alarm">Nueva alarma</string>
+    <string name="settings_dialog_alarm_label_hint">Etiqueta (ej. Despertar)</string>
+    <string name="settings_dialog_alarm_sunrise">Amanecer progresivo 20 min antes (Sunrise)</string>
+    <string name="settings_alarm_scheduled_toast">Alarma programada a las %1$s</string>
+
+    <string name="settings_card_meters">Pantalla Usage / Meters (estilo Hey-Muse)</string>
+    <string name="settings_meters_endpoint">Endpoint LAN: POST http://%1$s:8181/meters  (Authorization: Bearer &lt;clave&gt;)</string>
+    <string name="settings_meters_ip_placeholder">&lt;ip-dispositivo&gt;</string>
+    <string name="settings_meters_key_hint">Clave Bearer (vacío = servidor apagado)</string>
+    <string name="settings_meters_save">Guardar clave Meters</string>
+    <string name="settings_meters_saved_toast">Servidor Meters actualizado</string>
+    <string name="settings_meters_load_demo">Cargar demo en Usage</string>
+    <string name="settings_meters_demo_note">Datos de ejemplo</string>
+    <string name="settings_meters_demo_weekly">Claude Semanal</string>
+    <string name="settings_card_diagnostics">Diagnóstico del Dispositivo</string>
+    <string name="settings_diag_model">Modelo: %1$s %2$s (%3$s)</string>
+    <string name="settings_diag_android">Android: %1$s (API %2$d)</string>
+    <string name="settings_diag_sdk">Muse Gadget SDK: %1$s · JVM Heap usado: %2$d MB</string>
+    <string name="settings_diag_node">ID de nodo: %1$s · BLE: %2$s</string>
 </resources>

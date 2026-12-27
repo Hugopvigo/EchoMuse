@@ -103,19 +103,19 @@ class ChatTargetsTest {
     }
     @Test fun reservedNamesAndStoredDestinationsAreLocaleIndependent() = runBlocking {
         val english = setOf("Main", "Main Chat")
-        val japanese = setOf("メイン", "メインチャット")
+        val spanish = setOf("Principal", "Chat principal")
         val dir = temp.newFolder()
-        for (name in english + japanese) {
+        for (name in english + spanish) {
             val failure = runCatching {
                 ChatTargets().create(name, true, "vm", reservedNames = english) { _, _ -> fail() }
             }.exceptionOrNull()
             assertEquals("invalid_name", (failure as CommandFailure).code)
         }
-        val saved = ChatTargets("メイン", mapOf("メイン" to java.util.UUID.randomUUID().toString()), "vm")
+        val saved = ChatTargets("Principal", mapOf("Principal" to java.util.UUID.randomUUID().toString()), "vm")
         saved.save(dir, "owner")
-        for (names in listOf(english, japanese)) {
+        for (names in listOf(english, spanish)) {
             val restored = requireNotNull(ChatTargets.load(dir, "owner", names))
-            assertEquals(saved.threadId, restored.select("メイン", names).threadId)
+            assertEquals(saved.threadId, restored.select("Principal", names).threadId)
             assertNull(restored.select(ChatTargets.MAIN, names).threadId)
         }
     }

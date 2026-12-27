@@ -310,7 +310,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 - On permission_required, explain the requested access and ask the user to allow it and return to Echo Muse. On permission_pending, wait for the user. Do not repeat the command or claim success. The device retries once on return and displays the result locally."""
 
     fun initialize(context: Context) {
-        val ctx = context.applicationContext
+        val ctx = AppLocale.localizedContext(context)
         var firstInit = false
         synchronized(this) {
             if (appContext == null) {
@@ -322,6 +322,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 val dir = File(ctx.filesDir, "musegadget")
                 storeDir = dir
                 store = GadgetStateStore(dir)
+            } else {
+                appContext = ctx
             }
         }
         if (firstInit) {
@@ -329,6 +331,13 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         }
         refreshStateFromDisk()
         ensureBackgroundLoops()
+    }
+
+    fun refreshLocale(context: Context) {
+        synchronized(this) {
+            appContext = AppLocale.localizedContext(context)
+        }
+        refreshStateFromDisk()
     }
 
     private fun initializeIntegrations(ctx: Context) {

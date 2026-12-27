@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import io.echomuse.app.R
 import io.echomuse.app.alarms.AlarmRinger
 import io.echomuse.app.alarms.AlarmScheduler
 import io.echomuse.app.alarms.AlarmTimes
@@ -73,9 +74,8 @@ internal class EchoMuseOverlayHost(
     root: FrameLayout,
     private val onOpenSettings: (SettingsCategory) -> Unit,
 ) {
-    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-    private val secFormatter = DateTimeFormatter.ofPattern("ss", Locale.getDefault())
-    private val dateFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())
+    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+    private val secFormatter = DateTimeFormatter.ofPattern("ss", Locale.ROOT)
 
     private val standbyLayer = FrameLayout(context).apply {
         setBackgroundColor(0xFF000000.toInt())
@@ -179,7 +179,7 @@ internal class EchoMuseOverlayHost(
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(12), dp(16), dp(12))
-            addView(pillButton("☰ Panel") {
+            addView(pillButton(context.getString(R.string.toolbar_drawer)) {
                 noteUserInteraction()
                 quickDrawer.open()
                 uiScope.launch(Dispatchers.IO) {
@@ -188,7 +188,7 @@ internal class EchoMuseOverlayHost(
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
             })
-            addView(pillButton("⚙ Ajustes") {
+            addView(pillButton(context.getString(R.string.toolbar_settings)) {
                 noteUserInteraction()
                 onOpenSettings(SettingsCategory.MUSE_VOICE)
             })
@@ -317,9 +317,9 @@ internal class EchoMuseOverlayHost(
                     val time = if (first.hour != null) {
                         String.format(Locale.ROOT, "%02d:%02d", first.hour, first.minute)
                     } else {
-                        "TIMER"
+                        context.getString(R.string.alarm_timer_kicker)
                     }
-                    alarmRingView.show(time, first.label.ifEmpty { "Alarma" })
+                    alarmRingView.show(time, first.label.ifEmpty { context.getString(R.string.alarm_default_label) })
                     alarmRingView.visibility = View.VISIBLE
                 } else {
                     alarmRingView.visibility = View.GONE
@@ -330,7 +330,7 @@ internal class EchoMuseOverlayHost(
         uiScope.launch {
             IncomingCallController.ringingFlow.collect { req ->
                 if (req != null) {
-                    incomingCallView.show("Muse está llamando", req.reason)
+                    incomingCallView.show(context.getString(R.string.incoming_call_title), req.reason)
                     incomingCallView.visibility = View.VISIBLE
                 } else {
                     incomingCallView.visibility = View.GONE
@@ -440,9 +440,10 @@ internal class EchoMuseOverlayHost(
         val haTemp = weather?.temperature?.takeIf { it.isNotBlank() }?.let { "$it${weather.unit}" }
         val resolvedTempText = haTemp ?: meteo.currentTemp?.let { "${it}°C" }.orEmpty()
         val resolvedTempInt = weather?.temperature?.toDoubleOrNull()?.toInt() ?: meteo.currentTemp
-        val resolvedCondition = weather?.state?.takeIf { it.isNotBlank() } ?: meteo.currentCondition
+        val resolvedCondition = weather?.state?.takeIf { it.isNotBlank() }?.let(::localizeHaWeather)
+            ?: meteo.currentCondition
         val todayMaxMin = if (meteo.todayMax != null && meteo.todayMin != null) {
-            "Máx ${meteo.todayMax}° · Mín ${meteo.todayMin}°"
+            context.getString(R.string.standby_high_low, meteo.todayMax, meteo.todayMin)
         } else {
             ""
         }
@@ -473,13 +474,18 @@ internal class EchoMuseOverlayHost(
 
         metersView.visibility = View.GONE
         clockView.visibility = View.VISIBLE
+        val activeLocale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+        val dateFmt = DateTimeFormatter.ofPattern(
+            context.getString(R.string.standby_date_pattern),
+            activeLocale,
+        )
         clockView.update(
             style = effectiveStyle,
             skin = effectiveSkin,
             data = StandbyClockData(
                 timeText = now.format(timeFormatter),
                 secondsText = now.format(secFormatter),
-                dateText = now.format(dateFormatter),
+                dateText = now.format(dateFmt),
                 weatherTemp = resolvedTempText,
                 weatherCondition = resolvedCondition,
                 nextAlarmText = nextAlarm,
@@ -558,8 +564,12 @@ internal class EchoMuseOverlayHost(
             radio.playing || radio.buffering -> NowPlayingUi(
                 active = true,
                 playing = radio.playing,
-                title = radio.stationName.ifEmpty { "Internet Radio" },
-                artist = if (radio.buffering) "Conectando…" else "Radio en directo",
+                title = radio.stationName.ifEmpty { context.getString(R.string.standby_internet_radio) },
+                artist = if (radio.buffering) {
+                    context.getString(R.string.standby_connecting)
+                } else {
+                    context.getString(R.string.standby_live_radio)
+                },
                 source = "Radio",
             )
             ha != null && ha.state == "playing" -> NowPlayingUi(
@@ -582,6 +592,20 @@ internal class EchoMuseOverlayHost(
             else -> NowPlayingUi(active = false)
         }
         nowPlayingView.render(ui, ClockThemeEngine.palette(currentSkin))
+    }
+
+    private fun localizeHaWeather(raw: String): String = when (raw.trim().lowercase(Locale.ROOT)) {
+        "sunny" -> context.getString(R.string.weather_sunny)
+        "clear-night" -> context.getString(R.string.weather_clear_night)
+        "partlycloudy", "partly-cloudy" -> context.getString(R.string.weather_partly_cloudy)
+        "cloudy" -> context.getString(R.string.weather_cloudy)
+        "fog" -> context.getString(R.string.weather_fog)
+        "rainy" -> context.getString(R.string.weather_rainy)
+        "pouring" -> context.getString(R.string.weather_pouring)
+        "snowy", "snowy-rainy", "hail" -> context.getString(R.string.weather_snowy)
+        "lightning", "lightning-rainy" -> context.getString(R.string.weather_storm)
+        "windy", "windy-variant" -> context.getString(R.string.weather_windy)
+        else -> raw
     }
 
     private fun parseMetersBoard(json: JSONObject): MetersBoard {

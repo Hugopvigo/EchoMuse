@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.echomuse.app.R
 
 /**
  * Full-screen incoming call overlay triggered when Muse initiates call.request.
@@ -32,7 +33,7 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
         isFocusable = true
 
         kickerView.apply {
-            text = "LLAMADA ENTRANTE"
+            text = context.getString(R.string.incoming_call_kicker)
             textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFF58E4D3.toInt())
@@ -44,7 +45,7 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
         })
 
         callerView.apply {
-            text = "Muse está llamando"
+            text = context.getString(R.string.incoming_call_title)
             textSize = 42f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFF6F8FC.toInt())
@@ -75,7 +76,7 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
         }
 
         answerButton.apply {
-            text = "Responder"
+            text = context.getString(R.string.incoming_call_answer)
             textSize = 22f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFF062112.toInt())
@@ -90,7 +91,7 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
         })
 
         declineButton.apply {
-            text = "Rechazar"
+            text = context.getString(R.string.incoming_call_decline)
             textSize = 22f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
@@ -105,8 +106,8 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
         addView(actionsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
-    fun show(callerTitle: String = "Muse está llamando", reason: String = "") {
-        callerView.text = callerTitle.ifBlank { "Muse está llamando" }
+    fun show(callerTitle: String = context.getString(R.string.incoming_call_title), reason: String = "") {
+        callerView.text = callerTitle.ifBlank { context.getString(R.string.incoming_call_title) }
         if (reason.isNotBlank()) {
             reasonView.text = reason
             reasonView.visibility = View.VISIBLE

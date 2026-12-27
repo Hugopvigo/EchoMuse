@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.echomuse.app.R
 
 /**
  * Full-screen high-contrast ringing alarm overlay for 960x480 Echo Show 5.
@@ -32,7 +33,7 @@ class AlarmRingView(context: Context) : LinearLayout(context) {
         isFocusable = true
 
         kickerView.apply {
-            text = "ALARMA"
+            text = context.getString(R.string.alarm_kicker)
             textSize = 18f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFFF6B57.toInt())
@@ -74,7 +75,7 @@ class AlarmRingView(context: Context) : LinearLayout(context) {
         }
 
         stopButton.apply {
-            text = "DETENER / STOP"
+            text = context.getString(R.string.alarm_stop)
             textSize = 22f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
@@ -89,7 +90,7 @@ class AlarmRingView(context: Context) : LinearLayout(context) {
         })
 
         snoozeButton.apply {
-            text = "POSPONER 9 MIN / SNOOZE"
+            text = context.getString(R.string.alarm_snooze_9m)
             textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFF1A1200.toInt())

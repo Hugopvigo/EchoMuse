@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class OpenMeteoClientTest {
 
@@ -73,7 +74,7 @@ class OpenMeteoClientTest {
         """.trimIndent()
 
         val now = 1_798_388_281_000L
-        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = now)
+        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = now, locale = Locale("es", "ES"))
 
         assertEquals(14, snapshot.currentTemp)
         assertEquals("Poco nuboso", snapshot.currentCondition)
@@ -110,7 +111,7 @@ class OpenMeteoClientTest {
             }
         """.trimIndent()
 
-        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = 1234L)
+        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = 1234L, locale = Locale("es", "ES"))
 
         assertNull(snapshot.currentTemp)
         assertEquals("Despejado", snapshot.currentCondition)
@@ -139,11 +140,32 @@ class OpenMeteoClientTest {
             }
         """.trimIndent()
 
-        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = 42L)
+        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = 42L, locale = Locale("es", "ES"))
         assertEquals(7, snapshot.days.size)
         assertEquals(0, snapshot.days[0].precipProb)
         assertEquals(100, snapshot.days[1].precipProb)
         assertEquals("2(S)", snapshot.days.last().dayLabel)
+    }
+
+    @Test
+    fun parseResponse_supportsEnglishLocale() {
+        val json = """
+            {
+              "current": { "temperature_2m": 19.2, "weather_code": 0 },
+              "daily": {
+                "time": ["2026-12-27", "2026-12-28", "2026-12-29"],
+                "weather_code": [0, 61, 95],
+                "temperature_2m_max": [20.0, 15.0, 12.0],
+                "temperature_2m_min": [11.0, 8.0, 6.0],
+                "precipitation_probability_max": [0, 80, 90]
+              }
+            }
+        """.trimIndent()
+        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = 100L, locale = Locale.US)
+        assertEquals("Clear", snapshot.currentCondition)
+        assertEquals(DailyForecast("Today", WeatherIconKind.SUN, 20, 11, 0), snapshot.days[0])
+        assertEquals(DailyForecast("28(Mo)", WeatherIconKind.RAIN, 15, 8, 80), snapshot.days[1])
+        assertEquals(DailyForecast("29(Tu)", WeatherIconKind.STORM, 12, 6, 90), snapshot.days[2])
     }
 
     @Test(expected = JSONException::class)

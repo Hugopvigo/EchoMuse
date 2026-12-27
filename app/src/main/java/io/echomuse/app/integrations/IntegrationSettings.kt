@@ -22,6 +22,7 @@ data class EchoMuseConfig(
     val clockStyle: String = "DASHBOARD",
     val clockSkin: String = "OBSIDIAN",
     val kioskLauncherEnabled: Boolean = false,
+    val appLanguage: String = "",
 )
 
 object IntegrationSettings {
@@ -43,6 +44,7 @@ object IntegrationSettings {
     private const val KEY_CLOCK_STYLE = "clock_style"
     private const val KEY_CLOCK_SKIN = "clock_skin"
     private const val KEY_KIOSK_LAUNCHER_ENABLED = "kiosk_launcher_enabled"
+    private const val KEY_APP_LANGUAGE = "app_language"
 
     private val lock = Any()
     @Volatile private var cached: EchoMuseConfig? = null
@@ -76,6 +78,9 @@ object IntegrationSettings {
                 .orEmpty()
                 .ifBlank { defaults.clockSkin },
             kioskLauncherEnabled = prefs.getBoolean(KEY_KIOSK_LAUNCHER_ENABLED, defaults.kioskLauncherEnabled),
+            appLanguage = io.echomuse.app.service.AppLocale.normalize(
+                prefs.getString(KEY_APP_LANGUAGE, defaults.appLanguage),
+            ),
         )
         cached = loaded
         _configFlow.value = loaded
@@ -93,6 +98,7 @@ object IntegrationSettings {
             metersKey = config.metersKey.trim(),
             clockStyle = config.clockStyle.trim().ifBlank { "DASHBOARD" },
             clockSkin = config.clockSkin.trim().ifBlank { "OBSIDIAN" },
+            appLanguage = io.echomuse.app.service.AppLocale.normalize(config.appLanguage),
         )
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -112,6 +118,7 @@ object IntegrationSettings {
             .putString(KEY_CLOCK_STYLE, normalized.clockStyle)
             .putString(KEY_CLOCK_SKIN, normalized.clockSkin)
             .putBoolean(KEY_KIOSK_LAUNCHER_ENABLED, normalized.kioskLauncherEnabled)
+            .putString(KEY_APP_LANGUAGE, normalized.appLanguage)
             .apply()
         cached = normalized
         _configFlow.value = normalized

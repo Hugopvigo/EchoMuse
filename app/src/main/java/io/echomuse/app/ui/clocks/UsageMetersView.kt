@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
+import io.echomuse.app.R
 
 data class MeterRow(
     val label: String,
@@ -159,7 +160,7 @@ class UsageMetersView(context: Context) : View(context) {
             cachedLabels[i] = row.label
             cachedPercents[i] = pct
             cachedPercentText[i] = "$pct%"
-            cachedCountdowns[i] = formatCountdown(row.resetsAtEpochSec, nowSec)
+            cachedCountdowns[i] = formatCountdown(context, row.resetsAtEpochSec, nowSec)
         }
 
         val ageMs = (nowMs - current.receivedAtMs).coerceAtLeast(0L)
@@ -168,9 +169,9 @@ class UsageMetersView(context: Context) : View(context) {
             if (mins >= 60L) {
                 val hrs = mins / 60L
                 val remMins = mins % 60L
-                "Updated ${hrs}h ${remMins}m ago"
+                context.getString(R.string.meters_updated_hm, hrs, remMins)
             } else {
-                "Updated ${mins}m ago"
+                context.getString(R.string.meters_updated_m, mins)
             }
         } else {
             ""
@@ -194,7 +195,7 @@ class UsageMetersView(context: Context) : View(context) {
         titlePaint.textSize = h * 0.088f
         titlePaint.color = palette.primaryText
         titlePaint.textAlign = Paint.Align.LEFT
-        val header = current?.title?.takeIf { it.isNotEmpty() } ?: "Usage"
+        val header = current?.title?.takeIf { it.isNotEmpty() } ?: context.getString(R.string.meters_default_title)
         canvas.drawText(header, padX, h * 0.145f, titlePaint)
 
         if (current != null && current.note.isNotEmpty()) {
@@ -207,10 +208,10 @@ class UsageMetersView(context: Context) : View(context) {
         if (visibleRowCount == 0) {
             emptyPaint.textSize = h * 0.072f
             emptyPaint.color = palette.primaryText
-            canvas.drawText("Esperando métricas de uso", w * 0.5f, h * 0.48f, emptyPaint)
+            canvas.drawText(context.getString(R.string.meters_waiting_title), w * 0.5f, h * 0.48f, emptyPaint)
             emptyPaint.textSize = h * 0.042f
             emptyPaint.color = palette.secondaryText
-            canvas.drawText("Activa clave en Ajustes → Meters y envía POST :8181/meters", w * 0.5f, h * 0.58f, emptyPaint)
+            canvas.drawText(context.getString(R.string.meters_waiting_hint), w * 0.5f, h * 0.58f, emptyPaint)
             return
         }
 
@@ -275,6 +276,19 @@ class UsageMetersView(context: Context) : View(context) {
         private const val MAX_ROWS = 4
         private const val STALE_AFTER_MS = 15L * 60L * 1000L
         private const val REFRESH_INTERVAL_MS = 30_000L
+
+        internal fun formatCountdown(context: Context, resetsAtEpochSec: Long?, nowEpochSec: Long): String {
+            if (resetsAtEpochSec == null) return ""
+            val diff = resetsAtEpochSec - nowEpochSec
+            if (diff <= 0L) return context.getString(R.string.meters_resets_soon)
+            val hours = diff / 3600L
+            val minutes = (diff % 3600L) / 60L
+            return when {
+                hours > 0L -> context.getString(R.string.meters_resets_hm, hours, minutes)
+                minutes > 0L -> context.getString(R.string.meters_resets_m, minutes)
+                else -> context.getString(R.string.meters_resets_lt1m)
+            }
+        }
 
         internal fun formatCountdown(resetsAtEpochSec: Long?, nowEpochSec: Long): String {
             if (resetsAtEpochSec == null) return ""

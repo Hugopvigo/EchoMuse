@@ -192,4 +192,157 @@
     <string name="setup_step3_start">Start Smart Display ▶</string>
     <string name="setup_step3_help_title">How to use</string>
     <string name="setup_step3_help_body">• Say \"Hey Muse\" or tap \"Tap to talk\" on the standby screen to start a live voice conversation.\n• Say \"Goodbye\" or tap \"End\" at the bottom right to return to the clock.</string>
+
+    <!-- Standby, Panels, Settings & Integrations (EN) -->
+    <string name="dream_service_label">Echo Muse Standby</string>
+    <string name="toolbar_drawer">☰ Drawer</string>
+    <string name="toolbar_settings">⚙ Settings</string>
+    <string name="standby_pill_mic_off">MIC OFF</string>
+    <string name="standby_pill_listening">LISTENING</string>
+    <string name="standby_pill_ready">READY</string>
+    <string name="standby_hint_muse">Say \"Hey Muse\" or tap</string>
+    <string name="standby_loading_forecast">Loading forecast…</string>
+    <string name="standby_lcars_weather">WEATHER</string>
+    <string name="standby_lcars_alarm">ALARM</string>
+    <string name="standby_lcars_no_alarm">NO ALARM</string>
+    <string name="standby_high_low">High %1$d° · Low %2$d°</string>
+    <string name="standby_internet_radio">Internet Radio</string>
+    <string name="standby_connecting">Connecting…</string>
+    <string name="standby_live_radio">Live radio</string>
+
+    <string name="alarm_kicker">ALARM</string>
+    <string name="alarm_timer_kicker">TIMER</string>
+    <string name="alarm_default_label">Alarm</string>
+    <string name="alarm_stop">STOP</string>
+    <string name="alarm_snooze_9m">SNOOZE 9 MIN</string>
+
+    <string name="incoming_call_kicker">INCOMING CALL</string>
+    <string name="incoming_call_title">Muse is calling</string>
+    <string name="incoming_call_answer">Answer</string>
+    <string name="incoming_call_decline">Decline</string>
+
+    <string name="card_close">Close</string>
+
+    <string name="media_prev">Prev</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_next">Next</string>
+    <string name="media_nothing_playing">Nothing playing</string>
+
+    <string name="meters_default_title">Usage</string>
+    <string name="meters_waiting_title">Waiting for usage metrics</string>
+    <string name="meters_waiting_hint">Set a key in Settings → Meters and POST to :8181/meters</string>
+    <string name="meters_updated_hm">Updated %1$dh %2$dm ago</string>
+    <string name="meters_updated_m">Updated %1$dm ago</string>
+    <string name="meters_resets_soon">Resets soon</string>
+    <string name="meters_resets_hm">Resets in %1$dh %2$dm</string>
+    <string name="meters_resets_m">Resets in %1$dm</string>
+    <string name="meters_resets_lt1m">Resets in &lt;1m</string>
+
+    <string name="drawer_title">Quick Drawer</string>
+    <string name="drawer_tab_home">Home (HA)</string>
+    <string name="drawer_tab_media">Music / Radio</string>
+    <string name="drawer_tab_alarms">Alarms</string>
+    <string name="drawer_ha_empty">Link Home Assistant and add quick entities (e.g. light.living_room) to control them here.</string>
+    <string name="drawer_ha_configure">⚙ Configure Home Assistant</string>
+    <string name="drawer_media_stop">Stop radio / music</string>
+    <string name="drawer_media_empty">No saved radio stations.</string>
+    <string name="drawer_alarms_add">+ New alarm</string>
+    <string name="drawer_alarms_empty">No active alarms.</string>
+    <string name="drawer_alarms_delete">Delete</string>
+
+    <string name="ha_state_on">ON</string>
+    <string name="ha_state_off">OFF</string>
+    <string name="ha_state_playing">PLAYING</string>
+    <string name="ha_state_paused">PAUSED</string>
+    <string name="ha_state_idle">IDLE</string>
+    <string name="ha_state_unavailable">OFFLINE</string>
+
+    <string name="weather_sunny">Sunny</string>
+    <string name="weather_clear_night">Clear night</string>
+    <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_rainy">Rain</string>
+    <string name="weather_pouring">Heavy rain</string>
+    <string name="weather_snowy">Snow</string>
+    <string name="weather_storm">Thunderstorm</string>
+    <string name="weather_windy">Windy</string>
+
+    <string name="settings_sheet_title">Settings · EchoMuse</string>
+    <string name="settings_sheet_close">✕ Close</string>
+    <string name="settings_cat_muse_voice">Muse &amp; Voice</string>
+    <string name="settings_cat_display">Display</string>
+    <string name="settings_cat_ha">Home Assistant</string>
+    <string name="settings_cat_alarms">Alarms</string>
+    <string name="settings_cat_system">Meters &amp; System</string>
+
+    <string name="settings_card_wake_mic">Hey Muse &amp; Microphone</string>
+    <string name="settings_row_wake_voice">Voice wake (\"Hey Muse\")</string>
+    <string name="settings_row_calibrate_3s">Calibrate sensitivity (3 s test)</string>
+    <string name="settings_row_mic_preamp">Mic preamp gain (Echo Show Gen1 = +6 dB)</string>
+    <string name="settings_card_muse_link">Muse Connection</string>
+    <string name="settings_status_connected">Connected</string>
+
+    <string name="settings_card_language">Language / Idioma</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_lang_es">Español</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_card_clock_style">Standby Clock Style (or swipe sideways)</string>
+    <string name="settings_card_clock_skin">Theme / Palette (TECHO5)</string>
+    <string name="settings_card_screen_behavior">Display Behavior</string>
+    <string name="settings_toggle_auto_night">Automatic red night mode (light sensor)</string>
+    <string name="settings_toggle_kiosk">Kiosk Launcher mode (Echo Show Home)</string>
+
+    <string name="settings_card_ha_native">Home Assistant Connection (native Kotlin)</string>
+    <string name="settings_ha_hint_url">URL (e.g. http://192.168.1.50:8123)</string>
+    <string name="settings_ha_hint_token">Long-Lived Access Token</string>
+    <string name="settings_ha_hint_weather">Weather entity (e.g. weather.forecast_home)</string>
+    <string name="settings_ha_hint_media">Media / Spotify entity (e.g. media_player.spotify)</string>
+    <string name="settings_ha_hint_quick">Quick Drawer entities (comma: light.living_room,switch.desk)</string>
+    <string name="settings_ha_hint_watched">Watched entities for events (optional)</string>
+    <string name="settings_ha_toggle_actions">Allow Muse to control entities (home.call)</string>
+    <string name="settings_ha_toggle_events">Listen to live state changes (WebSocket)</string>
+    <string name="settings_ha_ws_connected">WebSocket connected</string>
+    <string name="settings_ha_not_tested">Not tested yet</string>
+    <string name="settings_ha_save">Save Home Assistant</string>
+    <string name="settings_ha_saved_reconnecting">Saved. Reconnecting…</string>
+    <string name="settings_ha_saved_toast">Home Assistant saved</string>
+    <string name="settings_ha_test">Test connection</string>
+    <string name="settings_ha_testing">Testing connection…</string>
+    <string name="settings_ha_test_ok">✓ Connected (%1$s)</string>
+    <string name="settings_ha_test_err">✕ Error: %1$s</string>
+
+    <string name="settings_card_calls_tests">Incoming Muse Calls &amp; Quick Tests</string>
+    <string name="settings_toggle_allow_calls">Allow Muse to call this device (call.request)</string>
+    <string name="settings_btn_timer_5m">+ Timer 5 min</string>
+    <string name="settings_timer_5m_label">5 min timer</string>
+    <string name="settings_timer_5m_toast">5 min timer started</string>
+    <string name="settings_btn_timer_10s">+ Timer 10 s (test)</string>
+    <string name="settings_timer_10s_label">Quick test</string>
+    <string name="settings_timer_10s_toast">10 s timer started</string>
+    <string name="settings_btn_test_ring">Test Muse ring</string>
+    <string name="settings_test_ring_reason">Incoming ring test (mic stays closed until answered)</string>
+    <string name="settings_card_scheduled_alarms">Scheduled Alarms &amp; Timers (%1$d)</string>
+    <string name="settings_alarms_empty_hint">No active alarms or timers. Ask Muse by voice or use the quick button.</string>
+    <string name="settings_alarm_timer_prefix">Timer · %1$s</string>
+    <string name="settings_dialog_new_alarm">New alarm</string>
+    <string name="settings_dialog_alarm_label_hint">Label (e.g. Wake up)</string>
+    <string name="settings_dialog_alarm_sunrise">Gradual sunrise 20 min before (Sunrise)</string>
+    <string name="settings_alarm_scheduled_toast">Alarm scheduled for %1$s</string>
+
+    <string name="settings_card_meters">Usage / Meters Screen (Hey-Muse style)</string>
+    <string name="settings_meters_endpoint">LAN Endpoint: POST http://%1$s:8181/meters  (Authorization: Bearer &lt;key&gt;)</string>
+    <string name="settings_meters_ip_placeholder">&lt;device-ip&gt;</string>
+    <string name="settings_meters_key_hint">Bearer key (empty = server disabled)</string>
+    <string name="settings_meters_save">Save Meters key</string>
+    <string name="settings_meters_saved_toast">Meters server updated</string>
+    <string name="settings_meters_load_demo">Load Usage demo</string>
+    <string name="settings_meters_demo_note">Sample data</string>
+    <string name="settings_meters_demo_weekly">Claude Weekly</string>
+    <string name="settings_card_diagnostics">Device Diagnostics</string>
+    <string name="settings_diag_model">Model: %1$s %2$s (%3$s)</string>
+    <string name="settings_diag_android">Android: %1$s (API %2$d)</string>
+    <string name="settings_diag_sdk">Muse Gadget SDK: %1$s · JVM Heap used: %2$d MB</string>
+    <string name="settings_diag_node">Node ID: %1$s · BLE: %2$s</string>
 </resources>

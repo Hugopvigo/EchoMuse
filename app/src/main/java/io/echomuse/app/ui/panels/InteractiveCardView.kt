@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import io.echomuse.app.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -124,7 +125,7 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
         })
 
         closeButton.apply {
-            text = "Cerrar"
+            text = context.getString(R.string.card_close)
             textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFF4F7FC.toInt())

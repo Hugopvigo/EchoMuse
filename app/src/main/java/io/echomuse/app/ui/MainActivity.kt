@@ -339,6 +339,10 @@ class MainActivity : Activity() {
         private const val REQ_PERMISSIONS = 2001
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(io.echomuse.app.service.AppLocale.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ensureScreenUnlockedAndAwake()
@@ -561,6 +565,10 @@ class MainActivity : Activity() {
             onConfigUpdated = { updated ->
                 overlayHost.onConfigUpdated(updated)
             },
+            onLanguageChanged = {
+                EchoMuseRuntime.refreshLocale(this)
+                recreate()
+            },
         )
         settingsOverlay = FrameLayout(this).apply {
             visibility = View.GONE
@@ -764,13 +772,14 @@ class MainActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
             icon(R.drawable.ic_wave, 34, mint)
         }
-        place(callName, 484, 28, 236, 54)
+        place(callName, 484, 28, 206, 54)
         callMode = label("", 18).apply {
             setTextColor(0xFFB4C1DF.toInt())
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        place(callMode, 724, 28, 196, 54)
+        place(callMode, 694, 28, 226, 54)
         val orb = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             gradientType = GradientDrawable.RADIAL_GRADIENT
@@ -1086,8 +1095,8 @@ class MainActivity : Activity() {
             results.place(caption().apply {
                 text = getString(R.string.tune_score)
                 setTextColor(mint)
-            }, 20, 10, 94, 40)
-            results.place(score, 114, 10, 100, 40)
+            }, 20, 10, 112, 40)
+            results.place(score, 132, 10, 88, 40)
             thresholdTitle.setTextColor(amber)
             results.place(thresholdTitle, 222, 10, 210, 40)
             results.place(threshold, 434, 10, 82, 40)
@@ -1100,8 +1109,8 @@ class MainActivity : Activity() {
             adjustment.place(label(getString(R.string.tune_sensitivity), 22, true).apply {
                 setTextColor(mint)
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            }, 20, 18, 116, 56)
-            choices.values.forEachIndexed { i, choice -> adjustment.place(choice, 144 + 108 * i, 20, 96, 52) }
+            }, 20, 18, 140, 56)
+            choices.values.forEachIndexed { i, choice -> adjustment.place(choice, 166 + 102 * i, 20, 92, 52) }
             adjustment.place(label(getString(R.string.tune_threshold), 22, true).apply {
                 setTextColor(mint)
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL

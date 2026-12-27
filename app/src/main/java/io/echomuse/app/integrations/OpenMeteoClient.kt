@@ -19,6 +19,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class WeatherIconKind {
@@ -88,22 +89,44 @@ class OpenMeteoClient(
             else -> WeatherIconKind.PARTLY_CLOUDY
         }
 
-        fun conditionEsForWmoCode(code: Int): String = when (code) {
-            0 -> "Despejado"
-            1, 2 -> "Poco nuboso"
-            3 -> "Nublado"
-            45, 48 -> "Niebla"
-            51, 53, 55, 56, 57 -> "Llovizna"
-            61, 63, 65, 66, 67 -> "Lluvia"
-            71, 73, 75, 77, 85, 86 -> "Nieve"
-            80, 81, 82 -> "Chubascos"
-            95, 96, 99 -> "Tormenta"
-            else -> "Variable"
+        fun conditionEsForWmoCode(code: Int): String =
+            conditionForWmoCode(code, Locale("es", "ES"))
+
+        fun conditionForWmoCode(code: Int, locale: Locale = Locale.getDefault()): String {
+            val isEs = locale.language.equals("es", ignoreCase = true)
+            return if (isEs) {
+                when (code) {
+                    0 -> "Despejado"
+                    1, 2 -> "Poco nuboso"
+                    3 -> "Nublado"
+                    45, 48 -> "Niebla"
+                    51, 53, 55, 56, 57 -> "Llovizna"
+                    61, 63, 65, 66, 67 -> "Lluvia"
+                    71, 73, 75, 77, 85, 86 -> "Nieve"
+                    80, 81, 82 -> "Chubascos"
+                    95, 96, 99 -> "Tormenta"
+                    else -> "Variable"
+                }
+            } else {
+                when (code) {
+                    0 -> "Clear"
+                    1, 2 -> "Partly cloudy"
+                    3 -> "Cloudy"
+                    45, 48 -> "Fog"
+                    51, 53, 55, 56, 57 -> "Drizzle"
+                    61, 63, 65, 66, 67 -> "Rain"
+                    71, 73, 75, 77, 85, 86 -> "Snow"
+                    80, 81, 82 -> "Showers"
+                    95, 96, 99 -> "Thunderstorm"
+                    else -> "Variable"
+                }
+            }
         }
 
         fun parseResponse(
             jsonBody: String,
             nowMs: Long = System.currentTimeMillis(),
+            locale: Locale = Locale.getDefault(),
         ): ForecastSnapshot {
             val root = JSONObject(jsonBody)
 
@@ -111,7 +134,7 @@ class OpenMeteoClient(
             val currentTemp = currentObj?.optFiniteDouble("temperature_2m")?.roundToInt()
             val currentCode = currentObj?.optFiniteInt("weather_code")
             val currentIcon = currentCode?.let(::iconForWmoCode) ?: WeatherIconKind.PARTLY_CLOUDY
-            val currentCondition = currentCode?.let(::conditionEsForWmoCode).orEmpty()
+            val currentCondition = currentCode?.let { conditionForWmoCode(it, locale) }.orEmpty()
 
             val dailyObj = root.optJSONObject("daily")
             val times = dailyObj?.optJSONArray("time")
@@ -154,7 +177,8 @@ class OpenMeteoClient(
                         0
                     }
 
-                    val label = if (i == 0) "Hoy" else formatDayLabel(dateStr)
+                    val todayLabel = if (locale.language.equals("es", ignoreCase = true)) "Hoy" else "Today"
+                    val label = if (days.isEmpty()) todayLabel else formatDayLabel(dateStr, locale)
                     days.add(
                         DailyForecast(
                             dayLabel = label,
@@ -178,20 +202,33 @@ class OpenMeteoClient(
             )
         }
 
-        private fun formatDayLabel(isoDate: String): String {
+        private fun formatDayLabel(isoDate: String, locale: Locale = Locale.getDefault()): String {
             val date = try {
                 LocalDate.parse(isoDate)
             } catch (_: Exception) {
                 return isoDate
             }
-            val initial = when (date.dayOfWeek) {
-                DayOfWeek.MONDAY -> "L"
-                DayOfWeek.TUESDAY -> "M"
-                DayOfWeek.WEDNESDAY -> "X"
-                DayOfWeek.THURSDAY -> "J"
-                DayOfWeek.FRIDAY -> "V"
-                DayOfWeek.SATURDAY -> "S"
-                DayOfWeek.SUNDAY -> "D"
+            val isEs = locale.language.equals("es", ignoreCase = true)
+            val initial = if (isEs) {
+                when (date.dayOfWeek) {
+                    DayOfWeek.MONDAY -> "L"
+                    DayOfWeek.TUESDAY -> "M"
+                    DayOfWeek.WEDNESDAY -> "X"
+                    DayOfWeek.THURSDAY -> "J"
+                    DayOfWeek.FRIDAY -> "V"
+                    DayOfWeek.SATURDAY -> "S"
+                    DayOfWeek.SUNDAY -> "D"
+                }
+            } else {
+                when (date.dayOfWeek) {
+                    DayOfWeek.MONDAY -> "Mo"
+                    DayOfWeek.TUESDAY -> "Tu"
+                    DayOfWeek.WEDNESDAY -> "We"
+                    DayOfWeek.THURSDAY -> "Th"
+                    DayOfWeek.FRIDAY -> "Fr"
+                    DayOfWeek.SATURDAY -> "Sa"
+                    DayOfWeek.SUNDAY -> "Su"
+                }
             }
             return "${date.dayOfMonth}($initial)"
         }

@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import android.service.dreams.DreamService
 import android.widget.FrameLayout
+import io.echomuse.app.R
+import io.echomuse.app.service.AppLocale
 import io.echomuse.app.ui.clocks.ClockSkin
 import io.echomuse.app.ui.clocks.ClockStyle
 import io.echomuse.app.ui.clocks.StandbyClockData
@@ -17,9 +19,6 @@ import java.util.Locale
  */
 class StandbyDreamService : DreamService() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-    private val secFormat = SimpleDateFormat("ss", Locale.getDefault())
-    private val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
     private val wanderOffsets = arrayOf(
         0f to 0f,
         6f to -4f,
@@ -48,7 +47,8 @@ class StandbyDreamService : DreamService() {
         isFullscreen = true
         isScreenBright = false
 
-        val view = StandbyClockView(this)
+        val localized = AppLocale.localizedContext(this)
+        val view = StandbyClockView(localized)
         clockView = view
         val container = FrameLayout(this).apply {
             setBackgroundColor(0xFF000000.toInt())
@@ -89,11 +89,14 @@ class StandbyDreamService : DreamService() {
 
     private fun updateClock(applyWander: Boolean) {
         val view = clockView ?: return
+        val localized = AppLocale.localizedContext(this)
+        val locale = localized.resources.configuration.locales[0] ?: Locale.getDefault()
+        val datePattern = localized.getString(R.string.standby_date_pattern)
         val now = Date()
         val data = StandbyClockData(
-            timeText = timeFormat.format(now),
-            secondsText = secFormat.format(now),
-            dateText = dateFormat.format(now),
+            timeText = SimpleDateFormat("HH:mm", locale).format(now),
+            secondsText = SimpleDateFormat("ss", locale).format(now),
+            dateText = SimpleDateFormat(datePattern, locale).format(now),
         )
         // Use NIGHT_RED during late hours (22:00..06:59) and OBSIDIAN otherwise
         val hour = data.timeText.substringBefore(':').toIntOrNull() ?: 0

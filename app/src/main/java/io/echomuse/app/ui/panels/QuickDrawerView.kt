@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import io.echomuse.app.R
 
 data class QuickHaEntity(
     val entityId: String,
@@ -81,7 +82,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = "Panel rápido"
+            text = context.getString(R.string.drawer_title)
             textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFF3F6FA.toInt())
@@ -109,9 +110,9 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        setupTab(tabHome, "Casa (HA)") { selectTab(QuickDrawerTab.HOME) }
-        setupTab(tabMedia, "Música / Radio") { selectTab(QuickDrawerTab.MEDIA) }
-        setupTab(tabAlarms, "Alarmas") { selectTab(QuickDrawerTab.ALARMS) }
+        setupTab(tabHome, context.getString(R.string.drawer_tab_home)) { selectTab(QuickDrawerTab.HOME) }
+        setupTab(tabMedia, context.getString(R.string.drawer_tab_media)) { selectTab(QuickDrawerTab.MEDIA) }
+        setupTab(tabAlarms, context.getString(R.string.drawer_tab_alarms)) { selectTab(QuickDrawerTab.ALARMS) }
 
         tabsRow.addView(tabHome, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) })
         tabsRow.addView(tabMedia, LinearLayout.LayoutParams(0, dp(42), 1.2f).apply { marginEnd = dp(8) })
@@ -226,9 +227,9 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
 
     private fun renderHomeTab() {
         if (haEntities.isEmpty()) {
-            addEmptyMessage("Vincula Home Assistant y añade entidades rápidas (ej. light.salon) para ver aquí tus botones de control.")
+            addEmptyMessage(context.getString(R.string.drawer_ha_empty))
             val cfgBtn = TextView(context).apply {
-                text = "⚙ Configurar Home Assistant"
+                text = context.getString(R.string.drawer_ha_configure)
                 textSize = 15f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 setTextColor(0xFF081217.toInt())
@@ -278,7 +279,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             })
 
             card.addView(TextView(context).apply {
-                text = entity.state.uppercase()
+                text = localizedHaState(entity.state)
                 textSize = 13f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 setTextColor(if (entity.isOn) 0xFF58E4D3.toInt() else 0xFF9AA8BC.toInt())
@@ -290,7 +291,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
 
     private fun renderMediaTab() {
         val stopBtn = TextView(context).apply {
-            text = "Detener radio / música"
+            text = context.getString(R.string.drawer_media_stop)
             textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFFFB4AB.toInt())
@@ -304,7 +305,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         contentContainer.addView(stopBtn, rowParams())
 
         if (radioStations.isEmpty()) {
-            addEmptyMessage("No hay emisoras de radio guardadas.")
+            addEmptyMessage(context.getString(R.string.drawer_media_empty))
             return
         }
 
@@ -329,7 +330,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
 
     private fun renderAlarmsTab() {
         val addBtn = TextView(context).apply {
-            text = "+ Nueva alarma"
+            text = context.getString(R.string.drawer_alarms_add)
             textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFF081217.toInt())
@@ -343,7 +344,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         contentContainer.addView(addBtn, rowParams())
 
         if (alarms.isEmpty()) {
-            addEmptyMessage("No hay alarmas activas.")
+            addEmptyMessage(context.getString(R.string.drawer_alarms_empty))
             return
         }
         alarms.forEach { alarm ->
@@ -377,7 +378,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             })
 
             val deleteBtn = TextView(context).apply {
-                text = "Borrar"
+                text = context.getString(R.string.drawer_alarms_delete)
                 textSize = 14f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 setTextColor(0xFFFFB4AB.toInt())
@@ -416,6 +417,16 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             setColor(fill)
             setStroke(dp(1), stroke)
         }
+
+    private fun localizedHaState(raw: String): String = when (raw.trim().lowercase()) {
+        "on" -> context.getString(R.string.ha_state_on)
+        "off" -> context.getString(R.string.ha_state_off)
+        "playing" -> context.getString(R.string.ha_state_playing)
+        "paused" -> context.getString(R.string.ha_state_paused)
+        "idle" -> context.getString(R.string.ha_state_idle)
+        "unavailable", "unknown" -> context.getString(R.string.ha_state_unavailable)
+        else -> raw.uppercase()
+    }
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 }

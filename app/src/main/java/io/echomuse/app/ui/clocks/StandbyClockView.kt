@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
+import io.echomuse.app.R
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
@@ -173,10 +174,10 @@ class StandbyClockView(context: Context) : View(context) {
 
         nightAlarmLine = if (data.nextAlarmText.isNotEmpty()) data.nextAlarmText else ""
         statusLabel = when {
-            data.micMuted -> "MIC OFF"
-            data.wakeListening -> "LISTENING"
+            data.micMuted -> context.getString(R.string.standby_pill_mic_off)
+            data.wakeListening -> context.getString(R.string.standby_pill_listening)
             data.connectionText.isNotEmpty() -> data.connectionText
-            else -> "READY"
+            else -> context.getString(R.string.standby_pill_ready)
         }
         statusLabelUpper = statusLabel.uppercase(Locale.getDefault())
         dateTextUpper = if (data.dateText.isNotEmpty()) data.dateText.uppercase(Locale.getDefault()) else ""
@@ -597,7 +598,11 @@ class StandbyClockView(context: Context) : View(context) {
             strokePaint.strokeWidth = 1.4f
             canvas.drawRoundRect(forecastCardRect, h * 0.030f, h * 0.030f, strokePaint)
 
-            val fallbackMsg = if (data.nextAlarmText.isNotEmpty()) data.nextAlarmText else MUSE_LOADING_FORECAST
+            val fallbackMsg = if (data.nextAlarmText.isNotEmpty()) {
+                data.nextAlarmText
+            } else {
+                context.getString(R.string.standby_loading_forecast)
+            }
             textPaint.textAlign = Paint.Align.CENTER
             textPaint.textSize = h * 0.044f
             textPaint.color = subColor
@@ -684,7 +689,7 @@ class StandbyClockView(context: Context) : View(context) {
 
         // Pill beneath avatar: Now Playing or subtle voice hint
         val hasNowPlaying = data.nowPlayingActive && data.nowPlayingLine.isNotEmpty()
-        val hintText = if (hasNowPlaying) data.nowPlayingLine else MUSE_HINT_TEXT
+        val hintText = if (hasNowPlaying) data.nowPlayingLine else context.getString(R.string.standby_hint_muse)
         val bPillH = h * 0.095f
         val maxBPillW = colW * 0.96f
         textPaint.textSize = h * 0.041f
@@ -977,7 +982,7 @@ class StandbyClockView(context: Context) : View(context) {
         boldPaint.textAlign = Paint.Align.LEFT
         drawSingleLineClipped(canvas, title, innerX, padY + h * 0.28f, maxTextWidth, boldPaint)
 
-        val body = if (data.cardBody.isNotEmpty()) data.cardBody else "Di \"Hey Muse\" o toca para hablar."
+        val body = if (data.cardBody.isNotEmpty()) data.cardBody else context.getString(R.string.standby_hint_muse)
         textPaint.textSize = h * 0.062f
         textPaint.color = subColor
         drawWrappedLines(canvas, body, innerX, padY + h * 0.41f, maxTextWidth, h * 0.088f, 3, textPaint)
@@ -1308,7 +1313,7 @@ class StandbyClockView(context: Context) : View(context) {
         condensedBoldPaint.textAlign = Paint.Align.LEFT
         condensedBoldPaint.textSize = h * 0.032f
         condensedBoldPaint.color = barPrimary
-        canvas.drawText(LCARS_LBL_WX, wxTextX, rowTop + rowH * 0.24f, condensedBoldPaint)
+        canvas.drawText(context.getString(R.string.standby_lcars_weather), wxTextX, rowTop + rowH * 0.24f, condensedBoldPaint)
         condensedBoldPaint.textSize = h * 0.068f
         condensedBoldPaint.color = fgColor
         drawSingleLineClipped(canvas, museCurrentTempText, wxTextX, rowTop + rowH * 0.68f, wxTextW, condensedBoldPaint)
@@ -1328,10 +1333,14 @@ class StandbyClockView(context: Context) : View(context) {
         condensedBoldPaint.textAlign = Paint.Align.LEFT
         condensedBoldPaint.textSize = h * 0.032f
         condensedBoldPaint.color = barSecondary
-        canvas.drawText(LCARS_LBL_ALARM, c2X, rowTop + rowH * 0.24f, condensedBoldPaint)
+        canvas.drawText(context.getString(R.string.standby_lcars_alarm), c2X, rowTop + rowH * 0.24f, condensedBoldPaint)
         condensedBoldPaint.textSize = h * 0.056f
         condensedBoldPaint.color = fgColor
-        val alarmVal = if (data.nextAlarmText.isNotEmpty()) data.nextAlarmText else LCARS_NONE
+        val alarmVal = if (data.nextAlarmText.isNotEmpty()) {
+            data.nextAlarmText
+        } else {
+            context.getString(R.string.standby_lcars_no_alarm)
+        }
         drawSingleLineClipped(canvas, alarmVal, c2X, rowTop + rowH * 0.68f, cellW, condensedBoldPaint)
 
         // Divider bar 2
@@ -1557,17 +1566,12 @@ class StandbyClockView(context: Context) : View(context) {
         const val COLOR_RAIN_BLUE = 0xFF5FB8FF.toInt()
 
         const val MUSE_BRAND_TITLE = "Echo Muse"
-        const val MUSE_HINT_TEXT = "Di \"Hey Muse\" o toca"
-        const val MUSE_LOADING_FORECAST = "Cargando previsión…"
 
         const val LCARS_HEADER_TITLE = "ECHO MUSE"
         const val LCARS_SEG_1 = "04-71"
         const val LCARS_SEG_2 = "WX-09"
         const val LCARS_SEG_3 = "M-01"
-        const val LCARS_LBL_WX = "METEO"
-        const val LCARS_LBL_ALARM = "ALARMA"
         const val LCARS_LBL_STATUS = "MUSE"
-        const val LCARS_NONE = "SIN ALARMA"
 
         val WAVE_BAR_FACTORS = floatArrayOf(0.24f, 0.46f, 0.72f, 0.96f, 0.68f, 0.42f, 0.22f)
     }

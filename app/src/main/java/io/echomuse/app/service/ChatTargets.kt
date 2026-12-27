@@ -68,7 +68,9 @@ data class ChatTargets(
         private const val FILE = "call-chats.json"
 
         private fun isMain(name: String) = name.equals(MAIN, ignoreCase = true) ||
-            name.equals("Main Chat", ignoreCase = true) || name == "メイン" || name == "メインチャット"
+            name.equals("Main Chat", ignoreCase = true) ||
+            name.equals("Principal", ignoreCase = true) ||
+            name.equals("Chat principal", ignoreCase = true)
 
         private fun validName(name: String) = name.isNotBlank() && name.length <= 32 &&
             !name.equals(MAIN, ignoreCase = true) && !name.equals("Main Chat", ignoreCase = true) &&

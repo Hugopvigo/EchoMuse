@@ -11,6 +11,7 @@ import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.echomuse.app.R
 import io.echomuse.app.ui.clocks.ClockSkin
 import io.echomuse.app.ui.clocks.ClockThemeEngine
 import io.echomuse.app.ui.clocks.ThemePalette
@@ -98,9 +99,9 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        setupButton(prevButton, "Prev") { onAction?.invoke("previous") }
-        setupButton(toggleButton, "Play") { onAction?.invoke("toggle") }
-        setupButton(nextButton, "Next") { onAction?.invoke("next") }
+        setupButton(prevButton, context.getString(R.string.media_prev)) { onAction?.invoke("previous") }
+        setupButton(toggleButton, context.getString(R.string.media_play)) { onAction?.invoke("toggle") }
+        setupButton(nextButton, context.getString(R.string.media_next)) { onAction?.invoke("next") }
 
         controlsRow.addView(prevButton, LayoutParams(dp(96), dp(56)).apply {
             marginEnd = dp(12)
@@ -139,7 +140,7 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
             sourceBadge.visibility = View.GONE
         }
 
-        titleView.text = if (data.title.isNotEmpty()) data.title else "Nothing playing"
+        titleView.text = if (data.title.isNotEmpty()) data.title else context.getString(R.string.media_nothing_playing)
         val subtitle = buildString {
             if (data.artist.isNotEmpty()) append(data.artist)
             if (data.album.isNotEmpty()) {
@@ -150,7 +151,11 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
         artistView.text = subtitle
         artistView.visibility = if (subtitle.isNotEmpty()) View.VISIBLE else View.GONE
 
-        toggleButton.text = if (data.playing) "Pause" else "Play"
+        toggleButton.text = if (data.playing) {
+            context.getString(R.string.media_pause)
+        } else {
+            context.getString(R.string.media_play)
+        }
         val enabled = data.active
         prevButton.isEnabled = enabled
         toggleButton.isEnabled = enabled
