@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <img alt="Echo Show 5" src="https://img.shields.io/static/v1?label=Echo%20Show%205&message=960x480&color=58e4d3&style=flat-square&labelColor=1a1a1e">
-  <img alt="Android 11+" src="https://img.shields.io/static/v1?label=Android&message=11%2B&color=8E8E93&style=flat-square&labelColor=1a1a1e">
-  <img alt="Idiomas ES y EN" src="https://img.shields.io/static/v1?label=idiomas&message=ES%20%2F%20EN&color=8E8E93&style=flat-square&labelColor=1a1a1e">
-  <img alt="Licencia MIT" src="https://img.shields.io/static/v1?label=licencia&message=MIT&color=8E8E93&style=flat-square&labelColor=1a1a1e">
-  <img alt="Versión 0.2.0" src="https://img.shields.io/static/v1?label=versi%C3%B3n&message=0.2.0&color=8E8E93&style=flat-square&labelColor=1a1a1e">
+  <img alt="Echo Show 5 · 960x480" src="docs/images/badges/echo-show-5.svg">
+  <img alt="Android 11+" src="docs/images/badges/android.svg">
+  <img alt="Idiomas ES | EN" src="docs/images/badges/languages.svg">
+  <img alt="Licencia MIT" src="docs/images/badges/license.svg">
+  <img alt="Versión 0.2.0" src="docs/images/badges/version.svg">
 </p>
 
 ---
