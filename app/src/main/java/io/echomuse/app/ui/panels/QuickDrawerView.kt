@@ -43,6 +43,8 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     var onPlayRadio: ((name: String, url: String) -> Unit)? = null
     var onStopRadio: (() -> Unit)? = null
     var onDeleteAlarm: ((String) -> Unit)? = null
+    var onAddAlarmClick: (() -> Unit)? = null
+    var onOpenHaSettings: (() -> Unit)? = null
     var onClose: (() -> Unit)? = null
 
     private val density = context.resources.displayMetrics.density
@@ -224,7 +226,20 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
 
     private fun renderHomeTab() {
         if (haEntities.isEmpty()) {
-            addEmptyMessage("Sin entidades de Home Assistant configuradas.")
+            addEmptyMessage("Vincula Home Assistant y añade entidades rápidas (ej. light.salon) para ver aquí tus botones de control.")
+            val cfgBtn = TextView(context).apply {
+                text = "⚙ Configurar Home Assistant"
+                textSize = 15f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(0xFF081217.toInt())
+                gravity = Gravity.CENTER
+                background = rounded(0xFF58E4D3.toInt(), 14f, 0xFF58E4D3.toInt())
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onOpenHaSettings?.invoke() }
+            }
+            contentContainer.addView(cfgBtn, rowParams())
             return
         }
         haEntities.forEach { entity ->
@@ -313,6 +328,20 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     }
 
     private fun renderAlarmsTab() {
+        val addBtn = TextView(context).apply {
+            text = "+ Nueva alarma"
+            textSize = 15f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFF081217.toInt())
+            gravity = Gravity.CENTER
+            background = rounded(0xFF58E4D3.toInt(), 14f, 0xFF58E4D3.toInt())
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onAddAlarmClick?.invoke() }
+        }
+        contentContainer.addView(addBtn, rowParams())
+
         if (alarms.isEmpty()) {
             addEmptyMessage("No hay alarmas activas.")
             return

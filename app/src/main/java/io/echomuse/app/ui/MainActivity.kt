@@ -870,19 +870,22 @@ class MainActivity : Activity() {
         bargeInBtn = label(getString(R.string.call_barge_in), 22, true).apply {
             setTextColor(ink)
             background = roundedBg(mint, 32f)
+            maxLines = 1
+            setPadding(20, 0, 20, 0)
             setOnClickListener {
                 if (EchoMuseRuntime.state.value.callPhase == CallPhase.SPEAKING) EchoMuseRuntime.bargeInCall()
             }
         }
-        place(bargeInBtn, 484, 382, 190, 64)
+        place(bargeInBtn, 484, 382, 214, 64)
         val hangup = label(getString(R.string.call_hangup), 23, true).apply {
             background = roundedBg(0xFFFA686D.toInt(), 32f)
             setTextColor(0xFF240D14.toInt())
             icon(R.drawable.ic_phone, 26, 0xFF240D14.toInt())
-            setPadding(30, 0, 30, 0)
+            maxLines = 1
+            setPadding(22, 0, 22, 0)
             setOnClickListener { EchoMuseRuntime.hangupCall() }
         }
-        place(hangup, 766, 382, 154, 64)
+        place(hangup, 720, 382, 200, 64)
     }
 
     private fun buildSetupLayout() = FrameLayout(this).apply {

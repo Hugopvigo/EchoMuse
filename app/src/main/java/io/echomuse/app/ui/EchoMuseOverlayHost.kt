@@ -91,9 +91,18 @@ internal class EchoMuseOverlayHost(
     private var lastState: EchoMuseUiState = EchoMuseUiState()
 
     private val defaultRadios = listOf(
+        QuickRadioStation("RNE Radio Nacional", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r1_main.m3u8"),
         QuickRadioStation("RNE Radio 3", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r3_main.m3u8"),
+        QuickRadioStation("RNE Radio Clásica", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r2_main.m3u8"),
+        QuickRadioStation("LOS40", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40.mp3"),
+        QuickRadioStation("Cadena SER", "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENASER.mp3"),
+        QuickRadioStation("Europa FM", "https://atres-live.ondacero.es/live/europafm/master.m3u8"),
+        QuickRadioStation("Rock FM", "https://rockfm-cope-rrcast.flumotion.com/cope/rockfm.mp3"),
+        QuickRadioStation("Kiss FM", "https://kissfm.kissfmradio.cires21.com/kissfm.mp3"),
         QuickRadioStation("SomaFM Groove Salad", "https://ice2.somafm.com/groovesalad-128-mp3"),
+        QuickRadioStation("SomaFM Drone Zone", "https://ice2.somafm.com/dronezone-128-mp3"),
         QuickRadioStation("Lofi Girl Radio", "https://play.streamafrica.net/lofiradio"),
+        QuickRadioStation("Jazz24", "https://live.wostreaming.net/direct/ppm-jazz24aac-ibc1"),
     )
 
     private val gestureDetector = GestureDetector(
@@ -201,6 +210,14 @@ internal class EchoMuseOverlayHost(
         }
         quickDrawer.onStopRadio = { RadioStreamPlayer.stop() }
         quickDrawer.onDeleteAlarm = { id -> AlarmScheduler.delete(context, id) }
+        quickDrawer.onAddAlarmClick = {
+            quickDrawer.close()
+            onOpenSettings(SettingsCategory.ALARMS)
+        }
+        quickDrawer.onOpenHaSettings = {
+            quickDrawer.close()
+            onOpenSettings(SettingsCategory.HOME_ASSISTANT)
+        }
         quickDrawer.onClose = { quickDrawer.close() }
 
         root.addView(standbyLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

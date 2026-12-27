@@ -396,6 +396,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             ha.stop()
             if (updated.haUrl.isNotBlank() && updated.haToken.isNotBlank()) {
                 ha.start()
+                scope.launch { runCatching { ha.refreshDashboardEntities() } }
             }
         }
         metersServer.stop()

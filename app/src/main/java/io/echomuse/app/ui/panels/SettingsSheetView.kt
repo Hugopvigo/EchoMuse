@@ -466,7 +466,21 @@ class SettingsSheetView(
             setPadding(0, dp(8), 0, 0)
         }
         testRow.addView(
-            chipButton("+ Timer prueba 10 s", active = true) {
+            chipButton("+ Nueva alarma", active = true) {
+                showAddAlarmDialog()
+            },
+        )
+        testRow.addView(spacer(10))
+        testRow.addView(
+            chipButton("+ Timer 5 min", active = false) {
+                AlarmScheduler.setTimer(context, 300, "Temporizador 5 min")
+                Toast.makeText(context, "Timer de 5 min activado", Toast.LENGTH_SHORT).show()
+                rebuildContent()
+            },
+        )
+        testRow.addView(spacer(10))
+        testRow.addView(
+            chipButton("+ Timer 10 s (test)", active = false) {
                 AlarmScheduler.setTimer(context, 10, "Prueba rápida")
                 Toast.makeText(context, "Timer de 10 s activado", Toast.LENGTH_SHORT).show()
                 rebuildContent()
@@ -474,7 +488,7 @@ class SettingsSheetView(
         )
         testRow.addView(spacer(10))
         testRow.addView(
-            chipButton("Probar llamada entrante", active = false) {
+            chipButton("Probar timbre Muse", active = false) {
                 onClose()
                 runCatching {
                     io.echomuse.app.calls.IncomingCallController.request(
@@ -485,7 +499,10 @@ class SettingsSheetView(
                 }
             },
         )
-        callCard.addView(testRow)
+        callCard.addView(android.widget.HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(testRow)
+        })
         contentBox.addView(callCard)
 
         val listCard = card("Alarmas y Timers Programados (${latestAlarms.size})")
@@ -516,12 +533,34 @@ class SettingsSheetView(
         metersCard.addView(subtitleText("Endpoint LAN: POST http://$ip:8181/meters  (Authorization: Bearer <clave>)"))
         val keyInput = inputField("Clave Bearer (vacío = servidor apagado)", cfg.metersKey, secret = true)
         metersCard.addView(keyInput)
-        metersCard.addView(
+        val metersBtns = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        metersBtns.addView(
             chipButton("Guardar clave Meters", active = true) {
                 saveAndNotify(IntegrationSettings.load(context).copy(metersKey = keyInput.text.toString().trim()))
                 Toast.makeText(context, "Servidor Meters actualizado", Toast.LENGTH_SHORT).show()
             },
         )
+        metersBtns.addView(spacer(12))
+        metersBtns.addView(
+            chipButton("Cargar demo en Usage", active = false) {
+                val nowSec = System.currentTimeMillis() / 1000L
+                val demo = org.json.JSONObject()
+                    .put("title", "Usage · Demo")
+                    .put("note", "Datos de ejemplo")
+                    .put("updated_at", nowSec)
+                    .put(
+                        "rows",
+                        org.json.JSONArray()
+                            .put(org.json.JSONObject().put("label", "Claude 5h").put("percent", 34).put("resets_at", nowSec + 7200))
+                            .put(org.json.JSONObject().put("label", "Claude Semanal").put("percent", 18).put("resets_at", nowSec + 259200))
+                            .put(org.json.JSONObject().put("label", "RAM Echo").put("percent", 42)),
+                    )
+                EchoMuseRuntime.metersServer.pushLocalBoard(demo)
+                saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = ClockStyle.USAGE_METERS.name))
+                onClose()
+            },
+        )
+        metersCard.addView(metersBtns)
         contentBox.addView(metersCard)
 
         val rt = Runtime.getRuntime()
@@ -532,6 +571,39 @@ class SettingsSheetView(
         infoCard.addView(subtitleText("Muse Gadget SDK: ${BuildConfig.MUSE_GADGET_SDK_VERSION} · JVM Heap usado: ${usedMb} MB"))
         infoCard.addView(subtitleText("Node ID: ${latestState.nodeId} · BLE: ${latestState.bleName}"))
         contentBox.addView(infoCard)
+    }
+
+    fun showAddAlarmDialog() {
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+        }
+        val picker = android.widget.TimePicker(context).apply {
+            setIs24HourView(true)
+        }
+        val labelEdit = EditText(context).apply {
+            hint = "Etiqueta (ej. Despertar)"
+            isSingleLine = true
+        }
+        val sunriseCheck = android.widget.CheckBox(context).apply {
+            text = "Amanecer progresivo 20 min antes (Sunrise)"
+            isChecked = true
+        }
+        box.addView(picker)
+        box.addView(labelEdit)
+        box.addView(sunriseCheck)
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Nueva alarma")
+            .setView(ScrollView(context).apply { addView(box) })
+            .setPositiveButton("Guardar") { _, _ ->
+                val timeStr = String.format(Locale.ROOT, "%02d:%02d", picker.hour, picker.minute)
+                val lbl = labelEdit.text.toString().trim().ifEmpty { "Alarma" }
+                AlarmScheduler.setAlarm(context, timeStr, emptyList(), lbl, sunriseCheck.isChecked)
+                Toast.makeText(context, "Alarma programada a las $timeStr", Toast.LENGTH_SHORT).show()
+                if (activeCategory == SettingsCategory.ALARMS) rebuildContent()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun saveAndNotify(updated: EchoMuseConfig) {

@@ -89,7 +89,7 @@
 
     <string name="call_jump_latest">↓ Último</string>
     <string name="call_barge_in">Interrumpir</string>
-    <string name="call_hangup">Finalizar</string>
+    <string name="call_hangup">Colgar</string>
     <string name="call_mode_voice">Llamada de voz</string>
     <string name="call_mode_video_live">Videollamada  •  EN VIVO</string>
     <string name="call_mode_video">Videollamada</string>

@@ -206,8 +206,11 @@ class UsageMetersView(context: Context) : View(context) {
 
         if (visibleRowCount == 0) {
             emptyPaint.textSize = h * 0.072f
+            emptyPaint.color = palette.primaryText
+            canvas.drawText("Esperando métricas de uso", w * 0.5f, h * 0.48f, emptyPaint)
+            emptyPaint.textSize = h * 0.042f
             emptyPaint.color = palette.secondaryText
-            canvas.drawText("Waiting for numbers", w * 0.5f, h * 0.53f, emptyPaint)
+            canvas.drawText("Activa clave en Ajustes → Meters y envía POST :8181/meters", w * 0.5f, h * 0.58f, emptyPaint)
             return
         }
 

@@ -54,6 +54,10 @@ class MetersHttpServer {
         stopLocked()
     }
 
+    fun pushLocalBoard(board: JSONObject) {
+        _boardFlow.value = board
+    }
+
     private fun stopLocked() {
         running = false
         val socket = serverSocket
