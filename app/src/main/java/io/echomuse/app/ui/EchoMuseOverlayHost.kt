@@ -49,6 +49,7 @@ import io.echomuse.app.ui.panels.QuickAlarmItem
 import io.echomuse.app.ui.panels.QuickDrawerView
 import io.echomuse.app.ui.panels.QuickHaEntity
 import io.echomuse.app.ui.panels.QuickRadioStation
+import io.echomuse.app.ui.panels.SettingsCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -69,8 +70,7 @@ internal class EchoMuseOverlayHost(
     private val context: Context,
     private val uiScope: CoroutineScope,
     root: FrameLayout,
-    private val onOpenMuseSettings: () -> Unit,
-    private val isMuseSettingsOpen: () -> Boolean,
+    private val onOpenSettings: (SettingsCategory) -> Unit,
 ) {
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
     private val secFormatter = DateTimeFormatter.ofPattern("ss", Locale.getDefault())
@@ -81,7 +81,7 @@ internal class EchoMuseOverlayHost(
     private val metersView = UsageMetersView(context).apply { visibility = View.GONE }
     private val nowPlayingView = NowPlayingView(context).apply { visibility = View.GONE }
     private val cardView = InteractiveCardView(context).apply { visibility = View.GONE }
-    private val quickDrawer = QuickDrawerView(context)
+    private val quickDrawer = QuickDrawerView(context).apply { visibility = View.GONE }
     private val alarmRingView = AlarmRingView(context).apply { visibility = View.GONE }
     private val incomingCallView = IncomingCallView(context).apply { visibility = View.GONE }
 
@@ -126,7 +126,7 @@ internal class EchoMuseOverlayHost(
                     return true
                 }
                 if (dy > 90f && start.y < standbyLayer.height * 0.25f) {
-                    showIntegrationsDialog()
+                    onOpenSettings(SettingsCategory.MUSE_VOICE)
                     return true
                 }
                 return false
@@ -143,17 +143,20 @@ internal class EchoMuseOverlayHost(
         standbyLayer.addView(metersView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         standbyLayer.addView(nowPlayingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        // Subtle floating toolbar in top-right of Standby for Drawer, Muse/Wake Settings & HA/Display settings
+        // Crisp dp-scaled floating toolbar in top-right of Standby
+        val d = context.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d + 0.5f).toInt()
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(8, 8, 12, 8)
-            addView(pillButton("☰") { quickDrawer.open() })
-            addView(pillButton("🎙") { onOpenMuseSettings() })
-            addView(pillButton("⚙") { showIntegrationsDialog() })
+            setPadding(dp(12), dp(12), dp(16), dp(12))
+            addView(pillButton("☰ Panel") { quickDrawer.open() }.apply {
+                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
+            })
+            addView(pillButton("⚙ Ajustes") { onOpenSettings(SettingsCategory.MUSE_VOICE) })
         }
         standbyLayer.addView(
             bar,
-            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END),
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START),
         )
 
         standbyLayer.setOnTouchListener { _, ev ->
@@ -549,12 +552,28 @@ internal class EchoMuseOverlayHost(
         }
     }
 
-    private fun pillButton(label: String, onClick: (TextView) -> Unit): TextView = TextView(context).apply {
-        text = label
-        textSize = 15f
-        setTextColor(0xFFE2E8F0.toInt())
-        setBackgroundColor(0x661E293B)
-        setPadding(18, 10, 18, 10)
-        setOnClickListener { onClick(this) }
+    fun onConfigUpdated(updated: EchoMuseConfig) {
+        currentStyle = runCatching { ClockStyle.valueOf(updated.clockStyle) }.getOrDefault(ClockStyle.DASHBOARD)
+        currentSkin = runCatching { ClockSkin.valueOf(updated.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
+        setKioskLauncherEnabled(updated.kioskLauncherEnabled)
+        renderStandby()
+    }
+
+    private fun pillButton(label: String, onClick: (TextView) -> Unit): TextView {
+        val d = context.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d + 0.5f).toInt()
+        return TextView(context).apply {
+            text = label
+            textSize = 15f
+            setTextColor(0xFFF1F5F9.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 12f * d
+                setColor(0xAA1E293B.toInt())
+                setStroke(dp(1), 0x8858E4D3.toInt())
+            }
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setOnClickListener { onClick(this) }
+        }
     }
 }

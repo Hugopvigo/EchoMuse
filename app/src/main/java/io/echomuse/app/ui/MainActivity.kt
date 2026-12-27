@@ -256,6 +256,8 @@ class MainActivity : Activity() {
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var overlayHost: EchoMuseOverlayHost
+    private lateinit var settingsSheet: io.echomuse.app.ui.panels.SettingsSheetView
+    private lateinit var tuningWrapper: Scaled960x480Container
     private var commandBanner: TextView? = null
     private lateinit var perimeterView: PerimeterFrameView
     private lateinit var dimScrimView: View
@@ -539,10 +541,31 @@ class MainActivity : Activity() {
         suspendedPanel = buildSuspendedLayout()
         settingsList = buildSettingsList()
         tuning = WakeTuning()
+        tuningWrapper = Scaled960x480Container(this, tuning).apply {
+            visibility = View.GONE
+        }
+        settingsSheet = io.echomuse.app.ui.panels.SettingsSheetView(
+            context = this,
+            uiScope = uiScope,
+            onClose = { settingsOverlay.visibility = View.GONE },
+            onOpenChatPicker = { showChatPicker() },
+            onOpenWakeTuning = { EchoMuseRuntime.beginWakeTuning() },
+            onOpenRepair = {
+                settingsOverlay.visibility = View.GONE
+                EchoMuseRuntime.openSetupStep(2)
+            },
+            onOpenTokenDialog = {
+                settingsOverlay.visibility = View.GONE
+                showTokenInputDialog()
+            },
+            onConfigUpdated = { updated ->
+                overlayHost.onConfigUpdated(updated)
+            },
+        )
         settingsOverlay = FrameLayout(this).apply {
             visibility = View.GONE
-            addView(settingsList, MATCH_PARENT, MATCH_PARENT)
-            addView(tuning, MATCH_PARENT, MATCH_PARENT)
+            addView(settingsSheet, MATCH_PARENT, MATCH_PARENT)
+            addView(tuningWrapper, MATCH_PARENT, MATCH_PARENT)
         }
 
         perimeterView = PerimeterFrameView(this)
@@ -552,19 +575,25 @@ class MainActivity : Activity() {
             isClickable = false
         }
 
-        rootFrame.addView(standbyContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        rootFrame.addView(callContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        rootFrame.addView(setupContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        rootFrame.addView(suspendedPanel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val scaledStageHost = FrameLayout(this).apply {
+            addView(standbyContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(callContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(setupContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(suspendedPanel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        rootFrame.addView(Scaled960x480Container(this, scaledStageHost, 0xFF11172E.toInt()), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         overlayHost = EchoMuseOverlayHost(
             context = this,
             uiScope = uiScope,
             root = rootFrame,
-            onOpenMuseSettings = {
+            onOpenSettings = { cat ->
                 settingsOverlay.visibility = View.VISIBLE
-                overlayHost.refreshVisibility()
+                settingsSheet.open(cat)
+                settingsSheet.updateState(
+                    EchoMuseRuntime.state.value,
+                    io.echomuse.app.alarms.AlarmScheduler.alarmsFlow.value,
+                )
             },
-            isMuseSettingsOpen = { settingsOverlay.visibility == View.VISIBLE },
         )
         rootFrame.addView(settingsOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(perimeterView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -1289,7 +1318,7 @@ class MainActivity : Activity() {
 
     private fun renderState(st: EchoMuseUiState) {
         val stage = st.effectiveStage
-        if (stage != ScreenStage.STANDBY || !st.isPaired) {
+        if (stage == ScreenStage.CALL) {
             chatDialog?.dismiss()
             settingsOverlay.visibility = View.GONE
             if (st.wakeTuning) EchoMuseRuntime.endWakeTuning()
@@ -1557,27 +1586,14 @@ class MainActivity : Activity() {
     private fun formatThreshold(value: Int) = String.format(Locale.ROOT, "%.2f", value / 100f)
 
     private fun renderSettings(st: EchoMuseUiState) {
-        settingsList.visibility = if (st.wakeTuning) View.GONE else View.VISIBLE
+        settingsSheet.visibility = if (st.wakeTuning) View.GONE else View.VISIBLE
+        tuningWrapper.visibility = if (st.wakeTuning) View.VISIBLE else View.GONE
         if (st.wakeTuning) {
             tuning.render(st)
             return
         }
         tuning.visibility = View.GONE
-        val selectedChat = st.chats?.selected
-        chatButton.text = when (selectedChat) {
-            null -> getString(R.string.settings_chat_load_error)
-            ChatTargets.MAIN -> getString(R.string.chat_main) + "  ▾"
-            else -> selectedChat + "  ▾"
-        }
-        chatButton.isEnabled = st.isPaired && st.chats != null
-        wakeSwitch.isChecked = st.wakeWordEnabled
-        sensitivityRow.isEnabled = st.wakeWordEnabled
-        sensitivityRow.alpha = if (st.wakeWordEnabled) 1f else 0.45f
-        sensitivityValue.text = presets[st.wakeThreshold]?.let { getString(it) }
-            ?: getString(R.string.settings_sensitivity_custom, formatThreshold(st.wakeThreshold))
-        modeButtons.forEachIndexed { i, button -> button.selectOption((i == 1) == st.videoCallEnabled) }
-        tokenStatus.text = if (st.hasSdkToken) getString(R.string.settings_token_registered) else getString(R.string.settings_token_unregistered)
-        pairStatus.text = st.bleName + " • " + if (st.isPaired) st.linkStatusText else getString(R.string.settings_pair_disconnected)
+        settingsSheet.updateState(st, io.echomuse.app.alarms.AlarmScheduler.alarmsFlow.value)
     }
 
     private fun stillCacheKey(assets: AvatarAssets): String? {

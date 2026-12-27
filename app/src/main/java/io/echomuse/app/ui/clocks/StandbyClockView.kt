@@ -430,22 +430,30 @@ class StandbyClockView(context: Context) : View(context) {
         val innerRight = w - padX - 26f
         val maxTextWidth = (innerRight - innerX).coerceAtLeast(40f)
 
-        // Status pill
-        pillRect.set(innerX, padY + 24f, innerX + 168f, padY + 62f)
+        // Status pill (sized proportionally to display height & label text width)
+        textPaint.textSize = h * 0.048f
+        textPaint.color = fgColor
+        textPaint.textAlign = Paint.Align.LEFT
+        val pillH = h * 0.088f
+        val pillTop = padY + h * 0.04f
+        val dotR = pillH * 0.17f
+        val dotX = innerX + pillH * 0.45f
+        val textX = dotX + dotR + pillH * 0.32f
+        val pillW = (textX - innerX + textPaint.measureText(statusLabel) + pillH * 0.45f)
+            .coerceAtMost(maxTextWidth)
+        pillRect.set(innerX, pillTop, innerX + pillW, pillTop + pillH)
         val dotColor = when {
             data.micMuted -> 0xFFE5534B.toInt()
             data.wakeListening -> palette.accent
             else -> palette.accentAlt
         }
         cardPaint.color = ClockThemeEngine.withAlpha(dotColor, 48)
-        canvas.drawRoundRect(pillRect, 19f, 19f, cardPaint)
+        canvas.drawRoundRect(pillRect, pillH * 0.5f, pillH * 0.5f, cardPaint)
         dotPaint.color = dotColor
-        canvas.drawCircle(innerX + 22f, padY + 43f, 7f, dotPaint)
-
-        textPaint.textSize = h * 0.052f
-        textPaint.color = fgColor
-        textPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(statusLabel, innerX + 38f, padY + 51f, textPaint)
+        val pillCenterY = pillTop + pillH * 0.5f
+        canvas.drawCircle(dotX, pillCenterY, dotR, dotPaint)
+        val textBaselineY = pillCenterY - (textPaint.ascent() + textPaint.descent()) * 0.5f
+        canvas.drawText(statusLabel, textX, textBaselineY, textPaint)
 
         // Card title
         val title = if (data.cardTitle.isNotEmpty()) data.cardTitle else "Muse"
