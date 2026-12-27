@@ -76,7 +76,10 @@ internal class EchoMuseOverlayHost(
     private val secFormatter = DateTimeFormatter.ofPattern("ss", Locale.getDefault())
     private val dateFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())
 
-    private val standbyLayer = FrameLayout(context).apply { visibility = View.GONE }
+    private val standbyLayer = FrameLayout(context).apply {
+        setBackgroundColor(0xFF000000.toInt())
+        visibility = View.GONE
+    }
     private val clockView = StandbyClockView(context)
     private val metersView = UsageMetersView(context).apply { visibility = View.GONE }
     private val nowPlayingView = NowPlayingView(context).apply { visibility = View.GONE }
