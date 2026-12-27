@@ -85,6 +85,9 @@ class DeviceControlsTest {
                 "events.list",
                 "automation.list",
                 "automation.run",
+                "focus.start",
+                "focus.stop",
+                "focus.status",
             ),
             names,
         )

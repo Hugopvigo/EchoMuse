@@ -224,6 +224,18 @@ object EchoMuseRuntime {
     val metersServer = MetersHttpServer()
     val mediaTracker = MediaSessionTracker()
     val openMeteo = OpenMeteoClient(scope)
+    val focus = FocusSessionController(scope) { phase, label, completedBlocks ->
+        LowLatencyEarcons.playReady()
+        wakeDisplayAndBringToFront()
+        eventStore.emit(
+            "focus.completed",
+            JSONObject()
+                .put("phase", phase.name.lowercase())
+                .put("label", label)
+                .put("completed_blocks", completedBlocks),
+            requestForward = true,
+        )
+    }
     private val ambientLight = AmbientLightController()
     @Volatile var haClient: HomeAssistantClient? = null
         private set
@@ -237,6 +249,7 @@ object EchoMuseRuntime {
         eventStore = eventStore,
         sceneRunner = { sceneRunner },
         configProvider = { appContext?.let { IntegrationSettings.load(it) } ?: EchoMuseConfig() },
+        focusController = focus,
     )
 
     @Volatile
@@ -362,6 +375,16 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         IncomingCallController.isCallActive = { isCallActive }
         IncomingCallController.isAlarmRinging = { AlarmRinger.isRinging }
         IncomingCallController.isAllowedBySettings = { IntegrationSettings.load(it).allowMuseCalls }
+        IncomingCallController.isDndActive = { c ->
+            if (focus.state.value.isDndActive) {
+                true
+            } else {
+                val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                val filter = nm?.currentInterruptionFilter ?: android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+                filter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL &&
+                    filter != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+            }
+        }
         IncomingCallController.onEvent = { type, data ->
             eventStore.emit(type, data, requestForward = true)
         }

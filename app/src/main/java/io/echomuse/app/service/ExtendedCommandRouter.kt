@@ -38,6 +38,7 @@ internal class ExtendedCommandRouter(
     private val eventStore: EventStore,
     private val sceneRunner: () -> SceneRunner?,
     private val configProvider: () -> EchoMuseConfig,
+    private val focusController: FocusSessionController? = null,
 ) {
     private val _activeCardFlow = MutableStateFlow<DisplayCard?>(null)
     val activeCardFlow: StateFlow<DisplayCard?> = _activeCardFlow.asStateFlow()
@@ -162,6 +163,23 @@ internal class ExtendedCommandRouter(
             description = "Run a saved local scene by id.",
             required = mapOf("id" to Parameter(JsonType.STRING, "Scene id.")),
         ) { params -> guard("automation.run", params) },
+        Command(
+            name = "focus.start",
+            description = "Start a Focus / Pomodoro block on the Echo Show screen with automatic call DND.",
+            optional = mapOf(
+                "minutes" to Parameter(JsonType.INTEGER, "Focus duration in minutes (default 25, max 180)."),
+                "break_minutes" to Parameter(JsonType.INTEGER, "Break duration in minutes (default 5)."),
+                "label" to Parameter(JsonType.STRING, "Optional task or focus goal label."),
+            ),
+        ) { params -> guard("focus.start", params) },
+        Command(
+            name = "focus.stop",
+            description = "Stop the active Focus / Pomodoro session.",
+        ) { params -> guard("focus.stop", params) },
+        Command(
+            name = "focus.status",
+            description = "Get the current Focus / Pomodoro timer status.",
+        ) { params -> guard("focus.status", params) },
     )
 
     suspend fun execute(name: String, params: JSONObject): JSONObject {
@@ -334,6 +352,23 @@ internal class ExtendedCommandRouter(
                     val runner = sceneRunner() ?: throw CommandFailure("unavailable", "SceneRunner unavailable")
                     val id = params.optString("id", "").trim()
                     runner.run(id)
+                }
+                "focus.start" -> {
+                    val fc = focusController ?: throw CommandFailure("unavailable", "Focus controller unavailable")
+                    val mins = params.optInt("minutes", 25).coerceIn(1, 180)
+                    val breakMins = params.optInt("break_minutes", 5).coerceIn(1, 60)
+                    val label = sanitizeDisplayText(params.optString("label", "")).trim()
+                    fc.startFocus(mins, breakMins, label)
+                    fc.toStatusJson()
+                }
+                "focus.stop" -> {
+                    val fc = focusController ?: throw CommandFailure("unavailable", "Focus controller unavailable")
+                    fc.stop()
+                    fc.toStatusJson()
+                }
+                "focus.status" -> {
+                    val fc = focusController ?: throw CommandFailure("unavailable", "Focus controller unavailable")
+                    fc.toStatusJson()
                 }
                 else -> throw CommandFailure("unsupported", "unknown extended command: $name")
             }

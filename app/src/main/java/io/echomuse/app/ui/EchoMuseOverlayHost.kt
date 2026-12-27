@@ -85,6 +85,7 @@ internal class EchoMuseOverlayHost(
     private val metersView = UsageMetersView(context).apply { visibility = View.GONE }
     private val nowPlayingView = NowPlayingView(context).apply { visibility = View.GONE }
     private val cardView = InteractiveCardView(context).apply { visibility = View.GONE }
+    private val focusPanelView = io.echomuse.app.ui.panels.FocusPanelView(context).apply { visibility = View.GONE }
     private val quickDrawer = QuickDrawerView(context).apply { visibility = View.GONE }
     private val alarmRingView = AlarmRingView(context).apply { visibility = View.GONE }
     private val incomingCallView = IncomingCallView(context).apply { visibility = View.GONE }
@@ -98,6 +99,7 @@ internal class EchoMuseOverlayHost(
     private var burnInScreensaverActive: Boolean = false
     private var activityResumed: Boolean = true
     private var currentRadioIndex: Int = 0
+    private var focusPanelMinimized: Boolean = false
     private lateinit var toolbarView: LinearLayout
     private lateinit var nightBtnView: TextView
     private val safeScreensaverStyles = listOf(
@@ -208,6 +210,14 @@ internal class EchoMuseOverlayHost(
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
             })
+            addView(pillButton(context.getString(R.string.toolbar_focus)) {
+                noteUserInteraction()
+                focusPanelMinimized = false
+                focusPanelView.render(EchoMuseRuntime.focus.state.value)
+                focusPanelView.visibility = View.VISIBLE
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
+            })
             addView(pillButton(context.getString(R.string.toolbar_settings)) {
                 noteUserInteraction()
                 onOpenSettings(SettingsCategory.MUSE_VOICE)
@@ -267,6 +277,23 @@ internal class EchoMuseOverlayHost(
             EchoMuseRuntime.extendedCommands.dismissActiveCard()
         }
         cardView.onDismiss = { EchoMuseRuntime.extendedCommands.dismissActiveCard() }
+        focusPanelView.onStartFocus = { mins, breakMins ->
+            focusPanelMinimized = false
+            EchoMuseRuntime.focus.startFocus(mins, breakMins)
+        }
+        focusPanelView.onStartBreak = { mins ->
+            focusPanelMinimized = false
+            EchoMuseRuntime.focus.startBreak(mins)
+        }
+        focusPanelView.onTogglePause = { EchoMuseRuntime.focus.togglePause() }
+        focusPanelView.onStop = {
+            EchoMuseRuntime.focus.stop()
+            focusPanelView.visibility = View.GONE
+        }
+        focusPanelView.onMinimize = {
+            focusPanelMinimized = true
+            focusPanelView.visibility = View.GONE
+        }
         alarmRingView.onStop = { AlarmRinger.stop(context) }
         alarmRingView.onSnooze = { AlarmRinger.snooze(context) }
         incomingCallView.onAnswer = { IncomingCallController.answer() }
@@ -297,6 +324,7 @@ internal class EchoMuseOverlayHost(
         quickDrawer.onClose = { quickDrawer.close() }
 
         root.addView(standbyLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(focusPanelView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(cardView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(quickDrawer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -326,6 +354,11 @@ internal class EchoMuseOverlayHost(
         }
         if (cardView.visibility == View.VISIBLE) {
             EchoMuseRuntime.extendedCommands.dismissActiveCard()
+            return true
+        }
+        if (focusPanelView.visibility == View.VISIBLE) {
+            focusPanelMinimized = true
+            focusPanelView.visibility = View.GONE
             return true
         }
         return false
@@ -416,6 +449,22 @@ internal class EchoMuseOverlayHost(
                     cardView.visibility = View.VISIBLE
                 } else {
                     cardView.visibility = View.GONE
+                }
+            }
+        }
+        // Focus / Pomodoro overlay
+        uiScope.launch {
+            var lastPhase = io.echomuse.app.service.FocusPhase.IDLE
+            EchoMuseRuntime.focus.state.collect { fState ->
+                focusPanelView.render(fState)
+                if (fState.phase != lastPhase) {
+                    if (fState.isActive || fState.phase == io.echomuse.app.service.FocusPhase.COMPLETED) {
+                        focusPanelMinimized = false
+                        focusPanelView.visibility = View.VISIBLE
+                    }
+                    lastPhase = fState.phase
+                } else if (!focusPanelMinimized && fState.isActive) {
+                    focusPanelView.visibility = View.VISIBLE
                 }
             }
         }

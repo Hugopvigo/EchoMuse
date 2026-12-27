@@ -195,6 +195,7 @@
     <!-- Standby, Paneles, Ajustes e Integraciones (ES-ES) -->
     <string name="dream_service_label">Echo Muse en espera</string>
     <string name="toolbar_drawer">☰ Panel</string>
+    <string name="toolbar_focus">⏱ Focus</string>
     <string name="toolbar_settings">⚙ Ajustes</string>
     <string name="standby_pill_mic_off">MICRO OFF</string>
     <string name="standby_pill_listening">ESCUCHANDO</string>
@@ -345,4 +346,24 @@
     <string name="settings_diag_android">Android: %1$s (API %2$d)</string>
     <string name="settings_diag_sdk">Muse Gadget SDK: %1$s · JVM Heap usado: %2$d MB</string>
     <string name="settings_diag_node">ID de nodo: %1$s · BLE: %2$s</string>
+
+    <!-- Focus / Pomodoro -->
+    <string name="focus_dnd_badge">No molestar · llamadas silenciadas</string>
+    <string name="focus_minimize">Minimizar</string>
+    <string name="focus_badge_ready">FOCUS · POMODORO</string>
+    <string name="focus_badge_focus">ENFOQUE PROFUNDO</string>
+    <string name="focus_badge_paused">EN PAUSA</string>
+    <string name="focus_badge_break">DESCANSO</string>
+    <string name="focus_badge_done">BLOQUE COMPLETADO</string>
+    <string name="focus_subtitle_ready">Elige un bloque · Completados hoy: %1$d</string>
+    <string name="focus_subtitle_blocks">Bloques completados: %1$d</string>
+    <string name="focus_subtitle_break">Descansa la vista y estira un poco</string>
+    <string name="focus_subtitle_done">¡Buen trabajo! Bloques completados: %1$d</string>
+    <string name="focus_preset_25">25 min Focus</string>
+    <string name="focus_preset_50">50 min Deep</string>
+    <string name="focus_preset_break">5 min Descanso</string>
+    <string name="focus_pause">Pausar</string>
+    <string name="focus_resume">Reanudar</string>
+    <string name="focus_take_break">Descanso 5m</string>
+    <string name="focus_stop">Detener</string>
 </resources>
