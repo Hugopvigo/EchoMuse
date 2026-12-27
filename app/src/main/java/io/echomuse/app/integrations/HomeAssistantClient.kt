@@ -68,9 +68,11 @@ class HomeAssistantClient(
         private const val WS_CONNECT_TIMEOUT_MS = 10_000
         private const val WS_SO_TIMEOUT_MS = 90_000
         private const val RECONNECT_DELAY_MS = 15_000L
-        private const val MAX_HTTP_BODY_BYTES = 512 * 1024
+        private const val MAX_HTTP_BODY_BYTES = 4 * 1024 * 1024
         private const val MAX_ERROR_BODY_BYTES = 4 * 1024
         private const val MAX_WS_FRAME_BYTES = 256 * 1024
+        private const val MAX_AUTO_QUICK_ENTITIES = 20
+        private val AUTO_QUICK_DOMAINS = listOf("light", "switch", "scene", "fan", "input_boolean", "script")
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
         private val ENTITY_ID_REGEX = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
@@ -264,6 +266,18 @@ class HomeAssistantClient(
         return callServiceInternal(domain, service, entityIdsRaw, data)
     }
 
+    suspend fun toggleLocalEntity(entityId: String): JSONObject {
+        val validId = validateEntityId(entityId)
+        val domain = validId.substringBefore('.')
+        val service = when (domain) {
+            "scene", "script" -> "turn_on"
+            else -> "toggle"
+        }
+        val res = callServiceInternal(domain, service, validId, null)
+        runCatching { getStates(validId) }
+        return res
+    }
+
     internal suspend fun callMediaServiceForConfiguredEntity(
         service: String,
         entityId: String,
@@ -321,6 +335,66 @@ class HomeAssistantClient(
             return@withContext
         }
         val token = config.haToken.trim()
+
+        if (config.haQuickEntities.isEmpty()) {
+            // Auto-discover lights, switches, scenes, weather, and media from /api/states
+            try {
+                val (code, body) = httpRequest(baseUrl, token, "GET", "/api/states", null)
+                if (code in 200..299) {
+                    val all = JSONArray(body)
+                    val discovered = mutableListOf<Pair<Int, HaEntityState>>()
+                    var foundWeather = false
+                    var fallbackWeather: JSONObject? = null
+                    var foundMedia = false
+                    var fallbackMedia: JSONObject? = null
+                    for (i in 0 until all.length()) {
+                        val obj = all.optJSONObject(i) ?: continue
+                        val eid = obj.optString("entity_id").trim()
+                        val st = obj.optString("state").trim()
+                        if (eid.isEmpty()) continue
+                        if (eid == config.haWeatherEntity.trim()) {
+                            applyStateObject(baseUrl, config, obj)
+                            foundWeather = true
+                        } else if (fallbackWeather == null && eid.startsWith("weather.") && st != "unavailable") {
+                            fallbackWeather = obj
+                        }
+                        if (eid == config.haMediaEntity.trim() && eid.isNotEmpty()) {
+                            applyStateObject(baseUrl, config, obj)
+                            foundMedia = true
+                        } else if (fallbackMedia == null && eid.startsWith("media_player.") && st == "playing") {
+                            fallbackMedia = obj
+                        }
+                        val domain = eid.substringBefore('.')
+                        val rank = AUTO_QUICK_DOMAINS.indexOf(domain)
+                        if (rank >= 0 && st != "unavailable" && st != "unknown") {
+                            val fname = obj.optJSONObject("attributes")?.optString("friendly_name").orEmpty().ifBlank { eid }
+                            discovered.add(rank to HaEntityState(eid, fname, st))
+                        }
+                    }
+                    if (!foundWeather && fallbackWeather != null) {
+                        applyWeatherObject(fallbackWeather)
+                    }
+                    if (!foundMedia && fallbackMedia != null) {
+                        applyMediaObject(baseUrl, fallbackMedia)
+                    }
+                    val top = discovered
+                        .sortedWith(compareBy<Pair<Int, HaEntityState>> { it.first }.thenBy { it.second.friendlyName.lowercase() })
+                        .take(MAX_AUTO_QUICK_ENTITIES)
+                        .map { it.second }
+                    synchronized(stateLock) {
+                        quickStatesMap.clear()
+                        top.forEach { quickStatesMap[it.entityId] = it }
+                        _quickEntitiesFlow.value = top
+                    }
+                    return@withContext
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Fall through to individual target refresh below
+            }
+        }
+
         val targets = linkedSetOf<String>()
         config.haWeatherEntity.trim().takeIf { it.isNotEmpty() }?.let(targets::add)
         config.haMediaEntity.trim().takeIf { it.isNotEmpty() }?.let(targets::add)
@@ -691,40 +765,16 @@ class HomeAssistantClient(
         val attrs = obj.optJSONObject("attributes")
 
         if (entityId == config.haWeatherEntity.trim() && entityId.isNotEmpty()) {
-            val temp = attrs?.opt("temperature")?.toString().orEmpty()
-            val unit = attrs?.optString("temperature_unit").orEmpty().ifBlank { "°C" }
-            _weatherFlow.value = WeatherSnapshot(
-                entityId = entityId,
-                state = state,
-                temperature = temp,
-                unit = unit,
-            )
+            applyWeatherObject(obj)
         }
 
         if (entityId == config.haMediaEntity.trim() && entityId.isNotEmpty()) {
-            val rawPicture = attrs?.optString("entity_picture").orEmpty()
-            val pictureUrl = when {
-                rawPicture.startsWith("http://") || rawPicture.startsWith("https://") -> rawPicture
-                rawPicture.startsWith("/") -> baseUrl + rawPicture
-                else -> ""
-            }
-            val volume = if (attrs != null && attrs.has("volume_level") && !attrs.isNull("volume_level")) {
-                attrs.optDouble("volume_level").takeIf { !it.isNaN() }
-            } else {
-                null
-            }
-            _mediaFlow.value = HaMediaSnapshot(
-                entityId = entityId,
-                state = state,
-                title = attrs?.optString("media_title").orEmpty(),
-                artist = attrs?.optString("media_artist").orEmpty(),
-                album = attrs?.optString("media_album_name").orEmpty(),
-                entityPictureUrl = pictureUrl,
-                volumeLevel = volume,
-            )
+            applyMediaObject(baseUrl, obj)
         }
 
-        if (entityId in config.haQuickEntities) {
+        val inExplicitList = entityId in config.haQuickEntities
+        val inAutoList = config.haQuickEntities.isEmpty() && synchronized(stateLock) { entityId in quickStatesMap }
+        if (inExplicitList || inAutoList) {
             val friendlyName = attrs?.optString("friendly_name").orEmpty().ifBlank { entityId }
             synchronized(stateLock) {
                 quickStatesMap[entityId] = HaEntityState(
@@ -732,10 +782,54 @@ class HomeAssistantClient(
                     friendlyName = friendlyName,
                     state = state,
                 )
-                val ordered = config.haQuickEntities.mapNotNull { quickStatesMap[it] }
+                val ordered = if (config.haQuickEntities.isNotEmpty()) {
+                    config.haQuickEntities.mapNotNull { quickStatesMap[it] }
+                } else {
+                    quickStatesMap.values.toList()
+                }
                 _quickEntitiesFlow.value = ordered
             }
         }
+    }
+
+    private fun applyWeatherObject(obj: JSONObject) {
+        val entityId = obj.optString("entity_id").trim()
+        val state = obj.optString("state")
+        val attrs = obj.optJSONObject("attributes")
+        val temp = attrs?.opt("temperature")?.toString().orEmpty()
+        val unit = attrs?.optString("temperature_unit").orEmpty().ifBlank { "°C" }
+        _weatherFlow.value = WeatherSnapshot(
+            entityId = entityId,
+            state = state,
+            temperature = temp,
+            unit = unit,
+        )
+    }
+
+    private fun applyMediaObject(baseUrl: String, obj: JSONObject) {
+        val entityId = obj.optString("entity_id").trim()
+        val state = obj.optString("state")
+        val attrs = obj.optJSONObject("attributes")
+        val rawPicture = attrs?.optString("entity_picture").orEmpty()
+        val pictureUrl = when {
+            rawPicture.startsWith("http://") || rawPicture.startsWith("https://") -> rawPicture
+            rawPicture.startsWith("/") -> baseUrl + rawPicture
+            else -> ""
+        }
+        val volume = if (attrs != null && attrs.has("volume_level") && !attrs.isNull("volume_level")) {
+            attrs.optDouble("volume_level").takeIf { !it.isNaN() }
+        } else {
+            null
+        }
+        _mediaFlow.value = HaMediaSnapshot(
+            entityId = entityId,
+            state = state,
+            title = attrs?.optString("media_title").orEmpty(),
+            artist = attrs?.optString("media_artist").orEmpty(),
+            album = attrs?.optString("media_album_name").orEmpty(),
+            entityPictureUrl = pictureUrl,
+            volumeLevel = volume,
+        )
     }
 
     private fun sanitizeText(text: String, token: String): String =

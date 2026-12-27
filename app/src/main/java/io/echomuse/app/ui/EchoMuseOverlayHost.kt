@@ -164,6 +164,9 @@ internal class EchoMuseOverlayHost(
             addView(pillButton("☰ Panel") {
                 noteUserInteraction()
                 quickDrawer.open()
+                uiScope.launch(Dispatchers.IO) {
+                    runCatching { EchoMuseRuntime.haClient?.refreshDashboardEntities() }
+                }
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
             })
@@ -209,9 +212,8 @@ internal class EchoMuseOverlayHost(
         quickDrawer.setRadioStations(defaultRadios)
         quickDrawer.onToggleHaEntity = { entityId ->
             uiScope.launch(Dispatchers.IO) {
-                val domain = entityId.substringBefore('.')
                 runCatching {
-                    EchoMuseRuntime.haClient?.callService(domain, "toggle", entityId)
+                    EchoMuseRuntime.haClient?.toggleLocalEntity(entityId)
                 }
             }
         }
@@ -593,23 +595,42 @@ internal class EchoMuseOverlayHost(
         if (::toolbarView.isInitialized && toolbarView.alpha < 0.99f) {
             toolbarView.animate().alpha(1f).setDuration(200L).start()
         }
+        if (clockView.alpha < 0.99f) {
+            clockView.animate().alpha(1f).setDuration(250L).start()
+        }
+        if (metersView.alpha < 0.99f) {
+            metersView.animate().alpha(1f).setDuration(250L).start()
+        }
     }
 
     /**
      * AMOLED & IPS anti burn-in protection:
-     * 1) Smoothly shifts clock/meters content every 60s along a non-repeating Lissajous/triangle path (±18dp X, ±12dp Y).
-     * 2) Auto-dims the bottom toolbar to 28% opacity after 10s without touch (and 15% in night mode).
+     * 1) Auto-dims bottom toolbar after 10s without touch (25% day / 12% night).
+     * 2) After 3 min idle in Standby, softens clock/meters luminance to 58% (40% night) so static pixels never burn in.
+     * 3) Smoothly shifts clock/meters every 60s along a non-repeating coprime path (11m X / 7m Y, ±22dp X, ±15dp Y).
      */
     private fun applyAntiBurnInMotion() {
         val elapsed = android.os.SystemClock.elapsedRealtime()
         val idleMs = elapsed - lastInteractionElapsedMs
-        val targetAlpha = when {
+        val targetToolbarAlpha = when {
             idleMs < 10_000L -> 1f
-            lastState.nightDimEnabled -> 0.15f
-            else -> 0.28f
+            lastState.nightDimEnabled -> 0.12f
+            else -> 0.25f
         }
-        if (::toolbarView.isInitialized && kotlin.math.abs(toolbarView.alpha - targetAlpha) > 0.05f) {
-            toolbarView.animate().alpha(targetAlpha).setDuration(600L).start()
+        if (::toolbarView.isInitialized && kotlin.math.abs(toolbarView.alpha - targetToolbarAlpha) > 0.05f) {
+            toolbarView.animate().alpha(targetToolbarAlpha).setDuration(600L).start()
+        }
+
+        val targetClockAlpha = when {
+            idleMs < 180_000L -> 1f
+            lastState.nightDimEnabled -> 0.40f
+            else -> 0.58f
+        }
+        if (kotlin.math.abs(clockView.alpha - targetClockAlpha) > 0.05f) {
+            clockView.animate().alpha(targetClockAlpha).setDuration(1_200L).start()
+        }
+        if (kotlin.math.abs(metersView.alpha - targetClockAlpha) > 0.05f) {
+            metersView.animate().alpha(targetClockAlpha).setDuration(1_200L).start()
         }
 
         val minute = System.currentTimeMillis() / 60_000L
@@ -620,8 +641,8 @@ internal class EchoMuseOverlayHost(
         // Coprime periods (11 min X, 7 min Y) so pixels don't dwell on the same coordinates
         val phaseX = triangleWave(minute, 11) // -1f..1f
         val phaseY = triangleWave(minute, 7)  // -1f..1f
-        val dx = phaseX * 18f * d
-        val dy = phaseY * 12f * d
+        val dx = phaseX * 22f * d
+        val dy = phaseY * 15f * d
 
         clockView.animate().translationX(dx).translationY(dy).setDuration(1_400L).start()
         metersView.animate().translationX(dx * 0.7f).translationY(dy * 0.7f).setDuration(1_400L).start()
