@@ -1,8 +1,11 @@
 package io.echomuse.app.ui.panels
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -81,7 +84,7 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFF062112.toInt())
             gravity = Gravity.CENTER
-            background = rounded(0xFF22C55E.toInt(), 24f, 0xFF6EE7B7.toInt())
+            background = rippleRounded(0xFF22C55E.toInt(), 24f, 0xFF6EE7B7.toInt())
             isClickable = true
             isFocusable = true
             setOnClickListener { onAnswer?.invoke() }
@@ -96,7 +99,7 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
-            background = rounded(0xFFDC2626.toInt(), 24f, 0xFFFCA5A5.toInt())
+            background = rippleRounded(0xFFDC2626.toInt(), 24f, 0xFFFCA5A5.toInt())
             isClickable = true
             isFocusable = true
             setOnClickListener { onDecline?.invoke() }
@@ -116,6 +119,9 @@ class IncomingCallView(context: Context) : LinearLayout(context) {
             reasonView.visibility = View.GONE
         }
     }
+
+    private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), rounded(fill, radiusDp, stroke), null)
 
     private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
         GradientDrawable().apply {

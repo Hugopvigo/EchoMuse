@@ -1,8 +1,11 @@
 package io.echomuse.app.ui.panels
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.InputType
 import android.text.format.DateUtils
 import android.view.Gravity
@@ -153,12 +156,13 @@ class SettingsSheetView(
     }
 
     fun updateState(state: EchoMuseUiState, alarms: List<Alarm>) {
+        val alarmsChanged = latestAlarms != alarms
         latestState = state
         latestAlarms = alarms
         if (visibility != View.VISIBLE) return
         if (activeCategory == SettingsCategory.MUSE_VOICE) {
             refreshMuseVoiceDynamicViews()
-        } else if (activeCategory == SettingsCategory.ALARMS) {
+        } else if (activeCategory == SettingsCategory.ALARMS && alarmsChanged) {
             rebuildContent()
         }
     }
@@ -417,6 +421,11 @@ class SettingsSheetView(
         contentBox.addView(skinCard)
 
         val optCard = card(context.getString(R.string.settings_card_screen_behavior))
+        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_manual_night), latestState.nightDimEnabled) { checked ->
+            if (checked != EchoMuseRuntime.state.value.nightDimEnabled) {
+                EchoMuseRuntime.toggleNightDim()
+            }
+        })
         optCard.addView(toggleRow(context.getString(R.string.settings_toggle_auto_night), cfg.autoNightLight) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(autoNightLight = checked))
         })
@@ -806,7 +815,9 @@ class SettingsSheetView(
             textSize = 14f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(dp(14), dp(9), dp(14), dp(9))
+            minHeight = dp(48)
+            minWidth = dp(48)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             isClickable = true
             isFocusable = true
             styleChip(this, active)
@@ -816,12 +827,15 @@ class SettingsSheetView(
     private fun styleChip(view: TextView?, active: Boolean) {
         if (view == null) return
         view.setTextColor(if (active) 0xFF071318.toInt() else 0xFFE2E8F0.toInt())
-        view.background = rounded(
+        view.background = rippleRounded(
             if (active) 0xFF58E4D3.toInt() else 0xFF1F2B44.toInt(),
             12f,
             if (active) 0xFF58E4D3.toInt() else 0xFF3A4B6E.toInt(),
         )
     }
+
+    private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), rounded(fill, radiusDp, stroke), null)
 
     private fun spacer(dpWidth: Int): View = View(context).apply {
         layoutParams = LinearLayout.LayoutParams(dp(dpWidth), 1)

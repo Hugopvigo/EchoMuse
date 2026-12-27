@@ -96,7 +96,10 @@ internal class EchoMuseOverlayHost(
     private var lastInteractionElapsedMs: Long = android.os.SystemClock.elapsedRealtime()
     private var lastBurnInMinute: Long = -1L
     private var burnInScreensaverActive: Boolean = false
+    private var activityResumed: Boolean = true
+    private var currentRadioIndex: Int = 0
     private lateinit var toolbarView: LinearLayout
+    private lateinit var nightBtnView: TextView
     private val safeScreensaverStyles = listOf(
         ClockStyle.OVERLAP,
         ClockStyle.ANALOG,
@@ -130,9 +133,26 @@ internal class EchoMuseOverlayHost(
                     renderStandby()
                     return true
                 }
+                if (showingNowPlaying) return false
                 if (lastState.effectiveStage == ScreenStage.STANDBY && quickDrawer.visibility != View.VISIBLE) {
-                    EchoMuseRuntime.startVoiceCall()
-                    return true
+                    when {
+                        lastState.errorSeverity == io.echomuse.app.service.ErrorSeverity.AUTH_REQUIRED -> {
+                            EchoMuseRuntime.openSetupStep(2)
+                            return true
+                        }
+                        lastState.errorSeverity == io.echomuse.app.service.ErrorSeverity.NETWORK_WARNING -> {
+                            EchoMuseRuntime.reconnectNow()
+                            return true
+                        }
+                        lastState.hardwareMicMuted -> {
+                            Toast.makeText(context, R.string.standby_action_unmute_top, Toast.LENGTH_SHORT).show()
+                            return true
+                        }
+                        else -> {
+                            EchoMuseRuntime.startVoiceCall()
+                            return true
+                        }
+                    }
                 }
                 return false
             }
@@ -191,7 +211,15 @@ internal class EchoMuseOverlayHost(
             addView(pillButton(context.getString(R.string.toolbar_settings)) {
                 noteUserInteraction()
                 onOpenSettings(SettingsCategory.MUSE_VOICE)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
             })
+            val nightBtn = pillButton("🌙") {
+                noteUserInteraction()
+                EchoMuseRuntime.toggleNightDim()
+            }
+            nightBtnView = nightBtn
+            addView(nightBtn)
         }
         toolbarView = bar
         standbyLayer.addView(
@@ -207,13 +235,30 @@ internal class EchoMuseOverlayHost(
 
         // Wire callbacks
         nowPlayingView.onAction = { action ->
-            uiScope.launch(Dispatchers.IO) {
-                val haMedia = EchoMuseRuntime.haMedia
-                val cfgNow = IntegrationSettings.load(context)
-                if (cfgNow.haMediaEntity.isNotBlank() && haMedia != null) {
-                    runCatching { haMedia.control(action) }
-                } else {
-                    EchoMuseRuntime.mediaTracker.sendAction(action)
+            val radio = RadioStreamPlayer.state.value
+            if (radio.playing || radio.buffering) {
+                when (action) {
+                    "toggle", "pause", "stop" -> RadioStreamPlayer.stop()
+                    "next", "previous" -> {
+                        if (defaultRadios.isNotEmpty()) {
+                            val idx = defaultRadios.indexOfFirst { it.name == radio.stationName }
+                                .takeIf { it >= 0 } ?: currentRadioIndex
+                            val step = if (action == "next") 1 else -1
+                            currentRadioIndex = (idx + step + defaultRadios.size) % defaultRadios.size
+                            val station = defaultRadios[currentRadioIndex]
+                            RadioStreamPlayer.play(context, station.url, station.name)
+                        }
+                    }
+                }
+            } else {
+                uiScope.launch(Dispatchers.IO) {
+                    val haMedia = EchoMuseRuntime.haMedia
+                    val cfgNow = IntegrationSettings.load(context)
+                    if (cfgNow.haMediaEntity.isNotBlank() && haMedia != null) {
+                        runCatching { haMedia.control(action) }
+                    } else {
+                        EchoMuseRuntime.mediaTracker.sendAction(action)
+                    }
                 }
             }
         }
@@ -254,10 +299,36 @@ internal class EchoMuseOverlayHost(
         root.addView(standbyLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(cardView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(quickDrawer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        root.addView(incomingCallView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        root.addView(alarmRingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         startObservers()
+    }
+
+    /**
+     * Must be called AFTER settingsOverlay and dimScrimView are added to rootFrame so
+     * ringing alarms and incoming Muse calls always appear above Settings and Night Dim.
+     */
+    fun attachUrgentOverlays(root: FrameLayout) {
+        root.addView(incomingCallView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(alarmRingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    fun setResumed(resumed: Boolean) {
+        activityResumed = resumed
+        if (resumed && standbyLayer.visibility == View.VISIBLE) {
+            renderStandby()
+        }
+    }
+
+    fun handleBack(): Boolean {
+        if (quickDrawer.visibility == View.VISIBLE) {
+            quickDrawer.close()
+            return true
+        }
+        if (cardView.visibility == View.VISIBLE) {
+            EchoMuseRuntime.extendedCommands.dismissActiveCard()
+            return true
+        }
+        return false
     }
 
     fun onUiState(state: EchoMuseUiState) {
@@ -299,10 +370,10 @@ internal class EchoMuseOverlayHost(
     }
 
     private fun startObservers() {
-        // Clock, Sunrise & AMOLED Anti Burn-In tick every second only while Standby is visible
+        // Clock, Sunrise & AMOLED Anti Burn-In tick every second only while Standby is visible and resumed
         uiScope.launch {
             while (isActive) {
-                if (standbyLayer.visibility == View.VISIBLE) {
+                if (activityResumed && standbyLayer.visibility == View.VISIBLE) {
                     renderStandby()
                     applyAntiBurnInMotion()
                 }
@@ -474,6 +545,15 @@ internal class EchoMuseOverlayHost(
 
         metersView.visibility = View.GONE
         clockView.visibility = View.VISIBLE
+        if (::nightBtnView.isInitialized) {
+            nightBtnView.text = if (lastState.nightDimEnabled) "☀" else "🌙"
+        }
+        val surfacedBody = when {
+            lastState.errorSeverity != io.echomuse.app.service.ErrorSeverity.NONE && lastState.errorMessage.isNotBlank() ->
+                lastState.errorMessage
+            lastCard?.text?.isNotEmpty() == true -> lastCard.text
+            else -> lastState.pinnedNotice
+        }
         val activeLocale = context.resources.configuration.locales[0] ?: Locale.getDefault()
         val dateFmt = DateTimeFormatter.ofPattern(
             context.getString(R.string.standby_date_pattern),
@@ -490,7 +570,7 @@ internal class EchoMuseOverlayHost(
                 weatherCondition = resolvedCondition,
                 nextAlarmText = nextAlarm,
                 cardTitle = lastCard?.title.orEmpty(),
-                cardBody = lastCard?.text?.ifEmpty { lastState.pinnedNotice } ?: lastState.pinnedNotice,
+                cardBody = surfacedBody,
                 connectionText = lastState.linkStatusText,
                 micMuted = lastState.hardwareMicMuted,
                 wakeListening = lastState.wakeListeningActive,
@@ -733,8 +813,12 @@ internal class EchoMuseOverlayHost(
             burnInScreensaverActive = false
             renderStandby()
         }
-        if (::toolbarView.isInitialized && toolbarView.alpha < 0.99f) {
-            toolbarView.animate().alpha(1f).setDuration(200L).start()
+        if (::toolbarView.isInitialized) {
+            if (toolbarView.visibility != View.VISIBLE) toolbarView.visibility = View.VISIBLE
+            if (toolbarView.alpha < 0.99f) {
+                toolbarView.animate().cancel()
+                toolbarView.animate().alpha(1f).setDuration(200L).start()
+            }
         }
         if (clockView.alpha < 0.99f) {
             clockView.animate().alpha(1f).setDuration(250L).start()
@@ -760,8 +844,20 @@ internal class EchoMuseOverlayHost(
             lastState.nightDimEnabled -> 0.12f
             else -> 0.25f
         }
-        if (::toolbarView.isInitialized && kotlin.math.abs(toolbarView.alpha - targetToolbarAlpha) > 0.05f) {
-            toolbarView.animate().alpha(targetToolbarAlpha).setDuration(600L).start()
+        if (::toolbarView.isInitialized) {
+            if (burnInScreensaverActive) {
+                if (toolbarView.visibility == View.VISIBLE) {
+                    toolbarView.animate().cancel()
+                    toolbarView.animate().alpha(0f).setDuration(400L).withEndAction {
+                        if (burnInScreensaverActive) toolbarView.visibility = View.INVISIBLE
+                    }.start()
+                }
+            } else {
+                if (toolbarView.visibility != View.VISIBLE) toolbarView.visibility = View.VISIBLE
+                if (kotlin.math.abs(toolbarView.alpha - targetToolbarAlpha) > 0.05f) {
+                    toolbarView.animate().alpha(targetToolbarAlpha).setDuration(600L).start()
+                }
+            }
         }
 
         val targetClockAlpha = when {
@@ -784,8 +880,8 @@ internal class EchoMuseOverlayHost(
         // Coprime periods (11 min X, 7 min Y) so pixels don't dwell on the same coordinates
         val phaseX = triangleWave(minute, 11) // -1f..1f
         val phaseY = triangleWave(minute, 7)  // -1f..1f
-        val dx = phaseX * 26f * d
-        val dy = phaseY * 16f * d
+        val dx = phaseX * 14f * d
+        val dy = phaseY * 10f * d
 
         clockView.animate().translationX(dx).translationY(dy).setDuration(1_400L).start()
         metersView.animate().translationX(dx * 0.7f).translationY(dy * 0.7f).setDuration(1_400L).start()
@@ -804,17 +900,25 @@ internal class EchoMuseOverlayHost(
     private fun pillButton(label: String, onClick: (TextView) -> Unit): TextView {
         val d = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * d + 0.5f).toInt()
+        val shape = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 12f * d
+            setColor(0xAA1E293B.toInt())
+            setStroke(dp(1), 0x8858E4D3.toInt())
+        }
         return TextView(context).apply {
             text = label
             textSize = 15f
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            minWidth = dp(48)
             setTextColor(0xFFF1F5F9.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = 12f * d
-                setColor(0xAA1E293B.toInt())
-                setStroke(dp(1), 0x8858E4D3.toInt())
-            }
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44FFFFFF),
+                shape,
+                null,
+            )
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             setOnClickListener { onClick(this) }
         }
     }

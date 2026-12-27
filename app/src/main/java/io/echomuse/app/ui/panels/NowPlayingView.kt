@@ -1,9 +1,12 @@
 package io.echomuse.app.ui.panels
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -174,13 +177,13 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
         titleView.setTextColor(p.primaryText)
         artistView.setTextColor(p.secondaryText)
 
-        prevButton.background = rounded(p.cardBg, 16f, p.divider)
+        prevButton.background = rippleRounded(p.cardBg, 16f, p.divider)
         prevButton.setTextColor(p.primaryText)
 
-        toggleButton.background = rounded(p.accent, 16f, p.accent)
+        toggleButton.background = rippleRounded(p.accent, 16f, p.accent)
         toggleButton.setTextColor(contrastingText(p.accent))
 
-        nextButton.background = rounded(p.cardBg, 16f, p.divider)
+        nextButton.background = rippleRounded(p.cardBg, 16f, p.divider)
         nextButton.setTextColor(p.primaryText)
     }
 
@@ -193,6 +196,9 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
         view.isFocusable = true
         view.setOnClickListener { onClick() }
     }
+
+    private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), rounded(fill, radiusDp, stroke), null)
 
     private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
         GradientDrawable().apply {

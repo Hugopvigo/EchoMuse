@@ -1,8 +1,11 @@
 package io.echomuse.app.ui.panels
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -80,7 +83,7 @@ class AlarmRingView(context: Context) : LinearLayout(context) {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
-            background = rounded(0xFFD92D20.toInt(), 20f, 0xFFFF6B57.toInt())
+            background = rippleRounded(0xFFD92D20.toInt(), 20f, 0xFFFF6B57.toInt())
             isClickable = true
             isFocusable = true
             setOnClickListener { onStop?.invoke() }
@@ -95,7 +98,7 @@ class AlarmRingView(context: Context) : LinearLayout(context) {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFF1A1200.toInt())
             gravity = Gravity.CENTER
-            background = rounded(0xFFF5A623.toInt(), 20f, 0xFFFFCC66.toInt())
+            background = rippleRounded(0xFFF5A623.toInt(), 20f, 0xFFFFCC66.toInt())
             isClickable = true
             isFocusable = true
             setOnClickListener { onSnooze?.invoke() }
@@ -115,6 +118,9 @@ class AlarmRingView(context: Context) : LinearLayout(context) {
             labelView.visibility = View.GONE
         }
     }
+
+    private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), rounded(fill, radiusDp, stroke), null)
 
     private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
         GradientDrawable().apply {

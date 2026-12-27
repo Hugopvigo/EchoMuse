@@ -291,6 +291,7 @@
     <string name="settings_card_clock_skin">Tema / Paleta (TECHO5)</string>
     <string name="settings_card_screen_behavior">Comportamiento de Pantalla</string>
     <string name="settings_toggle_auto_night">Modo noche rojo automático (sensor de luz)</string>
+    <string name="settings_toggle_manual_night">Modo noche rojo ahora</string>
     <string name="settings_toggle_kiosk">Modo Kiosk Launcher (Home del Echo Show)</string>
 
     <string name="settings_card_ha_native">Conexión Home Assistant (Kotlin nativo)</string>

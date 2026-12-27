@@ -345,6 +345,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         ensureScreenUnlockedAndAwake()
 
         EchoMuseRuntime.initialize(this)
@@ -359,6 +360,29 @@ class MainActivity : Activity() {
             EchoMuseRuntime.state.collect { st ->
                 renderState(st)
                 overlayHost.onUiState(st)
+            }
+        }
+        uiScope.launch {
+            io.echomuse.app.alarms.AlarmScheduler.alarmsFlow.collect { alarms ->
+                if (::settingsOverlay.isInitialized && settingsOverlay.visibility == View.VISIBLE) {
+                    settingsSheet.updateState(EchoMuseRuntime.state.value, alarms)
+                }
+            }
+        }
+        uiScope.launch {
+            io.echomuse.app.alarms.AlarmRinger.ringingFlow.collect { ringing ->
+                if (ringing.isNotEmpty() && ::settingsOverlay.isInitialized) {
+                    settingsOverlay.visibility = View.GONE
+                }
+                renderState(EchoMuseRuntime.state.value)
+            }
+        }
+        uiScope.launch {
+            io.echomuse.app.calls.IncomingCallController.ringingFlow.collect { req ->
+                if (req != null && ::settingsOverlay.isInitialized) {
+                    settingsOverlay.visibility = View.GONE
+                }
+                renderState(EchoMuseRuntime.state.value)
             }
         }
         clockJob = uiScope.launch {
@@ -387,6 +411,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (::overlayHost.isInitialized) overlayHost.setResumed(true)
         renderState(EchoMuseRuntime.state.value)
         applyImmersiveFullscreen()
         EchoMuseRuntime.refreshPermissions()
@@ -455,11 +480,28 @@ class MainActivity : Activity() {
         if (hasFocus) applyImmersiveFullscreen()
     }
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (io.echomuse.app.alarms.AlarmRinger.isRinging) {
+                io.echomuse.app.alarms.AlarmRinger.snooze(this)
+                return true
+            }
+            if (io.echomuse.app.calls.IncomingCallController.ringingFlow.value != null) {
+                io.echomuse.app.calls.IncomingCallController.decline()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (::settingsOverlay.isInitialized && settingsOverlay.visibility == View.VISIBLE) {
             if (tuning.visibility == View.VISIBLE) EchoMuseRuntime.endWakeTuning()
             else settingsOverlay.visibility = View.GONE
+            return
+        }
+        if (::overlayHost.isInitialized && overlayHost.handleBack()) {
             return
         }
         val st = EchoMuseRuntime.state.value
@@ -484,6 +526,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        if (::overlayHost.isInitialized) overlayHost.setResumed(false)
         if (EchoMuseRuntime.state.value.wakeTuning) EchoMuseRuntime.endWakeTuning()
         EchoMuseRuntime.commandPermissions.openSettings = null
         resumed = false
@@ -553,7 +596,11 @@ class MainActivity : Activity() {
             uiScope = uiScope,
             onClose = { settingsOverlay.visibility = View.GONE },
             onOpenChatPicker = { showChatPicker() },
-            onOpenWakeTuning = { EchoMuseRuntime.beginWakeTuning() },
+            onOpenWakeTuning = {
+                if (!EchoMuseRuntime.beginWakeTuning()) {
+                    Toast.makeText(this, R.string.tune_unavailable, Toast.LENGTH_SHORT).show()
+                }
+            },
             onOpenRepair = {
                 settingsOverlay.visibility = View.GONE
                 EchoMuseRuntime.openSetupStep(2)
@@ -606,6 +653,7 @@ class MainActivity : Activity() {
         rootFrame.addView(settingsOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(perimeterView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(dimScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        overlayHost.attachUrgentOverlays(rootFrame)
 
         setContentView(rootFrame)
         updateClockText()
@@ -1345,7 +1393,9 @@ class MainActivity : Activity() {
                 lastLiveVideoH = 0
             }
         }
-        val applyLowBrightness = st.nightDimEnabled && stage != ScreenStage.CALL
+        val urgentRinging = io.echomuse.app.alarms.AlarmRinger.isRinging ||
+            io.echomuse.app.calls.IncomingCallController.ringingFlow.value != null
+        val applyLowBrightness = st.nightDimEnabled && stage != ScreenStage.CALL && !urgentRinging
         dimScrimView.visibility = if (applyLowBrightness) View.VISIBLE else View.GONE
         if (lastAppliedDimBrightness != applyLowBrightness) {
             lastAppliedDimBrightness = applyLowBrightness

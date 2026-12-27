@@ -1,10 +1,13 @@
 package io.echomuse.app.ui.panels
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
@@ -101,11 +104,15 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
     init {
         setBackgroundColor(0xE60B0F16.toInt())
         setPadding(dp(20), dp(16), dp(20), dp(16))
+        isClickable = true
+        isFocusable = true
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(0xFF171E2A.toInt(), 20f, 0xFF2D394D.toInt())
             setPadding(dp(22), dp(18), dp(22), dp(18))
+            isClickable = true
+            isFocusable = true
         }
 
         // Top header row: title + close button
@@ -130,13 +137,13 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFF4F7FC.toInt())
             gravity = Gravity.CENTER
-            background = rounded(0xFF263143.toInt(), 14f, 0xFF3E4E68.toInt())
+            background = rippleRounded(0xFF263143.toInt(), 14f, 0xFF3E4E68.toInt())
             setPadding(dp(18), dp(10), dp(18), dp(10))
             isClickable = true
             isFocusable = true
             setOnClickListener { onDismiss?.invoke() }
         }
-        header.addView(closeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(46)))
+        header.addView(closeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
         card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(14)
         })
@@ -200,9 +207,9 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
                     gravity = Gravity.CENTER
                     setTextColor(if (index == 0) 0xFF0D1419.toInt() else 0xFFF2F5FA.toInt())
                     background = if (index == 0) {
-                        rounded(0xFF58E4D3.toInt(), 14f, 0xFF58E4D3.toInt())
+                        rippleRounded(0xFF58E4D3.toInt(), 14f, 0xFF58E4D3.toInt())
                     } else {
-                        rounded(0xFF273245.toInt(), 14f, 0xFF3E4E68.toInt())
+                        rippleRounded(0xFF273245.toInt(), 14f, 0xFF3E4E68.toInt())
                     }
                     setPadding(dp(22), dp(12), dp(22), dp(12))
                     isClickable = true
@@ -340,6 +347,9 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
             connection?.disconnect()
         }
     }
+
+    private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), rounded(fill, radiusDp, stroke), null)
 
     private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
         GradientDrawable().apply {

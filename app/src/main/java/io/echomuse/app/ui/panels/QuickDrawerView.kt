@@ -1,8 +1,11 @@
 package io.echomuse.app.ui.panels
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -95,12 +98,12 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(0xFFCBD5E1.toInt())
             gravity = Gravity.CENTER
-            background = rounded(0xFF202A3B.toInt(), 12f, 0xFF36455E.toInt())
+            background = rippleRounded(0xFF202A3B.toInt(), 12f, 0xFF36455E.toInt())
             isClickable = true
             isFocusable = true
             setOnClickListener { onClose?.invoke() }
         }
-        header.addView(closeBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
+        header.addView(closeBtn, LinearLayout.LayoutParams(dp(48), dp(48)))
         drawerPanel.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(12)
         })
@@ -114,9 +117,9 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         setupTab(tabMedia, context.getString(R.string.drawer_tab_media)) { selectTab(QuickDrawerTab.MEDIA) }
         setupTab(tabAlarms, context.getString(R.string.drawer_tab_alarms)) { selectTab(QuickDrawerTab.ALARMS) }
 
-        tabsRow.addView(tabHome, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) })
-        tabsRow.addView(tabMedia, LinearLayout.LayoutParams(0, dp(42), 1.2f).apply { marginEnd = dp(8) })
-        tabsRow.addView(tabAlarms, LinearLayout.LayoutParams(0, dp(42), 0.9f))
+        tabsRow.addView(tabHome, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
+        tabsRow.addView(tabMedia, LinearLayout.LayoutParams(0, dp(48), 1.2f).apply { marginEnd = dp(8) })
+        tabsRow.addView(tabAlarms, LinearLayout.LayoutParams(0, dp(48), 0.9f))
         drawerPanel.addView(tabsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(14)
         })
@@ -249,7 +252,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
                 gravity = Gravity.CENTER_VERTICAL
                 val fill = if (entity.isOn) 0xFF193533.toInt() else 0xFF1B2330.toInt()
                 val stroke = if (entity.isOn) 0xFF58E4D3.toInt() else 0xFF2D394D.toInt()
-                background = rounded(fill, 14f, stroke)
+                background = rippleRounded(fill, 14f, stroke)
                 setPadding(dp(16), dp(14), dp(16), dp(14))
                 isClickable = true
                 isFocusable = true
@@ -383,13 +386,13 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 setTextColor(0xFFFFB4AB.toInt())
                 gravity = Gravity.CENTER
-                background = rounded(0xFF3A1A1A.toInt(), 12f, 0xFF7D2E2A.toInt())
+                background = rippleRounded(0xFF3A1A1A.toInt(), 12f, 0xFF7D2E2A.toInt())
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { onDeleteAlarm?.invoke(alarm.id) }
             }
-            row.addView(deleteBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
+            row.addView(deleteBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
 
             contentContainer.addView(row, rowParams())
         }
@@ -409,6 +412,9 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
         }
+
+    private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), rounded(fill, radiusDp, stroke), null)
 
     private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
         GradientDrawable().apply {

@@ -292,6 +292,7 @@
     <string name="settings_card_clock_skin">Theme / Palette (TECHO5)</string>
     <string name="settings_card_screen_behavior">Display Behavior</string>
     <string name="settings_toggle_auto_night">Automatic red night mode (light sensor)</string>
+    <string name="settings_toggle_manual_night">Red night mode now</string>
     <string name="settings_toggle_kiosk">Kiosk Launcher mode (Echo Show Home)</string>
 
     <string name="settings_card_ha_native">Home Assistant Connection (native Kotlin)</string>
