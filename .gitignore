@@ -1,0 +1,19 @@
+/backups/
+/downloads/
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+
+/.cache/
+/.playwright-cli/
+/tools/interop/.venv/
+__pycache__/
+
+# EchoMuse local signing & scratch
+keystore/
+*.jks
+*.keystore
+
