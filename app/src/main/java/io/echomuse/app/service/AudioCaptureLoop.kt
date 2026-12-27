@@ -7,11 +7,13 @@ import io.echomuse.app.audio.MicPreampProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 import jp.nuits.muse.audio.AndroidMic24kCapture
 import jp.nuits.muse.protocol.RealtimeVoiceCall
 import jp.nuits.muse.wakeword.PreRollFrameBuffer
@@ -51,11 +53,15 @@ internal class AudioCaptureLoop(
     private val onWake: (Long) -> Unit,
     private val onOverflow: () -> Unit,
 ) {
-    private var audioLoopJob: Job? = null
+    private val audioDispatcher = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "echomuse-audio-capture").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
+    @Volatile private var audioLoopJob: Job? = null
 
+    @Synchronized
     fun ensureAudioLoop() {
         if (audioLoopJob?.isActive == true) return
-        audioLoopJob = scope.launch {
+        audioLoopJob = scope.launch(audioDispatcher) {
             try {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             } catch (_: Throwable) {

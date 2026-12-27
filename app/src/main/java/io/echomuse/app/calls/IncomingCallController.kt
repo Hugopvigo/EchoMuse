@@ -3,6 +3,7 @@ package io.echomuse.app.calls
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
@@ -60,6 +61,8 @@ object IncomingCallController {
     private var cooldownUntilElapsedMs = 0L
     private var ringPlayer: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
 
     private val mainHandler: Handler? by lazy {
         Looper.getMainLooper()?.let { Handler(it) }
@@ -96,6 +99,7 @@ object IncomingCallController {
             )
             _ringingFlow.value = created
             acquireWakeLockLocked(app)
+            requestRingFocusLocked(app)
             startRingtoneIfLoudLocked(app)
             scheduleTimeoutLocked()
             created
@@ -170,6 +174,7 @@ object IncomingCallController {
             }
         }
         ringPlayer = null
+        abandonRingFocusLocked()
         releaseWakeLockLocked()
         return active
     }
@@ -211,21 +216,60 @@ object IncomingCallController {
         }
     }
 
-    private fun createPreparedRingtone(app: Context, uri: Uri): MediaPlayer? = try {
-        MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            setDataSource(app, uri)
-            isLooping = true
-            prepare()
+    private fun createPreparedRingtone(app: Context, uri: Uri): MediaPlayer? {
+        var mp: MediaPlayer? = null
+        return try {
+            mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                setDataSource(app, uri)
+                isLooping = true
+                prepare()
+            }
+            mp
+        } catch (e: Exception) {
+            try {
+                mp?.release()
+            } catch (_: Exception) {
+            }
+            Log.w(TAG, "Failed preparing ringtone URI $uri: ${e.javaClass.simpleName}")
+            null
         }
-    } catch (e: Exception) {
-        Log.w(TAG, "Failed preparing ringtone URI $uri: ${e.javaClass.simpleName}")
-        null
+    }
+
+    private fun requestRingFocusLocked(app: Context) {
+        try {
+            val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .build()
+            am.requestAudioFocus(req)
+            audioManager = am
+            focusRequest = req
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonRingFocusLocked() {
+        val am = audioManager
+        val req = focusRequest
+        audioManager = null
+        focusRequest = null
+        if (am != null && req != null) {
+            try {
+                am.abandonAudioFocusRequest(req)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun acquireWakeLockLocked(app: Context) {

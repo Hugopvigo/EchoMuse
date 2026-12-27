@@ -263,14 +263,12 @@ object EchoMuseRuntime {
     private val preRollBuffer = PreRollFrameBuffer()
     private val wakeCalls = WakeCallGuard()
 
+    @Volatile private var cachedMicGainDb: Int = MicPreampProcessor.defaultGainDbForDevice()
+
     private val capture = AudioCaptureLoop(
         scope, _state, preRollBuffer, wakeCalls, { isCallActive },
         { closingCallJob?.isCompleted != false && !pendingEndCalls.paused && !AlarmRinger.isRinging && IncomingCallController.ringingFlow.value == null },
-        {
-            val cfg = appContext?.let { IntegrationSettings.load(it) }
-            val configured = cfg?.micGainDb ?: -1
-            if (configured >= 0) configured else MicPreampProcessor.defaultGainDbForDevice()
-        },
+        { cachedMicGainDb },
         { generation -> startVoiceCall(wakeGeneration = generation) },
     ) {
         hangupCall("input_overflow")
@@ -342,15 +340,22 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
     private fun initializeIntegrations(ctx: Context) {
         val cfg = IntegrationSettings.load(ctx)
+        cachedMicGainDb = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
         LowLatencyEarcons.prepare()
         AlarmScheduler.onAlarmMissed = { alarm ->
             eventStore.emit("alarm.missed", alarm.describe(System.currentTimeMillis()), requestForward = true)
         }
         AlarmScheduler.onAlarmTriggered = { c, alarm ->
+            if (isCallActive) hangupCall("alarm_triggered")
             IncomingCallController.interrupt()
             RadioStreamPlayer.pauseForVoice()
             AlarmRinger.ring(c, alarm)
             wakeDisplayAndBringToFront()
+        }
+        AlarmRinger.onStopped = {
+            if (!isCallActive && IncomingCallController.ringingFlow.value == null) {
+                RadioStreamPlayer.resumeAfterVoice()
+            }
         }
         AlarmScheduler.init(ctx)
 
@@ -364,6 +369,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             if (ringing) {
                 RadioStreamPlayer.pauseForVoice()
                 wakeDisplayAndBringToFront()
+            } else if (!isCallActive && !AlarmRinger.isRinging) {
+                RadioStreamPlayer.resumeAfterVoice()
             }
         }
         IncomingCallController.onAnswerStartCall = { video ->
@@ -404,6 +411,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
     fun applyConfigChanges(context: Context, updated: EchoMuseConfig) {
         val ctx = context.applicationContext
         IntegrationSettings.save(ctx, updated)
+        cachedMicGainDb = if (updated.micGainDb >= 0) updated.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
         haClient?.let { ha ->
             ha.stop()
             if (updated.haUrl.isNotBlank() && updated.haToken.isNotBlank()) {
@@ -1206,8 +1214,11 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 }
                 if (endedAsActiveCall) {
                     resetCallState(SystemClock.elapsedRealtime() + POST_HANGUP_GUARD_MS)
-                    EarconPlayer.playEndChime()
+                    LowLatencyEarcons.playEnd()
                     resumeAfterCall(500L)
+                    if (!AlarmRinger.isRinging) {
+                        RadioStreamPlayer.resumeAfterVoice()
+                    }
                 }
                 try {
                     if (screenWl?.isHeld == true) screenWl.release()
@@ -2087,7 +2098,12 @@ class AdminCommandReceiver : BroadcastReceiver() {
                     haActionsEnabled = if (intent.hasExtra("ha_actions")) intent.getBooleanExtra("ha_actions", cur.haActionsEnabled) else cur.haActionsEnabled,
                     haEventsEnabled = if (intent.hasExtra("ha_events")) intent.getBooleanExtra("ha_events", cur.haEventsEnabled) else cur.haEventsEnabled,
                     metersKey = intent.getStringExtra("meters_key")?.trim() ?: cur.metersKey,
-                    micGainDb = if (intent.hasExtra("mic_gain_db")) intent.getIntExtra("mic_gain_db", cur.micGainDb).coerceIn(0, 15) else cur.micGainDb,
+                    micGainDb = if (intent.hasExtra("mic_gain_db")) {
+                        val raw = intent.getIntExtra("mic_gain_db", cur.micGainDb)
+                        if (raw < 0) -1 else raw.coerceIn(0, 15)
+                    } else {
+                        cur.micGainDb
+                    },
                 )
                 EchoMuseRuntime.applyConfigChanges(context, updated)
                 resultCode = 0
@@ -2105,7 +2121,8 @@ class AdminCommandReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+        val action = intent?.action
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             EchoMuseService.start(context)
             try {
                 context.startActivity(

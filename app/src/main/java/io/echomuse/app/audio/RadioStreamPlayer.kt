@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -136,8 +137,10 @@ object RadioStreamPlayer {
                 error = "",
             )
 
+            var created: MediaPlayer? = null
             try {
                 val mp = MediaPlayer().apply {
+                    created = this
                     setAudioAttributes(mediaAttributes)
                     setVolume(
                         if (ducked) DUCK_VOLUME else FULL_VOLUME,
@@ -205,6 +208,12 @@ object RadioStreamPlayer {
                 pausedForVoice = false
                 mp.prepareAsync()
             } catch (e: Exception) {
+                if (created != null && player !== created) {
+                    try {
+                        created?.release()
+                    } catch (_: Exception) {
+                    }
+                }
                 _state.value = RadioState(
                     playing = false,
                     buffering = false,
@@ -290,6 +299,8 @@ object RadioStreamPlayer {
 
                 val body = readCappedUtf8(connection, MAX_RESPONSE_BYTES) ?: return@withContext emptyList()
                 parseStations(body, safeLimit)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 emptyList()
             } finally {

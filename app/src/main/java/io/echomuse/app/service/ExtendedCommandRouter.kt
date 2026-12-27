@@ -19,6 +19,7 @@ import jp.nuits.muse.protocol.Command
 import jp.nuits.muse.protocol.CommandFailure
 import jp.nuits.muse.protocol.JsonType
 import jp.nuits.muse.protocol.Parameter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -336,6 +337,8 @@ internal class ExtendedCommandRouter(
                 }
                 else -> throw CommandFailure("unsupported", "unknown extended command: $name")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: CommandFailure) {
             throw e
         } catch (e: IllegalArgumentException) {

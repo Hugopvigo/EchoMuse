@@ -2,6 +2,8 @@ package io.echomuse.app.alarms
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
@@ -32,8 +34,12 @@ object AlarmRinger {
     val ringingFlow: StateFlow<List<Alarm>> = _ringingFlow.asStateFlow()
     val isRinging: Boolean get() = _ringingFlow.value.isNotEmpty()
 
+    @Volatile var onStopped: (() -> Unit)? = null
+
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
     private var ringStartElapsedMs = 0L
 
     private val mainHandler: Handler? by lazy {
@@ -62,9 +68,8 @@ object AlarmRinger {
     }
 
     private val autoStopRunnable = Runnable {
-        synchronized(lock) {
-            stopLocked()
-        }
+        val stopped = synchronized(lock) { stopLocked() }
+        if (stopped) onStopped?.invoke()
     }
 
     fun ring(context: Context, alarm: Alarm) {
@@ -81,6 +86,7 @@ object AlarmRinger {
             synchronized(lock) {
                 if (player == null && _ringingFlow.value.isNotEmpty()) {
                     acquireWakeLockLocked(app)
+                    requestAlarmFocusLocked(app)
                     startPlayerLocked(app)
                 }
             }
@@ -91,8 +97,10 @@ object AlarmRinger {
         }
     }
 
-    fun stop(context: Context): Boolean = synchronized(lock) {
-        stopLocked()
+    fun stop(context: Context): Boolean {
+        val stopped = synchronized(lock) { stopLocked() }
+        if (stopped) onStopped?.invoke()
+        return stopped
     }
 
     fun snooze(context: Context): Boolean {
@@ -104,6 +112,7 @@ object AlarmRinger {
             snapshot
         }
         AlarmScheduler.snooze(app, toSnooze)
+        onStopped?.invoke()
         return true
     }
 
@@ -125,6 +134,7 @@ object AlarmRinger {
             }
         }
         player = null
+        abandonAlarmFocusLocked()
         releaseWakeLockLocked()
         return wasRinging
     }
@@ -157,21 +167,60 @@ object AlarmRinger {
         }
     }
 
-    private fun createPreparedPlayer(app: Context, uri: Uri): MediaPlayer? = try {
-        MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            setDataSource(app, uri)
-            isLooping = true
-            prepare()
+    private fun createPreparedPlayer(app: Context, uri: Uri): MediaPlayer? {
+        var mp: MediaPlayer? = null
+        return try {
+            mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                setDataSource(app, uri)
+                isLooping = true
+                prepare()
+            }
+            mp
+        } catch (e: Exception) {
+            try {
+                mp?.release()
+            } catch (_: Exception) {
+            }
+            Log.w(TAG, "Failed preparing alarm URI $uri: ${e.javaClass.simpleName}")
+            null
         }
-    } catch (e: Exception) {
-        Log.w(TAG, "Failed preparing alarm URI $uri: ${e.javaClass.simpleName}")
-        null
+    }
+
+    private fun requestAlarmFocusLocked(app: Context) {
+        try {
+            val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .build()
+            am.requestAudioFocus(req)
+            audioManager = am
+            focusRequest = req
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonAlarmFocusLocked() {
+        val am = audioManager
+        val req = focusRequest
+        audioManager = null
+        focusRequest = null
+        if (am != null && req != null) {
+            try {
+                am.abandonAudioFocusRequest(req)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun acquireWakeLockLocked(app: Context) {

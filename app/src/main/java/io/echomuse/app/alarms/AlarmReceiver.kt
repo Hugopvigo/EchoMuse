@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import io.echomuse.app.service.EchoMuseRuntime
 
 /** Handles alarm fire broadcasts and system events that require re-arming persisted alarms. */
 class AlarmReceiver : BroadcastReceiver() {
@@ -14,6 +15,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 val id = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_ID)
                     ?: intent.data?.schemeSpecificPart
                     ?: return
+                EchoMuseRuntime.initialize(app)
                 AlarmScheduler.fired(app, id)
             }
             Intent.ACTION_BOOT_COMPLETED,
