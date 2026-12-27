@@ -360,6 +360,7 @@ class StandbyClockView(context: Context) : View(context) {
             ClockStyle.LCARS_PRO -> drawLcarsPro(canvas, w, h, progress)
             ClockStyle.NIGHT_RED -> drawNightRed(canvas, w, h, progress)
             ClockStyle.USAGE_METERS -> drawOverlap(canvas, w, h, progress)
+            else -> drawOverlap(canvas, w, h, progress)
         }
     }
 

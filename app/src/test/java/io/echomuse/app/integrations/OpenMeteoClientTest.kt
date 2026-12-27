@@ -180,8 +180,79 @@ class OpenMeteoClientTest {
         assertTrue(url.contains("latitude=42.2406"))
         assertTrue(url.contains("longitude=-8.7207"))
         assertTrue(url.contains("current=temperature_2m,weather_code"))
+        assertTrue(url.contains("hourly=temperature_2m,precipitation_probability,weather_code"))
+        assertTrue(url.contains("forecast_hours=12"))
         assertTrue(url.contains("daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"))
         assertTrue(url.contains("timezone=auto"))
         assertTrue(url.contains("forecast_days=7"))
+    }
+
+    @Test
+    fun parseResponse_parsesUpToTwelveHourlyEntries() {
+        val json = """
+            {
+              "current": { "temperature_2m": 15.0, "weather_code": 1 },
+              "hourly": {
+                "time": [
+                  "2026-12-27T10:00", "2026-12-27T11:00", "2026-12-27T12:00",
+                  "2026-12-27T13:00", "2026-12-27T14:00", "2026-12-27T15:00",
+                  "2026-12-27T16:00", "2026-12-27T17:00", "2026-12-27T18:00",
+                  "2026-12-27T19:00", "2026-12-27T20:00", "2026-12-27T21:00",
+                  "2026-12-27T22:00"
+                ],
+                "temperature_2m": [11.2, 12.6, 14.0, 15.1, 15.8, 15.4, 14.7, 13.9, 12.5, 11.8, 11.0, 10.4, 9.9],
+                "precipitation_probability": [0, 10, 25, 40, 85, 110, -5, 20, 15, 5, 0, 0, 0],
+                "weather_code": [0, 1, 2, 3, 61, 80, 95, 45, 71, 0, 0, 0, 0]
+              }
+            }
+        """.trimIndent()
+
+        val snapshot = OpenMeteoClient.parseResponse(json, nowMs = 500L, locale = Locale("es", "ES"))
+        assertEquals(12, snapshot.hourly.size)
+        assertEquals(HourlyForecast("10:00", 11, 0, WeatherIconKind.SUN), snapshot.hourly[0])
+        assertEquals(HourlyForecast("11:00", 13, 10, WeatherIconKind.PARTLY_CLOUDY), snapshot.hourly[1])
+        assertEquals(HourlyForecast("14:00", 16, 85, WeatherIconKind.RAIN), snapshot.hourly[4])
+        assertEquals(HourlyForecast("15:00", 15, 100, WeatherIconKind.RAIN), snapshot.hourly[5])
+        assertEquals(HourlyForecast("16:00", 15, 0, WeatherIconKind.STORM), snapshot.hourly[6])
+        assertEquals(HourlyForecast("21:00", 10, 0, WeatherIconKind.SUN), snapshot.hourly[11])
+    }
+
+    @Test
+    fun parseCitySearchResponse_parsesGeocodingResultsAndBuildsUrl() {
+        val url = OpenMeteoClient.buildGeocodingUrl("San Sebastián", "es")
+        assertTrue(url.startsWith("https://geocoding-api.open-meteo.com/v1/search?name="))
+        assertTrue(url.contains("count=6"))
+        assertTrue(url.contains("language=es"))
+
+        val json = """
+            {
+              "results": [
+                {
+                  "name": "Vigo",
+                  "admin1": "Galicia",
+                  "country": "España",
+                  "latitude": 42.23282,
+                  "longitude": -8.72264
+                },
+                {
+                  "name": "InvalidNoCoords",
+                  "admin1": "Nowhere"
+                },
+                {
+                  "name": "Madrid",
+                  "admin1": "Madrid",
+                  "country": "España",
+                  "latitude": 40.4165,
+                  "longitude": -3.70256
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val cities = OpenMeteoClient.parseCitySearchResponse(json)
+        assertEquals(2, cities.size)
+        assertEquals(CityResult("Vigo", "Galicia", "España", 42.23282, -8.72264), cities[0])
+        assertEquals(CityResult("Madrid", "Madrid", "España", 40.4165, -3.70256), cities[1])
+        assertTrue(OpenMeteoClient.parseCitySearchResponse("{}").isEmpty())
     }
 }

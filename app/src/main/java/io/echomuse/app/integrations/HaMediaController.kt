@@ -44,11 +44,63 @@ class HaMediaController(
             else -> throw IllegalArgumentException("Unsupported HA media action: $action")
         }
         val (target, matchesConfigured) = resolveTarget(targetEntityId)
-        return if (matchesConfigured) {
-            ha.callMediaServiceForConfiguredEntity(service, target, null)
-        } else {
-            ha.callService("media_player", service, target, null)
+        return dispatch(service, target, matchesConfigured, null)
+    }
+
+    suspend fun setVolume(
+        level: Double,
+        targetEntityId: String? = null,
+    ): JSONObject {
+        if (level.isNaN() || level.isInfinite()) {
+            throw IllegalArgumentException("Invalid volume level")
         }
+        val clamped = level.coerceIn(0.0, 1.0)
+        val (target, matchesConfigured) = resolveTarget(targetEntityId)
+        val data = JSONObject().put("volume_level", clamped)
+        return dispatch("volume_set", target, matchesConfigured, data)
+    }
+
+    suspend fun volumeStep(
+        delta: Double,
+        targetEntityId: String? = null,
+    ): JSONObject {
+        if (delta.isNaN() || delta.isInfinite() || delta == 0.0) {
+            throw IllegalArgumentException("Invalid volume step delta")
+        }
+        val (target, matchesConfigured) = resolveTarget(targetEntityId)
+        val currentSnapshot = ha.mediaFlow.value
+        val currentVolume = if (currentSnapshot.entityId == target) currentSnapshot.volumeLevel else null
+        if (currentVolume != null && !currentVolume.isNaN()) {
+            val next = (currentVolume + delta).coerceIn(0.0, 1.0)
+            val data = JSONObject().put("volume_level", next)
+            return dispatch("volume_set", target, matchesConfigured, data)
+        }
+        val service = if (delta > 0.0) "volume_up" else "volume_down"
+        return dispatch(service, target, matchesConfigured, null)
+    }
+
+    suspend fun seek(
+        positionSec: Double,
+        targetEntityId: String? = null,
+    ): JSONObject {
+        if (positionSec.isNaN() || positionSec.isInfinite()) {
+            throw IllegalArgumentException("Invalid seek position")
+        }
+        val clamped = positionSec.coerceAtLeast(0.0)
+        val (target, matchesConfigured) = resolveTarget(targetEntityId)
+        val data = JSONObject().put("seek_position", clamped)
+        return dispatch("media_seek", target, matchesConfigured, data)
+    }
+
+    private suspend fun dispatch(
+        service: String,
+        target: String,
+        matchesConfigured: Boolean,
+        data: JSONObject?,
+    ): JSONObject = if (matchesConfigured) {
+        ha.callMediaServiceForConfiguredEntity(service, target, data)
+    } else {
+        ha.callService("media_player", service, target, data)
     }
 
     private fun resolveTarget(targetEntityId: String?): Pair<String, Boolean> {

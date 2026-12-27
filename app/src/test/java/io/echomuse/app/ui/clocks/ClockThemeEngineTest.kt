@@ -5,6 +5,7 @@ import io.echomuse.app.ui.panels.DisplayCard
 import io.echomuse.app.ui.panels.LastCardStore
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -20,7 +21,29 @@ class ClockThemeEngineTest {
 
     @Test
     fun allSkinsHaveOpaqueReadablePalettes() {
-        ClockSkin.values().forEach { skin ->
+        val skins = ClockSkin.values()
+        assertEquals(15, skins.size)
+        assertEquals(
+            listOf(
+                ClockSkin.OBSIDIAN,
+                ClockSkin.SYNTHWAVE,
+                ClockSkin.LINEN,
+                ClockSkin.PAPER,
+                ClockSkin.PRAIRIE,
+                ClockSkin.LCARS,
+                ClockSkin.NIGHT_RED,
+                ClockSkin.BRAUN_DARK,
+                ClockSkin.BRAUN_LIGHT,
+                ClockSkin.MCINTOSH,
+                ClockSkin.NIXIE_AMBER,
+                ClockSkin.VFD_TEAL,
+                ClockSkin.TERMINAL_CRT,
+                ClockSkin.NORDIC,
+                ClockSkin.TOKYO_NIGHT,
+            ),
+            skins.toList(),
+        )
+        skins.forEach { skin ->
             val p = ClockThemeEngine.palette(skin)
             assertEquals("bgTop opaque for $skin", 0xFF, (p.bgTop ushr 24) and 0xFF)
             assertEquals("bgBottom opaque for $skin", 0xFF, (p.bgBottom ushr 24) and 0xFF)
@@ -61,9 +84,9 @@ class ClockThemeEngineTest {
     }
 
     @Test
-    fun nextStyleWrapsForwardAndBackwardAcrossAllEightStyles() {
+    fun nextStyleWrapsForwardAndBackwardAcrossAllSeventeenStyles() {
         val all = ClockStyle.values()
-        assertEquals(8, all.size)
+        assertEquals(17, all.size)
         assertEquals(
             listOf(
                 ClockStyle.MUSE_HUB,
@@ -74,6 +97,15 @@ class ClockThemeEngineTest {
                 ClockStyle.LCARS_PRO,
                 ClockStyle.NIGHT_RED,
                 ClockStyle.USAGE_METERS,
+                ClockStyle.VU_METER,
+                ClockStyle.NIXIE,
+                ClockStyle.SPLIT_FLAP,
+                ClockStyle.SOLAR_HORIZON,
+                ClockStyle.WORD_CLOCK,
+                ClockStyle.PIXEL_MATRIX,
+                ClockStyle.EDITORIAL,
+                ClockStyle.PHOTO_FRAME,
+                ClockStyle.MUSE_STAGE,
             ),
             all.toList(),
         )
@@ -88,9 +120,77 @@ class ClockThemeEngineTest {
             assertEquals("full backward cycle for ${all[i]}", all[i], ClockThemeEngine.nextStyle(all[i], -all.size))
         }
 
-        assertEquals(ClockStyle.USAGE_METERS, ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, -1))
-        assertEquals(ClockStyle.MUSE_HUB, ClockThemeEngine.nextStyle(ClockStyle.USAGE_METERS, 1))
-        assertEquals(ClockStyle.NIGHT_RED, ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, -(all.size + 2)))
+        assertEquals(ClockStyle.MUSE_STAGE, ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, -1))
+        assertEquals(ClockStyle.MUSE_HUB, ClockThemeEngine.nextStyle(ClockStyle.MUSE_STAGE, 1))
+        assertEquals(ClockStyle.PHOTO_FRAME, ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, -(all.size + 2)))
+    }
+
+    @Test
+    fun nextStyleWithEnabledFilterStepsAndFallsBack() {
+        // Empty enabled list falls back to all styles
+        assertEquals(
+            ClockStyle.DASHBOARD,
+            ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, 1, emptyList()),
+        )
+        assertEquals(
+            ClockStyle.MUSE_STAGE,
+            ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, -1, emptyList()),
+        )
+
+        val subset = listOf(ClockStyle.DASHBOARD, ClockStyle.NIXIE, ClockStyle.EDITORIAL)
+        assertEquals(ClockStyle.NIXIE, ClockThemeEngine.nextStyle(ClockStyle.DASHBOARD, 1, subset))
+        assertEquals(ClockStyle.EDITORIAL, ClockThemeEngine.nextStyle(ClockStyle.DASHBOARD, -1, subset))
+        assertEquals(ClockStyle.DASHBOARD, ClockThemeEngine.nextStyle(ClockStyle.EDITORIAL, 1, subset))
+        // Current style not in enabled list moves cleanly into the enabled subset
+        assertEquals(ClockStyle.NIXIE, ClockThemeEngine.nextStyle(ClockStyle.ANALOG, 1, subset))
+        assertEquals(ClockStyle.DASHBOARD, ClockThemeEngine.nextStyle(ClockStyle.ANALOG, -1, subset))
+    }
+
+    @Test
+    fun needsSecondTicksDistinguishesMinuteOnlyStyles() {
+        val minuteOnly = setOf(
+            ClockStyle.NIGHT_RED,
+            ClockStyle.WORD_CLOCK,
+            ClockStyle.EDITORIAL,
+            ClockStyle.PHOTO_FRAME,
+            ClockStyle.SOLAR_HORIZON,
+            ClockStyle.USAGE_METERS,
+        )
+        ClockStyle.values().forEach { style ->
+            if (style in minuteOnly) {
+                assertFalse("expected no second ticks for $style", ClockThemeEngine.needsSecondTicks(style))
+            } else {
+                assertTrue("expected second ticks for $style", ClockThemeEngine.needsSecondTicks(style))
+            }
+        }
+    }
+
+    @Test
+    fun solarElevationAndSkyGradientProducePlausibleDayNightCycle() {
+        val noonEquinox = ClockThemeEngine.solarElevation(12, 0, dayOfYear = 80, latDeg = 0.0)
+        val midnightEquinox = ClockThemeEngine.solarElevation(0, 0, dayOfYear = 80, latDeg = 0.0)
+        val dawnEquinox = ClockThemeEngine.solarElevation(6, 0, dayOfYear = 80, latDeg = 0.0)
+        assertTrue("noon elevation high ($noonEquinox)", noonEquinox > 0.9f)
+        assertTrue("midnight elevation low ($midnightEquinox)", midnightEquinox < -0.9f)
+        assertTrue("dawn near horizon ($dawnEquinox)", dawnEquinox in -0.1f..0.1f)
+
+        val vigoSummerNoon = ClockThemeEngine.solarElevation(12, 0, dayOfYear = 172, latDeg = 42.24)
+        val vigoWinterNoon = ClockThemeEngine.solarElevation(12, 0, dayOfYear = 355, latDeg = 42.24)
+        assertTrue("summer noon higher than winter noon", vigoSummerNoon > vigoWinterNoon)
+
+        val nightGrad = ClockThemeEngine.solarSkyGradient(-0.8f)
+        val goldenGrad = ClockThemeEngine.solarSkyGradient(0.05f)
+        val noonGrad = ClockThemeEngine.solarSkyGradient(0.9f)
+        for (grad in listOf(nightGrad, goldenGrad, noonGrad)) {
+            assertEquals(0xFF, (grad.first ushr 24) and 0xFF)
+            assertEquals(0xFF, (grad.second ushr 24) and 0xFF)
+            assertEquals(0xFF, (grad.third ushr 24) and 0xFF)
+        }
+        assertNotEquals(nightGrad, goldenGrad)
+        assertNotEquals(goldenGrad, noonGrad)
+        // Clamping outside -1f..1f
+        assertEquals(ClockThemeEngine.solarSkyGradient(-1f), ClockThemeEngine.solarSkyGradient(-5f))
+        assertEquals(ClockThemeEngine.solarSkyGradient(1f), ClockThemeEngine.solarSkyGradient(5f))
     }
 
     @Test

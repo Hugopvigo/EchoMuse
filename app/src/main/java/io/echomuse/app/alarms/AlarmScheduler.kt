@@ -57,7 +57,7 @@ object AlarmScheduler {
         return synchronized(lock) { readAllLocked(app) }
     }
 
-    fun next(context: Context): Alarm? = all(context).firstOrNull()
+    fun next(context: Context): Alarm? = all(context).firstOrNull { it.enabled }
 
     fun setAlarm(
         context: Context,
@@ -105,6 +105,31 @@ object AlarmScheduler {
         return true
     }
 
+    fun setEnabled(context: Context, id: String, enabled: Boolean): Alarm? {
+        val app = context.applicationContext ?: context
+        val updated = synchronized(lock) {
+            val current = readAllLocked(app)
+            val target = current.firstOrNull { it.id == id } ?: return null
+            val next = if (!enabled) {
+                target.copy(enabled = false)
+            } else if (!target.isTimer && target.hour != null) {
+                val zone = TimeZone.getDefault()
+                val nextAt = AlarmTimes.nextOccurrence(target.hour, target.minute, target.days, clockMs(), zone)
+                target.copy(enabled = true, at = nextAt, meant = nextAt, zone = zone.id)
+            } else {
+                target.copy(enabled = true)
+            }
+            writeAllLocked(app, current.map { if (it.id == id) next else it })
+            next
+        }
+        if (enabled) {
+            schedulePlatformAlarm(app, updated, updated.at)
+        } else {
+            cancelAlarmIntent(app, updated.id)
+        }
+        return updated
+    }
+
     fun snooze(context: Context, alarms: List<Alarm>) {
         val app = context.applicationContext ?: context
         alarms.forEach { alarm ->
@@ -119,6 +144,7 @@ object AlarmScheduler {
 
         synchronized(lock) {
             val alarm = readAllLocked(app).firstOrNull { it.id == id } ?: return
+            if (!alarm.enabled) return
             when (val outcome = evaluateLocked(app, alarm)) {
                 is EvalResult.Missed -> {
                     settleLocked(app, outcome.alarm)
@@ -145,6 +171,10 @@ object AlarmScheduler {
         synchronized(lock) {
             val snapshot = readAllLocked(app)
             for (alarm in snapshot) {
+                if (!alarm.enabled) {
+                    cancelAlarmIntent(app, alarm.id)
+                    continue
+                }
                 when (val outcome = evaluateLocked(app, alarm)) {
                     is EvalResult.Missed -> {
                         settleLocked(app, outcome.alarm)
