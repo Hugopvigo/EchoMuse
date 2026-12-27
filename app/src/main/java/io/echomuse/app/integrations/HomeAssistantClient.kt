@@ -418,10 +418,13 @@ class HomeAssistantClient(
         }
     }
 
+    private class AuthInvalidException : IOException("Home Assistant auth_invalid")
+
     fun start() {
         synchronized(wsLock) {
             if (wsJob?.isActive == true) return
             wsJob = scope.launch(Dispatchers.IO) {
+                var backoffMs = 5_000L
                 while (isActive) {
                     val config = configProvider()
                     val baseUrl = if (config.haUrl.isNotBlank() && config.haToken.isNotBlank()) {
@@ -435,16 +438,24 @@ class HomeAssistantClient(
                         continue
                     }
                     try {
-                        runWebSocketSession(baseUrl, config.haToken.trim())
+                        runWebSocketSession(baseUrl, config.haToken.trim()) {
+                            backoffMs = 5_000L
+                        }
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (_: AuthInvalidException) {
+                        _connectedFlow.value = false
+                        break
                     } catch (_: Exception) {
                         // Do not log tokens or raw auth payloads.
                     } finally {
                         _connectedFlow.value = false
                         closeActiveSocket()
                     }
-                    if (isActive) delay(RECONNECT_DELAY_MS)
+                    if (isActive) {
+                        delay(backoffMs)
+                        backoffMs = (backoffMs * 2L).coerceAtMost(60_000L)
+                    }
                 }
             }
         }
@@ -526,7 +537,11 @@ class HomeAssistantClient(
         out.toString(StandardCharsets.UTF_8.name())
     }
 
-    private suspend fun runWebSocketSession(baseUrl: String, token: String) {
+    private suspend fun runWebSocketSession(
+        baseUrl: String,
+        token: String,
+        onAuthOk: () -> Unit = {},
+    ) {
         val uri = URI(baseUrl)
         val secure = uri.scheme.equals("https", ignoreCase = true)
         val host = uri.host ?: throw IOException("Missing host")
@@ -551,6 +566,7 @@ class HomeAssistantClient(
 
         val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val output = socket.getOutputStream()
+        val writeLock = Any()
 
         val keyBytes = ByteArray(16)
         random.nextBytes(keyBytes)
@@ -564,71 +580,95 @@ class HomeAssistantClient(
             append("Sec-WebSocket-Key: ").append(wsKey).append("\r\n")
             append("Sec-WebSocket-Version: 13\r\n\r\n")
         }
-        output.write(request.toByteArray(StandardCharsets.ISO_8859_1))
-        output.flush()
+        synchronized(writeLock) {
+            output.write(request.toByteArray(StandardCharsets.ISO_8859_1))
+            output.flush()
+        }
 
         verifyUpgradeResponse(input, wsKey)
 
         var subscribed = false
         var messageBuffer = ByteArrayOutputStream()
         var currentOpcode = -1
+        var pingJob: Job? = null
+        var nextMsgId = 2
 
-        while (currentCoroutineContext().isActive && activeSocket === socket) {
-            val (fin, opcode, payload) = readWsFrame(input)
-            when (opcode) {
-                8 -> { // Close
-                    runCatching { writeWsFrame(output, 8, ByteArray(0)) }
-                    return
-                }
-                9 -> { // Ping -> Pong
-                    writeWsFrame(output, 10, payload)
-                }
-                10 -> Unit // Pong
-                0, 1 -> { // Continuation or Text
-                    if (opcode == 1) {
-                        currentOpcode = 1
-                        messageBuffer = ByteArrayOutputStream()
+        try {
+            while (currentCoroutineContext().isActive && activeSocket === socket) {
+                val (fin, opcode, payload) = readWsFrame(input)
+                when (opcode) {
+                    8 -> { // Close
+                        runCatching { synchronized(writeLock) { writeWsFrame(output, 8, ByteArray(0)) } }
+                        return
                     }
-                    if (currentOpcode != 1) continue
-                    if (messageBuffer.size() + payload.size > MAX_WS_FRAME_BYTES) {
-                        throw IOException("WebSocket message exceeded limit")
+                    9 -> { // Ping -> Pong
+                        synchronized(writeLock) { writeWsFrame(output, 10, payload) }
                     }
-                    messageBuffer.write(payload)
-                    if (fin) {
-                        val text = messageBuffer.toString(StandardCharsets.UTF_8.name())
-                        messageBuffer.reset()
-                        currentOpcode = -1
-                        val msg = runCatching { JSONObject(text) }.getOrNull() ?: continue
-                        when (msg.optString("type")) {
-                            "auth_required" -> {
-                                val auth = JSONObject()
-                                    .put("type", "auth")
-                                    .put("access_token", token)
-                                writeWsText(output, auth.toString())
-                            }
-                            "auth_ok" -> {
-                                _connectedFlow.value = true
-                                if (!subscribed) {
-                                    subscribed = true
-                                    val sub = JSONObject()
-                                        .put("id", 1)
-                                        .put("type", "subscribe_events")
-                                        .put("event_type", "state_changed")
-                                    writeWsText(output, sub.toString())
-                                    scope.launch { refreshDashboardEntities() }
+                    10 -> Unit // Pong
+                    0, 1 -> { // Continuation or Text
+                        if (opcode == 1) {
+                            currentOpcode = 1
+                            messageBuffer = ByteArrayOutputStream()
+                        }
+                        if (currentOpcode != 1) continue
+                        if (messageBuffer.size() + payload.size > MAX_WS_FRAME_BYTES) {
+                            throw IOException("WebSocket message exceeded limit")
+                        }
+                        messageBuffer.write(payload)
+                        if (fin) {
+                            val text = messageBuffer.toString(StandardCharsets.UTF_8.name())
+                            messageBuffer.reset()
+                            currentOpcode = -1
+                            val msg = runCatching { JSONObject(text) }.getOrNull() ?: continue
+                            when (msg.optString("type")) {
+                                "auth_required" -> {
+                                    val auth = JSONObject()
+                                        .put("type", "auth")
+                                        .put("access_token", token)
+                                    synchronized(writeLock) { writeWsText(output, auth.toString()) }
                                 }
-                            }
-                            "auth_invalid" -> {
-                                _connectedFlow.value = false
-                                return
-                            }
-                            "event" -> {
-                                handleStateChangedEvent(baseUrl, msg)
+                                "auth_ok" -> {
+                                    _connectedFlow.value = true
+                                    onAuthOk()
+                                    if (!subscribed) {
+                                        subscribed = true
+                                        val sub = JSONObject()
+                                            .put("id", 1)
+                                            .put("type", "subscribe_events")
+                                            .put("event_type", "state_changed")
+                                        synchronized(writeLock) { writeWsText(output, sub.toString()) }
+                                        scope.launch { refreshDashboardEntities() }
+                                    }
+                                    if (pingJob == null) {
+                                        pingJob = scope.launch(Dispatchers.IO) {
+                                            while (isActive && activeSocket === socket) {
+                                                delay(30_000L)
+                                                val ping = JSONObject()
+                                                    .put("id", nextMsgId++)
+                                                    .put("type", "ping")
+                                                try {
+                                                    synchronized(writeLock) { writeWsText(output, ping.toString()) }
+                                                } catch (_: Exception) {
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                "auth_invalid" -> {
+                                    _connectedFlow.value = false
+                                    throw AuthInvalidException()
+                                }
+                                "event" -> {
+                                    handleStateChangedEvent(baseUrl, msg)
+                                }
                             }
                         }
                     }
                 }
             }
+        } finally {
+            pingJob?.cancel()
         }
     }
 

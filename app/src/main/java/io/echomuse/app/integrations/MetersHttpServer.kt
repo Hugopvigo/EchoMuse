@@ -14,6 +14,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 class MetersHttpServer {
     companion object {
@@ -31,6 +35,7 @@ class MetersHttpServer {
     @Volatile private var running = false
     @Volatile private var serverSocket: ServerSocket? = null
     private var serverThread: Thread? = null
+    private var workerPool: ThreadPoolExecutor? = null
 
     val boundPort: Int
         get() = serverSocket?.localPort ?: -1
@@ -43,7 +48,17 @@ class MetersHttpServer {
         socket.bind(InetSocketAddress(port))
         serverSocket = socket
         running = true
-        val thread = Thread({ acceptLoop(socket, keyProvider) }, "EchoMuse-MetersHttp").apply {
+        val pool = ThreadPoolExecutor(
+            2,
+            4,
+            30L,
+            TimeUnit.SECONDS,
+            ArrayBlockingQueue(8),
+            { r -> Thread(r, "EchoMuse-MetersWorker").apply { isDaemon = true } },
+            ThreadPoolExecutor.AbortPolicy(),
+        )
+        workerPool = pool
+        val thread = Thread({ acceptLoop(socket, pool, keyProvider) }, "EchoMuse-MetersHttp").apply {
             isDaemon = true
         }
         serverThread = thread
@@ -65,6 +80,9 @@ class MetersHttpServer {
         if (socket != null) {
             runCatching { socket.close() }
         }
+        val pool = workerPool
+        workerPool = null
+        pool?.shutdownNow()
         val thread = serverThread
         serverThread = null
         if (thread != null && thread !== Thread.currentThread()) {
@@ -73,7 +91,7 @@ class MetersHttpServer {
         }
     }
 
-    private fun acceptLoop(server: ServerSocket, keyProvider: () -> String) {
+    private fun acceptLoop(server: ServerSocket, pool: ThreadPoolExecutor, keyProvider: () -> String) {
         while (running && !server.isClosed) {
             val client = try {
                 server.accept()
@@ -82,11 +100,17 @@ class MetersHttpServer {
                 continue
             }
             try {
-                client.soTimeout = SOCKET_TIMEOUT_MS
-                handleClient(client, keyProvider)
-            } catch (_: Exception) {
-                // Ignore malformed/aborted client connections.
-            } finally {
+                pool.execute {
+                    try {
+                        client.soTimeout = SOCKET_TIMEOUT_MS
+                        handleClient(client, keyProvider)
+                    } catch (_: Exception) {
+                        // Ignore malformed/aborted client connections.
+                    } finally {
+                        runCatching { client.close() }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
                 runCatching { client.close() }
             }
         }
@@ -132,6 +156,10 @@ class MetersHttpServer {
             if (colon > 0) {
                 val name = line.substring(0, colon).trim().lowercase()
                 val value = line.substring(colon + 1).trim()
+                if ((name == "content-length" || name == "authorization") && headers.containsKey(name)) {
+                    writeResponse(output, 400, "Bad Request")
+                    return
+                }
                 headers[name] = value
             }
         }
@@ -149,6 +177,10 @@ class MetersHttpServer {
                 drainPending(input, headers["content-length"]?.toIntOrNull())
                 writeResponse(output, 413, "Payload Too Large")
                 runCatching { client.shutdownOutput() }
+                return
+            }
+            is BodyResult.LengthRequired -> {
+                writeResponse(output, 411, "Length Required")
                 return
             }
             is BodyResult.BadRequest -> {
@@ -170,6 +202,7 @@ class MetersHttpServer {
     private sealed class BodyResult {
         class Ok(val bytes: ByteArray) : BodyResult()
         data object TooLarge : BodyResult()
+        data object LengthRequired : BodyResult()
         data object BadRequest : BodyResult()
     }
 
@@ -179,29 +212,18 @@ class MetersHttpServer {
             readChunkedBody(input)
         } else {
             val contentLengthHeader = headers["content-length"]
-            if (contentLengthHeader != null) {
-                val length = contentLengthHeader.toIntOrNull()
-                if (length == null || length < 0) return BodyResult.BadRequest
-                if (length > MAX_BODY_BYTES) return BodyResult.TooLarge
-                val buf = ByteArray(length)
-                var read = 0
-                while (read < length) {
-                    val n = input.read(buf, read, length - read)
-                    if (n <= 0) return BodyResult.BadRequest
-                    read += n
-                }
-                BodyResult.Ok(buf)
-            } else {
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(1024)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    if (out.size() + n > MAX_BODY_BYTES) return BodyResult.TooLarge
-                    out.write(buf, 0, n)
-                }
-                BodyResult.Ok(out.toByteArray())
+                ?: return BodyResult.LengthRequired
+            val length = contentLengthHeader.toIntOrNull()
+            if (length == null || length < 0) return BodyResult.BadRequest
+            if (length > MAX_BODY_BYTES) return BodyResult.TooLarge
+            val buf = ByteArray(length)
+            var read = 0
+            while (read < length) {
+                val n = input.read(buf, read, length - read)
+                if (n <= 0) return BodyResult.BadRequest
+                read += n
             }
+            BodyResult.Ok(buf)
         }
     }
 

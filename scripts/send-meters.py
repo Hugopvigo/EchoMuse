@@ -15,28 +15,31 @@ def main() -> None:
         cfg = json.load(fh)
     url = cfg.get("url", "").strip()
     key = cfg.get("key", "").strip()
-    if not url or not key:
+    if not url or not key or not url.startswith(("http://", "https://")):
         return
 
     raw = sys.stdin.read().strip()
     if not raw:
         return
-    payload = json.loads(raw)
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        return
 
     # Accept either native EchoMuse meters JSON or Claude Code statusLine JSON
     if "rows" not in payload:
         rows = []
         rl = payload.get("rate_limits") or {}
-        if "five_hour" in rl:
+        if "five_hour" in rl and isinstance(rl["five_hour"], dict):
             rows.append({
                 "label": "5-Hour",
-                "percent": int(round(rl["five_hour"].get("used_percentage", 0))),
+                "percent": int(round(rl["five_hour"].get("used_percentage") or 0)),
                 "resets_at": rl["five_hour"].get("resets_at"),
             })
-        if "seven_day" in rl:
+        if "seven_day" in rl and isinstance(rl["seven_day"], dict):
             rows.append({
                 "label": "Weekly",
-                "percent": int(round(rl["seven_day"].get("used_percentage", 0))),
+                "percent": int(round(rl["seven_day"].get("used_percentage") or 0)),
                 "resets_at": rl["seven_day"].get("resets_at"),
             })
         payload = {"title": cfg.get("title", "Usage"), "note": cfg.get("note", ""), "rows": rows}

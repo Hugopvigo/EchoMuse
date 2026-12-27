@@ -302,7 +302,7 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
             val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
                 readTimeout = 8_000
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false
             }
             connection = conn
             val bytes = conn.inputStream.use { input ->

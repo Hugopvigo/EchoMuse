@@ -30,15 +30,29 @@ function Resolve-Adb {
     throw "adb.exe not found."
 }
 
+function Quote-ShArg([string]$Value) {
+    return "'" + ($Value -replace "'", "'\\''") + "'"
+}
+
+function Read-SecretPrompt([string]$Prompt) {
+    $sec = Read-Host $Prompt -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+    try {
+        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr).Trim()
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+}
+
 $adb = Resolve-Adb
 $adbArgs = @()
 if ($DeviceSerial) { $adbArgs += @("-s", $DeviceSerial) }
 
 if ($Interactive) {
     Write-Host "Deja en blanco cualquier campo que no quieras cambiar."
-    if (-not $MuseToken) { $MuseToken = (Read-Host "Muse SDK Token (mgst_...)").Trim() }
+    if (-not $MuseToken) { $MuseToken = Read-SecretPrompt "Muse SDK Token (mgst_...)" }
     if (-not $HaUrl) { $HaUrl = (Read-Host "Home Assistant URL (ej. http://192.168.1.50:8123)").Trim() }
-    if (-not $HaToken) { $HaToken = (Read-Host "Home Assistant Long-Lived Token").Trim() }
+    if (-not $HaToken) { $HaToken = Read-SecretPrompt "Home Assistant Long-Lived Token" }
     if (-not $HaWeather) { $HaWeather = (Read-Host "Entidad Clima (opcional, Enter = autodetectar)").Trim() }
     if (-not $HaMedia) { $HaMedia = (Read-Host "Entidad Media/Spotify (opcional, ej. media_player.spotify)").Trim() }
     if (-not $HaQuick) { $HaQuick = (Read-Host "Entidades rápidas coma (opcional, Enter = autodetectar luces/switches)").Trim() }
@@ -50,36 +64,39 @@ if ($Interactive) {
         $ans = (Read-Host "¿Activar WebSocket en tiempo real de HA? (S/n)").Trim().ToLower()
         $HaEvents = ($ans -ne "n")
     }
-    if (-not $MetersKey) { $MetersKey = (Read-Host "Clave Bearer para :8181/meters (opcional)").Trim() }
+    if (-not $MetersKey) { $MetersKey = Read-SecretPrompt "Clave Bearer para :8181/meters (opcional)" }
 }
 
 if ($MuseToken) {
     Write-Host "==> Registrando Muse SDK Token..."
     & $adb @adbArgs shell am broadcast -n "$appId/io.echomuse.app.service.AdminCommandReceiver" `
-        -a "$appId.ACTION_SET_TOKEN" --es token $MuseToken
+        -a "$appId.ACTION_SET_TOKEN" --es token (Quote-ShArg $MuseToken)
+    if ($LASTEXITCODE -ne 0) { throw "ADB broadcast failed (ACTION_SET_TOKEN)" }
 }
 
 $cfgArgs = @("shell", "am", "broadcast", "-n", "$appId/io.echomuse.app.service.AdminCommandReceiver", "-a", "$appId.ACTION_CONFIG_INTEGRATIONS")
 $hasAnyCfg = $false
-if ($HaUrl) { $cfgArgs += @("--es", "ha_url", $HaUrl); $hasAnyCfg = $true }
-if ($HaToken) { $cfgArgs += @("--es", "ha_token", $HaToken); $hasAnyCfg = $true }
-if ($HaWeather) { $cfgArgs += @("--es", "ha_weather", $HaWeather); $hasAnyCfg = $true }
-if ($HaMedia) { $cfgArgs += @("--es", "ha_media", $HaMedia); $hasAnyCfg = $true }
-if ($HaQuick) { $cfgArgs += @("--es", "ha_quick", $HaQuick); $hasAnyCfg = $true }
+if ($HaUrl) { $cfgArgs += @("--es", "ha_url", (Quote-ShArg $HaUrl)); $hasAnyCfg = $true }
+if ($HaToken) { $cfgArgs += @("--es", "ha_token", (Quote-ShArg $HaToken)); $hasAnyCfg = $true }
+if ($HaWeather) { $cfgArgs += @("--es", "ha_weather", (Quote-ShArg $HaWeather)); $hasAnyCfg = $true }
+if ($HaMedia) { $cfgArgs += @("--es", "ha_media", (Quote-ShArg $HaMedia)); $hasAnyCfg = $true }
+if ($HaQuick) { $cfgArgs += @("--es", "ha_quick", (Quote-ShArg $HaQuick)); $hasAnyCfg = $true }
 if ($null -ne $HaActions) { $cfgArgs += @("--ez", "ha_actions", ($HaActions.ToString().ToLower())); $hasAnyCfg = $true }
 if ($null -ne $HaEvents) { $cfgArgs += @("--ez", "ha_events", ($HaEvents.ToString().ToLower())); $hasAnyCfg = $true }
-if ($MetersKey) { $cfgArgs += @("--es", "meters_key", $MetersKey); $hasAnyCfg = $true }
+if ($MetersKey) { $cfgArgs += @("--es", "meters_key", (Quote-ShArg $MetersKey)); $hasAnyCfg = $true }
 if ($null -ne $MicGainDb) { $cfgArgs += @("--ei", "mic_gain_db", $MicGainDb.ToString()); $hasAnyCfg = $true }
 
 if ($hasAnyCfg) {
     Write-Host "==> Aplicando configuración de Home Assistant / Meters / Audio..."
     & $adb @adbArgs @cfgArgs
+    if ($LASTEXITCODE -ne 0) { throw "ADB broadcast failed (ACTION_CONFIG_INTEGRATIONS)" }
 }
 
 if ($OpenPairing) {
     Write-Host "==> Abriendo ventana BLE Pairing (10 min)..."
     & $adb @adbArgs shell am broadcast -n "$appId/io.echomuse.app.service.AdminCommandReceiver" `
         -a "$appId.ACTION_START_PAIRING"
+    if ($LASTEXITCODE -ne 0) { throw "ADB broadcast failed (ACTION_START_PAIRING)" }
 }
 
 Write-Host "==> Listo."

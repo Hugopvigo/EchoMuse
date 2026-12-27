@@ -211,8 +211,8 @@ internal class ExtendedCommandRouter(
                 "screen.show" -> {
                     val title = sanitizeDisplayText(params.optString("title", "")).trim().take(120)
                     val text = sanitizeDisplayText(params.optString("text", "")).trim().take(1000)
-                    val image = params.optString("image", "").trim().takeIf {
-                        it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+                    val image = params.optString("image", "").trim().takeIf { raw ->
+                        raw.startsWith("https://", ignoreCase = true) && isSafePublicImageHost(raw)
                     }
                     val ttlSec = params.optInt("ttl_s", 300).coerceIn(5, 43_200)
                     val buttons = parseButtons(params.opt("buttons"))
@@ -348,6 +348,15 @@ internal class ExtendedCommandRouter(
         } catch (e: Exception) {
             throw CommandFailure("failed", e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    private fun isSafePublicImageHost(rawUrl: String): Boolean {
+        val host = runCatching { java.net.URI(rawUrl).host?.lowercase() }.getOrNull() ?: return false
+        if (host.isBlank() || host == "localhost" || host == "::1" || host.endsWith(".local")) return false
+        if (host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.")) {
+            return false
+        }
+        return true
     }
 
     private fun parseCsv(raw: String): List<String> =
