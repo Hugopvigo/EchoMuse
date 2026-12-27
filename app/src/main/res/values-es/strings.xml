@@ -375,4 +375,60 @@
     <string name="briefing_prompt">Toca Briefing con Muse para escuchar tus tareas, podcasts y el plan del día.</string>
     <string name="briefing_btn_muse">🎙 Briefing con Muse</string>
     <string name="briefing_btn_radio">📻 Poner Radio</string>
+
+    <!-- Estilos de Reloj y Paletas (v2.0) -->
+    <string name="clock_style_vu_meter">VU Meter</string>
+    <string name="clock_style_nixie">Nixie</string>
+    <string name="clock_style_split_flap">Split-Flap</string>
+    <string name="clock_style_solar_horizon">Solar</string>
+    <string name="clock_style_word_clock">Reloj Palabras</string>
+    <string name="clock_style_pixel_matrix">Matriz Píxel</string>
+    <string name="clock_style_editorial">Editorial</string>
+    <string name="clock_style_photo_frame">Marco Fotos</string>
+    <string name="clock_style_muse_stage">Escenario Muse</string>
+
+    <string name="clock_skin_braun_dark">Braun Oscuro</string>
+    <string name="clock_skin_braun_light">Braun Claro</string>
+    <string name="clock_skin_mcintosh">McIntosh</string>
+    <string name="clock_skin_nixie_amber">Nixie Ámbar</string>
+    <string name="clock_skin_vfd_teal">VFD Turquesa</string>
+    <string name="clock_skin_terminal_crt">Terminal CRT</string>
+    <string name="clock_skin_nordic">Nórdico</string>
+    <string name="clock_skin_tokyo_night">Tokyo Night</string>
+
+    <!-- Ajustes v2.0 (Pantalla, Voz, Clima, Web Companion, PIN) -->
+    <string name="settings_toggle_tap_anywhere">Tocar en cualquier punto para hablar</string>
+    <string name="settings_toggle_analog_sweep">Segundero analógico fluido</string>
+    <string name="settings_toggle_quick_actions">Acciones rápidas por voz</string>
+    <string name="settings_toggle_phone_gate">Bluetooth Phone Gate</string>
+    <string name="settings_toggle_phone_gate_named">Bluetooth Phone Gate (%1$s)</string>
+
+    <string name="settings_card_weather_location">Ubicación del Clima</string>
+    <string name="settings_toggle_weather_ha_loc">Usar ubicación de Home Assistant</string>
+    <string name="settings_weather_current_city">Ciudad actual: %1$s (%2$.2f, %3$.2f)</string>
+    <string name="settings_weather_search_hint">Buscar ciudad (ej. Madrid, Vigo)</string>
+    <string name="settings_weather_search_btn">Buscar</string>
+    <string name="settings_weather_searching">Buscando…</string>
+    <string name="settings_weather_no_results">No se encontraron ciudades</string>
+    <string name="settings_weather_city_saved">Ubicación del clima: %1$s</string>
+
+    <string name="settings_card_web_companion">Web Companion (:8181)</string>
+    <string name="settings_web_companion_desc">Abre un panel web temporal de 15 minutos en tu red local.</string>
+    <string name="settings_web_companion_open">Abrir Web Companion (15 min)</string>
+    <string name="settings_web_companion_close">Cerrar</string>
+    <string name="settings_web_companion_url">http://%1$s:8181</string>
+    <string name="settings_web_companion_pin_label">PIN de 6 dígitos</string>
+    <string name="settings_web_companion_unavailable">Web Companion no está disponible</string>
+
+    <string name="settings_card_owner_pin">PIN de Propietario</string>
+    <string name="settings_owner_pin_status_set">Activo (PIN configurado)</string>
+    <string name="settings_owner_pin_status_unset">Sin configurar</string>
+    <string name="settings_owner_pin_set_btn">Configurar PIN</string>
+    <string name="settings_owner_pin_change_btn">Cambiar PIN</string>
+    <string name="settings_owner_pin_clear_btn">Quitar PIN</string>
+    <string name="settings_owner_pin_dialog_title">Configurar PIN (4–8 dígitos)</string>
+    <string name="settings_owner_pin_hint">Introduce de 4 a 8 dígitos</string>
+    <string name="settings_owner_pin_invalid">El PIN debe tener entre 4 y 8 dígitos</string>
+    <string name="settings_owner_pin_saved">PIN de propietario guardado</string>
+    <string name="settings_owner_pin_cleared">PIN de propietario eliminado</string>
 </resources>

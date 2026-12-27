@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.InputType
+import android.text.TextUtils
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
@@ -24,10 +25,12 @@ import io.echomuse.app.alarms.AlarmScheduler
 import io.echomuse.app.audio.MicPreampProcessor
 import io.echomuse.app.integrations.EchoMuseConfig
 import io.echomuse.app.integrations.IntegrationSettings
+import io.echomuse.app.integrations.OpenMeteoClient
 import io.echomuse.app.service.AppLocale
 import io.echomuse.app.service.ChatTargets
 import io.echomuse.app.service.EchoMuseRuntime
 import io.echomuse.app.service.EchoMuseUiState
+import io.echomuse.app.service.OwnerPin
 import io.echomuse.app.service.WakeTest
 import io.echomuse.app.ui.clocks.ClockSkin
 import io.echomuse.app.ui.clocks.ClockStyle
@@ -61,6 +64,9 @@ class SettingsSheetView(
     private val onOpenTokenDialog: () -> Unit,
     private val onConfigUpdated: (EchoMuseConfig) -> Unit,
     private val onLanguageChanged: () -> Unit = {},
+    private val onOpenWebCompanion: () -> String? = { null },
+    private val onCloseWebCompanion: () -> Unit = {},
+    private val onActiveCompanionPin: () -> String? = { null },
 ) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -280,6 +286,18 @@ class SettingsSheetView(
         gainRow.addView(gainLbl)
         gainRow.addView(plusBtn)
         wakeCard.addView(gainRow)
+
+        wakeCard.addView(toggleRow(context.getString(R.string.settings_toggle_quick_actions), cfg.quickActionsEnabled) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(quickActionsEnabled = checked))
+        })
+        val phoneGateLabel = if (cfg.phoneGateName.isNotBlank()) {
+            context.getString(R.string.settings_toggle_phone_gate_named, cfg.phoneGateName)
+        } else {
+            context.getString(R.string.settings_toggle_phone_gate)
+        }
+        wakeCard.addView(toggleRow(phoneGateLabel, cfg.phoneGateEnabled) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(phoneGateEnabled = checked))
+        })
         contentBox.addView(wakeCard)
 
         // Connection card
@@ -379,48 +397,36 @@ class SettingsSheetView(
         contentBox.addView(langCard)
 
         val styleCard = card(context.getString(R.string.settings_card_clock_style))
-        val styleWrap = flowRow()
-        for (style in ClockStyle.values()) {
-            styleWrap.addView(
-                chipButton(formatEnumDisplayName(style.name), active = style == currentStyle) {
-                    saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = style.name))
-                    rebuildContent()
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { rightMargin = dp(8) }
-                },
-            )
+        val styles = ClockStyle.values().toList()
+        addChipGrid(
+            container = styleCard,
+            items = styles.map { clockStyleLabel(it) to (it == currentStyle) },
+            columns = 4,
+        ) { index ->
+            saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = styles[index].name))
+            rebuildContent()
         }
-        styleCard.addView(android.widget.HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(styleWrap)
-        })
         contentBox.addView(styleCard)
 
         val skinCard = card(context.getString(R.string.settings_card_clock_skin))
-        val skinWrap = flowRow()
-        for (skin in ClockSkin.values()) {
-            skinWrap.addView(
-                chipButton(formatEnumDisplayName(skin.name), active = skin == currentSkin) {
-                    saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = skin.name))
-                    rebuildContent()
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { rightMargin = dp(8) }
-                },
-            )
+        val skins = ClockSkin.values().toList()
+        addChipGrid(
+            container = skinCard,
+            items = skins.map { clockSkinLabel(it) to (it == currentSkin) },
+            columns = 4,
+        ) { index ->
+            saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = skins[index].name))
+            rebuildContent()
         }
-        skinCard.addView(android.widget.HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(skinWrap)
-        })
         contentBox.addView(skinCard)
 
         val optCard = card(context.getString(R.string.settings_card_screen_behavior))
+        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_tap_anywhere), cfg.tapAnywhereToTalk) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(tapAnywhereToTalk = checked))
+        })
+        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_analog_sweep), cfg.analogSweepSeconds) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(analogSweepSeconds = checked))
+        })
         optCard.addView(toggleRow(context.getString(R.string.settings_toggle_manual_night), latestState.nightDimEnabled) { checked ->
             if (checked != EchoMuseRuntime.state.value.nightDimEnabled) {
                 EchoMuseRuntime.toggleNightDim()
@@ -433,6 +439,89 @@ class SettingsSheetView(
             saveAndNotify(IntegrationSettings.load(context).copy(kioskLauncherEnabled = checked))
         })
         contentBox.addView(optCard)
+
+        val weatherCard = card(context.getString(R.string.settings_card_weather_location))
+        weatherCard.addView(toggleRow(context.getString(R.string.settings_toggle_weather_ha_loc), cfg.weatherUseHaLocation) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(weatherUseHaLocation = checked))
+        })
+        val currentCityView = subtitleText(
+            context.getString(
+                R.string.settings_weather_current_city,
+                cfg.weatherCityName,
+                cfg.weatherLat,
+                cfg.weatherLon,
+            ),
+        ).apply { setPadding(0, dp(4), 0, dp(8)) }
+        weatherCard.addView(currentCityView)
+
+        val searchRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val cityInput = inputField(context.getString(R.string.settings_weather_search_hint), "").apply {
+            layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10)
+            }
+        }
+        val resultsBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val searchBtn = chipButton(context.getString(R.string.settings_weather_search_btn), active = true) {
+            val query = cityInput.text.toString().trim()
+            if (query.length < 2) return@chipButton
+            resultsBox.removeAllViews()
+            resultsBox.addView(subtitleText(context.getString(R.string.settings_weather_searching)))
+            val searchLang = AppLocale.normalize(IntegrationSettings.load(context).appLanguage)
+                .ifBlank { Locale.getDefault().language.ifBlank { "en" } }
+            uiScope.launch {
+                val results = withContext(Dispatchers.IO) {
+                    OpenMeteoClient.searchCities(query, searchLang)
+                }
+                resultsBox.removeAllViews()
+                if (results.isEmpty()) {
+                    resultsBox.addView(subtitleText(context.getString(R.string.settings_weather_no_results)))
+                } else {
+                    for (city in results) {
+                        val parts = listOf(city.name, city.admin1, city.country).filter { it.isNotBlank() }
+                        val label = parts.joinToString(", ")
+                        resultsBox.addView(
+                            chipButton(label, active = false) {
+                                val updated = IntegrationSettings.load(context).copy(
+                                    weatherLat = city.latitude,
+                                    weatherLon = city.longitude,
+                                    weatherCityName = city.name,
+                                )
+                                saveAndNotify(updated)
+                                currentCityView.text = context.getString(
+                                    R.string.settings_weather_current_city,
+                                    updated.weatherCityName,
+                                    updated.weatherLat,
+                                    updated.weatherLon,
+                                )
+                                resultsBox.removeAllViews()
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.settings_weather_city_saved, updated.weatherCityName),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }.apply {
+                                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(
+                                    LayoutParams.MATCH_PARENT,
+                                    LayoutParams.WRAP_CONTENT,
+                                ).apply { bottomMargin = dp(6) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        searchRow.addView(cityInput)
+        searchRow.addView(searchBtn)
+        weatherCard.addView(searchRow)
+        weatherCard.addView(resultsBox)
+        contentBox.addView(weatherCard)
     }
 
     private fun buildHomeAssistantTab() {
@@ -600,6 +689,14 @@ class SettingsSheetView(
                     )
                 }
                 val r = row("$timeStr  ${alarm.label}")
+                val enableSwitch = Switch(context).apply {
+                    isChecked = alarm.enabled
+                    setOnCheckedChangeListener { _, checked ->
+                        AlarmScheduler.setEnabled(context, alarm.id, checked)
+                    }
+                }
+                r.addView(enableSwitch)
+                r.addView(spacer(10))
                 r.addView(chipButton(context.getString(R.string.drawer_alarms_delete), active = false) {
                     AlarmScheduler.delete(context, alarm.id)
                     rebuildContent()
@@ -612,8 +709,88 @@ class SettingsSheetView(
 
     private fun buildSystemTab() {
         val cfg = IntegrationSettings.load(context)
-        val metersCard = card(context.getString(R.string.settings_card_meters))
         val ip = localIpv4Address() ?: context.getString(R.string.settings_meters_ip_placeholder)
+
+        // Web Companion (:8181) card
+        val companionCard = card(context.getString(R.string.settings_card_web_companion))
+        val activePin = onActiveCompanionPin()?.takeIf { it.isNotBlank() }
+        if (activePin != null) {
+            companionCard.addView(subtitleText(context.getString(R.string.settings_web_companion_url, ip)))
+            companionCard.addView(
+                TextView(context).apply {
+                    text = context.getString(R.string.settings_web_companion_pin_label)
+                    textSize = 13f
+                    setTextColor(0xFFA7B7D6.toInt())
+                    setPadding(0, dp(6), 0, dp(2))
+                },
+            )
+            companionCard.addView(
+                TextView(context).apply {
+                    text = activePin
+                    textSize = 28f
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                    letterSpacing = 0.2f
+                    setTextColor(0xFF58E4D3.toInt())
+                    setPadding(0, dp(2), 0, dp(10))
+                },
+            )
+            companionCard.addView(
+                chipButton(context.getString(R.string.settings_web_companion_close), active = false) {
+                    onCloseWebCompanion()
+                    rebuildContent()
+                },
+            )
+        } else {
+            companionCard.addView(
+                subtitleText(context.getString(R.string.settings_web_companion_desc)).apply {
+                    setPadding(0, 0, 0, dp(10))
+                },
+            )
+            companionCard.addView(
+                chipButton(context.getString(R.string.settings_web_companion_open), active = true) {
+                    val pin = onOpenWebCompanion()
+                    if (pin.isNullOrBlank()) {
+                        Toast.makeText(context, R.string.settings_web_companion_unavailable, Toast.LENGTH_SHORT).show()
+                    } else {
+                        rebuildContent()
+                    }
+                },
+            )
+        }
+        contentBox.addView(companionCard)
+
+        // Owner PIN card
+        val pinCard = card(context.getString(R.string.settings_card_owner_pin))
+        val pinSet = OwnerPin.isSet(context)
+        val pinRow = row(
+            context.getString(
+                if (pinSet) R.string.settings_owner_pin_status_set else R.string.settings_owner_pin_status_unset,
+            ),
+        )
+        pinRow.addView(
+            chipButton(
+                context.getString(
+                    if (pinSet) R.string.settings_owner_pin_change_btn else R.string.settings_owner_pin_set_btn,
+                ),
+                active = !pinSet,
+            ) {
+                showOwnerPinDialog()
+            },
+        )
+        if (pinSet) {
+            pinRow.addView(spacer(10))
+            pinRow.addView(
+                chipButton(context.getString(R.string.settings_owner_pin_clear_btn), active = false) {
+                    OwnerPin.clearPin(context)
+                    Toast.makeText(context, R.string.settings_owner_pin_cleared, Toast.LENGTH_SHORT).show()
+                    rebuildContent()
+                },
+            )
+        }
+        pinCard.addView(pinRow)
+        contentBox.addView(pinCard)
+
+        val metersCard = card(context.getString(R.string.settings_card_meters))
         metersCard.addView(subtitleText(context.getString(R.string.settings_meters_endpoint, ip)))
         val keyInput = inputField(context.getString(R.string.settings_meters_key_hint), cfg.metersKey, secret = true)
         metersCard.addView(keyInput)
@@ -730,6 +907,107 @@ class SettingsSheetView(
             }
             .setNegativeButton(R.string.dialog_cancel, null)
             .show()
+    }
+
+    private fun showOwnerPinDialog() {
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+        }
+        val pinEdit = EditText(context).apply {
+            hint = context.getString(R.string.settings_owner_pin_hint)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        box.addView(pinEdit)
+        android.app.AlertDialog.Builder(context)
+            .setTitle(R.string.settings_owner_pin_dialog_title)
+            .setView(box)
+            .setPositiveButton(R.string.dialog_save) { _, _ ->
+                val pin = pinEdit.text.toString().trim()
+                val ok = runCatching { OwnerPin.setPin(context, pin) }.isSuccess
+                if (ok) {
+                    Toast.makeText(context, R.string.settings_owner_pin_saved, Toast.LENGTH_SHORT).show()
+                    if (activeCategory == SettingsCategory.SYSTEM) rebuildContent()
+                } else {
+                    Toast.makeText(context, R.string.settings_owner_pin_invalid, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(R.string.dialog_cancel, null)
+            .show()
+    }
+
+    private fun clockStyleLabel(style: ClockStyle): String = when (style) {
+        ClockStyle.VU_METER -> context.getString(R.string.clock_style_vu_meter)
+        ClockStyle.NIXIE -> context.getString(R.string.clock_style_nixie)
+        ClockStyle.SPLIT_FLAP -> context.getString(R.string.clock_style_split_flap)
+        ClockStyle.SOLAR_HORIZON -> context.getString(R.string.clock_style_solar_horizon)
+        ClockStyle.WORD_CLOCK -> context.getString(R.string.clock_style_word_clock)
+        ClockStyle.PIXEL_MATRIX -> context.getString(R.string.clock_style_pixel_matrix)
+        ClockStyle.EDITORIAL -> context.getString(R.string.clock_style_editorial)
+        ClockStyle.PHOTO_FRAME -> context.getString(R.string.clock_style_photo_frame)
+        ClockStyle.MUSE_STAGE -> context.getString(R.string.clock_style_muse_stage)
+        else -> formatEnumDisplayName(style.name)
+    }
+
+    private fun clockSkinLabel(skin: ClockSkin): String = when (skin) {
+        ClockSkin.BRAUN_DARK -> context.getString(R.string.clock_skin_braun_dark)
+        ClockSkin.BRAUN_LIGHT -> context.getString(R.string.clock_skin_braun_light)
+        ClockSkin.MCINTOSH -> context.getString(R.string.clock_skin_mcintosh)
+        ClockSkin.NIXIE_AMBER -> context.getString(R.string.clock_skin_nixie_amber)
+        ClockSkin.VFD_TEAL -> context.getString(R.string.clock_skin_vfd_teal)
+        ClockSkin.TERMINAL_CRT -> context.getString(R.string.clock_skin_terminal_crt)
+        ClockSkin.NORDIC -> context.getString(R.string.clock_skin_nordic)
+        ClockSkin.TOKYO_NIGHT -> context.getString(R.string.clock_skin_tokyo_night)
+        else -> formatEnumDisplayName(skin.name)
+    }
+
+    private fun addChipGrid(
+        container: LinearLayout,
+        items: List<Pair<String, Boolean>>,
+        columns: Int = 4,
+        onTap: (Int) -> Unit,
+    ) {
+        val total = items.size
+        var rowStart = 0
+        while (rowStart < total) {
+            val rowLayout = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT,
+                    LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (rowStart + columns < total) bottomMargin = dp(8)
+                }
+            }
+            for (col in 0 until columns) {
+                val idx = rowStart + col
+                if (idx < total) {
+                    val (label, active) = items[idx]
+                    val chip = chipButton(label, active = active) { onTap(idx) }.apply {
+                        textSize = 13f
+                        setSingleLine(true)
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(dp(8), dp(10), dp(8), dp(10))
+                    }
+                    rowLayout.addView(
+                        chip,
+                        LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (col < columns - 1) marginEnd = dp(8)
+                        },
+                    )
+                } else {
+                    rowLayout.addView(
+                        View(context),
+                        LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (col < columns - 1) marginEnd = dp(8)
+                        },
+                    )
+                }
+            }
+            container.addView(rowLayout)
+            rowStart += columns
+        }
     }
 
     private fun formatEnumDisplayName(raw: String): String =
