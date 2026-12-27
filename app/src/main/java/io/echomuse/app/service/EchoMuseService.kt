@@ -32,6 +32,7 @@ import io.echomuse.app.integrations.HaMediaController
 import io.echomuse.app.integrations.HomeAssistantClient
 import io.echomuse.app.integrations.IntegrationSettings
 import io.echomuse.app.integrations.MetersHttpServer
+import io.echomuse.app.integrations.OpenMeteoClient
 import io.echomuse.app.integrations.SceneRunner
 import io.echomuse.app.media.MediaSessionTracker
 import kotlin.math.roundToInt
@@ -222,6 +223,7 @@ object EchoMuseRuntime {
     val eventStore = EventStore()
     val metersServer = MetersHttpServer()
     val mediaTracker = MediaSessionTracker()
+    val openMeteo = OpenMeteoClient(scope)
     private val ambientLight = AmbientLightController()
     @Volatile var haClient: HomeAssistantClient? = null
         private set
@@ -382,6 +384,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             runCatching { metersServer.start { IntegrationSettings.load(ctx).metersKey } }
         }
         mediaTracker.start(ctx)
+        openMeteo.start()
         if (cfg.autoNightLight) {
             ambientLight.start(ctx) { dark ->
                 _state.update { it.copy(nightDimEnabled = dark) }

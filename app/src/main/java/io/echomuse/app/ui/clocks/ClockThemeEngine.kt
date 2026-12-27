@@ -11,9 +11,12 @@ enum class ClockSkin {
 }
 
 enum class ClockStyle {
+    MUSE_HUB,
+    DASHBOARD,
     OVERLAP,
     FLIP,
-    DASHBOARD,
+    ANALOG,
+    LCARS_PRO,
     NIGHT_RED,
     USAGE_METERS,
 }

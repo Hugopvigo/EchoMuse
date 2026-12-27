@@ -61,14 +61,61 @@ class ClockThemeEngineTest {
     }
 
     @Test
-    fun nextStyleWrapsForwardAndBackward() {
+    fun nextStyleWrapsForwardAndBackwardAcrossAllEightStyles() {
         val all = ClockStyle.values()
-        assertEquals(ClockStyle.FLIP, ClockThemeEngine.nextStyle(ClockStyle.OVERLAP, 1))
-        assertEquals(all.last(), ClockThemeEngine.nextStyle(ClockStyle.OVERLAP, -1))
-        assertEquals(ClockStyle.OVERLAP, ClockThemeEngine.nextStyle(all.last(), 1))
-        assertEquals(ClockStyle.DASHBOARD, ClockThemeEngine.nextStyle(ClockStyle.DASHBOARD, all.size))
-        assertEquals(ClockStyle.DASHBOARD, ClockThemeEngine.nextStyle(ClockStyle.DASHBOARD, -all.size))
-        assertEquals(ClockStyle.NIGHT_RED, ClockThemeEngine.nextStyle(ClockStyle.OVERLAP, -(all.size + 2)))
+        assertEquals(8, all.size)
+        assertEquals(
+            listOf(
+                ClockStyle.MUSE_HUB,
+                ClockStyle.DASHBOARD,
+                ClockStyle.OVERLAP,
+                ClockStyle.FLIP,
+                ClockStyle.ANALOG,
+                ClockStyle.LCARS_PRO,
+                ClockStyle.NIGHT_RED,
+                ClockStyle.USAGE_METERS,
+            ),
+            all.toList(),
+        )
+
+        // Stepping forward wraps cleanly from every entry
+        for (i in all.indices) {
+            val expectedNext = all[(i + 1) % all.size]
+            val expectedPrev = all[(i - 1 + all.size) % all.size]
+            assertEquals("next after ${all[i]}", expectedNext, ClockThemeEngine.nextStyle(all[i], 1))
+            assertEquals("prev before ${all[i]}", expectedPrev, ClockThemeEngine.nextStyle(all[i], -1))
+            assertEquals("full forward cycle for ${all[i]}", all[i], ClockThemeEngine.nextStyle(all[i], all.size))
+            assertEquals("full backward cycle for ${all[i]}", all[i], ClockThemeEngine.nextStyle(all[i], -all.size))
+        }
+
+        assertEquals(ClockStyle.USAGE_METERS, ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, -1))
+        assertEquals(ClockStyle.MUSE_HUB, ClockThemeEngine.nextStyle(ClockStyle.USAGE_METERS, 1))
+        assertEquals(ClockStyle.NIGHT_RED, ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, -(all.size + 2)))
+    }
+
+    @Test
+    fun forecastDayAndStandbyClockDataDefaultsAreBackwardCompatible() {
+        val day = ForecastDayUi(
+            label = "lun",
+            iconKind = "RAIN",
+            maxTemp = 14,
+            minTemp = 7,
+            precipProb = 60,
+        )
+        assertEquals("lun", day.label)
+        assertEquals("RAIN", day.iconKind)
+        assertEquals(14, day.maxTemp)
+        assertEquals(7, day.minTemp)
+        assertEquals(60, day.precipProb)
+
+        val legacy = StandbyClockData(timeText = "09:41", secondsText = "12", dateText = "dom, 27 dic")
+        assertNull(legacy.currentTempInt)
+        assertEquals("PARTLY_CLOUDY", legacy.currentIconKind)
+        assertEquals("", legacy.todayMaxMin)
+        assertTrue(legacy.forecastDays.isEmpty())
+        assertNull(legacy.avatarBitmap)
+        assertEquals("", legacy.nowPlayingLine)
+        assertEquals(false, legacy.nowPlayingActive)
     }
 
     @Test

@@ -34,6 +34,7 @@ import io.echomuse.app.service.ScreenStage
 import io.echomuse.app.ui.clocks.ClockSkin
 import io.echomuse.app.ui.clocks.ClockStyle
 import io.echomuse.app.ui.clocks.ClockThemeEngine
+import io.echomuse.app.ui.clocks.ForecastDayUi
 import io.echomuse.app.ui.clocks.MeterRow
 import io.echomuse.app.ui.clocks.MetersBoard
 import io.echomuse.app.ui.clocks.StandbyClockData
@@ -95,6 +96,8 @@ internal class EchoMuseOverlayHost(
     private var lastInteractionElapsedMs: Long = android.os.SystemClock.elapsedRealtime()
     private var lastBurnInMinute: Long = -1L
     private lateinit var toolbarView: LinearLayout
+    private var cachedAvatarPath: String? = null
+    private var cachedAvatarBitmap: android.graphics.Bitmap? = null
 
     private val defaultRadios = listOf(
         QuickRadioStation("RNE Radio Nacional", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r1_main.m3u8"),
@@ -383,6 +386,11 @@ internal class EchoMuseOverlayHost(
                 if (standbyLayer.visibility == View.VISIBLE) renderNowPlaying()
             }
         }
+        uiScope.launch {
+            EchoMuseRuntime.openMeteo.forecastFlow.collect {
+                if (standbyLayer.visibility == View.VISIBLE) renderStandby()
+            }
+        }
     }
 
     private fun renderStandby() {
@@ -395,9 +403,25 @@ internal class EchoMuseOverlayHost(
             if (it.label.isNotEmpty()) "$t · ${it.label}" else t
         }.orEmpty()
         val weather = EchoMuseRuntime.haClient?.weatherFlow?.value
+        val meteo = EchoMuseRuntime.openMeteo.forecastFlow.value
         val lastCard = LastCardStore.current()
         val effectiveStyle = if (lastState.nightDimEnabled && sunrise == 0f) ClockStyle.NIGHT_RED else currentStyle
         val effectiveSkin = if (effectiveStyle == ClockStyle.NIGHT_RED) ClockSkin.NIGHT_RED else currentSkin
+
+        val haTemp = weather?.temperature?.takeIf { it.isNotBlank() }?.let { "$it${weather.unit}" }
+        val resolvedTempText = haTemp ?: meteo.currentTemp?.let { "${it}°C" }.orEmpty()
+        val resolvedTempInt = weather?.temperature?.toDoubleOrNull()?.toInt() ?: meteo.currentTemp
+        val resolvedCondition = weather?.state?.takeIf { it.isNotBlank() } ?: meteo.currentCondition
+        val todayMaxMin = if (meteo.todayMax != null && meteo.todayMin != null) {
+            "Máx ${meteo.todayMax}° · Mín ${meteo.todayMin}°"
+        } else {
+            ""
+        }
+        val forecastUi = meteo.days.map { d ->
+            ForecastDayUi(d.dayLabel, d.icon.name, d.maxTemp, d.minTemp, d.precipProb)
+        }
+        val avatarBmp = loadAvatarBitmapIfChanged()
+        val nowPlayingSummary = buildNowPlayingSummary()
 
         if (showingNowPlaying && isAnyMediaActive()) {
             clockView.visibility = View.GONE
@@ -427,8 +451,8 @@ internal class EchoMuseOverlayHost(
                 timeText = now.format(timeFormatter),
                 secondsText = now.format(secFormatter),
                 dateText = now.format(dateFormatter),
-                weatherTemp = weather?.temperature?.takeIf { it.isNotBlank() }?.let { "$it${weather.unit}" }.orEmpty(),
-                weatherCondition = weather?.state.orEmpty(),
+                weatherTemp = resolvedTempText,
+                weatherCondition = resolvedCondition,
                 nextAlarmText = nextAlarm,
                 cardTitle = lastCard?.title.orEmpty(),
                 cardBody = lastCard?.text?.ifEmpty { lastState.pinnedNotice } ?: lastState.pinnedNotice,
@@ -436,8 +460,64 @@ internal class EchoMuseOverlayHost(
                 micMuted = lastState.hardwareMicMuted,
                 wakeListening = lastState.wakeListeningActive,
                 sunriseProgress = sunrise,
+                currentTempInt = resolvedTempInt,
+                currentIconKind = meteo.currentIcon.name,
+                todayMaxMin = todayMaxMin,
+                forecastDays = forecastUi,
+                avatarBitmap = avatarBmp,
+                nowPlayingLine = nowPlayingSummary,
+                nowPlayingActive = nowPlayingSummary.isNotEmpty(),
             ),
         )
+    }
+
+    private fun loadAvatarBitmapIfChanged(): android.graphics.Bitmap? {
+        val file = lastState.avatarAssets.stillFile?.takeIf { it.isFile }
+        val key = file?.let { "${it.absolutePath}:${it.lastModified()}" }
+        if (key == cachedAvatarPath) return cachedAvatarBitmap
+        cachedAvatarPath = key
+        val old = cachedAvatarBitmap
+        cachedAvatarBitmap = if (file != null) {
+            try {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 360 && bounds.outHeight / (sample * 2) >= 360) {
+                    sample *= 2
+                }
+                android.graphics.BitmapFactory.decodeFile(
+                    file.absolutePath,
+                    android.graphics.BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                    },
+                )
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        if (old != null && old !== cachedAvatarBitmap && !old.isRecycled) {
+            old.recycle()
+        }
+        return cachedAvatarBitmap
+    }
+
+    private fun buildNowPlayingSummary(): String {
+        val radio = RadioStreamPlayer.state.value
+        if (radio.playing) return "♫ ${radio.stationName.ifEmpty { "Radio" }}"
+        val ha = EchoMuseRuntime.haClient?.mediaFlow?.value
+        if (ha != null && ha.state == "playing") {
+            val parts = listOf(ha.title, ha.artist).filter { it.isNotBlank() }
+            if (parts.isNotEmpty()) return "♫ ${parts.joinToString(" · ")}"
+        }
+        val local = EchoMuseRuntime.mediaTracker.stateFlow.value
+        if (local.active && local.playing) {
+            val parts = listOf(local.title, local.artist).filter { it.isNotBlank() }
+            if (parts.isNotEmpty()) return "♫ ${parts.joinToString(" · ")}"
+        }
+        return ""
     }
 
     private fun renderNowPlaying() {
