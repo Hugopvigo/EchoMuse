@@ -69,6 +69,8 @@ internal class EchoMuseOverlayHost(
     private val context: Context,
     private val uiScope: CoroutineScope,
     root: FrameLayout,
+    private val onOpenMuseSettings: () -> Unit,
+    private val isMuseSettingsOpen: () -> Boolean,
 ) {
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
     private val secFormatter = DateTimeFormatter.ofPattern("ss", Locale.getDefault())
@@ -141,11 +143,12 @@ internal class EchoMuseOverlayHost(
         standbyLayer.addView(metersView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         standbyLayer.addView(nowPlayingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        // Subtle floating toolbar in top-right of Standby for Drawer & HA/Display settings
+        // Subtle floating toolbar in top-right of Standby for Drawer, Muse/Wake Settings & HA/Display settings
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(8, 8, 12, 8)
             addView(pillButton("☰") { quickDrawer.open() })
+            addView(pillButton("🎙") { onOpenMuseSettings() })
             addView(pillButton("⚙") { showIntegrationsDialog() })
         }
         standbyLayer.addView(
@@ -216,6 +219,10 @@ internal class EchoMuseOverlayHost(
         if (showEnhancedStandby) {
             renderStandby()
         }
+    }
+
+    fun refreshVisibility() {
+        onUiState(lastState)
     }
 
     private fun cycleStandbyPage(delta: Int) {

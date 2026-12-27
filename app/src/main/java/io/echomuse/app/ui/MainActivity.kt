@@ -556,10 +556,19 @@ class MainActivity : Activity() {
         rootFrame.addView(callContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(setupContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(suspendedPanel, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        overlayHost = EchoMuseOverlayHost(
+            context = this,
+            uiScope = uiScope,
+            root = rootFrame,
+            onOpenMuseSettings = {
+                settingsOverlay.visibility = View.VISIBLE
+                overlayHost.refreshVisibility()
+            },
+            isMuseSettingsOpen = { settingsOverlay.visibility == View.VISIBLE },
+        )
         rootFrame.addView(settingsOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(perimeterView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(dimScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        overlayHost = EchoMuseOverlayHost(this, uiScope, rootFrame)
 
         setContentView(rootFrame)
         updateClockText()
