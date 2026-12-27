@@ -1,0 +1,370 @@
+package io.echomuse.app.service
+
+import android.content.Context
+import android.os.SystemClock
+import io.echomuse.app.alarms.AlarmRinger
+import io.echomuse.app.alarms.AlarmScheduler
+import io.echomuse.app.audio.RadioStreamPlayer
+import io.echomuse.app.calls.IncomingCallController
+import io.echomuse.app.integrations.EchoMuseConfig
+import io.echomuse.app.integrations.EventStore
+import io.echomuse.app.integrations.HaMediaController
+import io.echomuse.app.integrations.HomeAssistantClient
+import io.echomuse.app.integrations.LocalScene
+import io.echomuse.app.integrations.SceneRunner
+import io.echomuse.app.ui.panels.CardButton
+import io.echomuse.app.ui.panels.DisplayCard
+import io.echomuse.app.ui.panels.LastCardStore
+import jp.nuits.muse.protocol.Command
+import jp.nuits.muse.protocol.CommandFailure
+import jp.nuits.muse.protocol.JsonType
+import jp.nuits.muse.protocol.Parameter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Unified command router for alarms, incoming Muse calls, interactive cards,
+ * Home Assistant, HA Media/Spotify, internet radio, events, and local scenes.
+ */
+internal class ExtendedCommandRouter(
+    private val appContext: () -> Context?,
+    private val haClient: () -> HomeAssistantClient?,
+    private val haMedia: () -> HaMediaController?,
+    private val eventStore: EventStore,
+    private val sceneRunner: () -> SceneRunner?,
+    private val configProvider: () -> EchoMuseConfig,
+) {
+    private val _activeCardFlow = MutableStateFlow<DisplayCard?>(null)
+    val activeCardFlow: StateFlow<DisplayCard?> = _activeCardFlow.asStateFlow()
+
+    fun dismissActiveCard() {
+        _activeCardFlow.value = null
+    }
+
+    fun onCardButtonClicked(cardId: String, buttonId: String) {
+        val payload = JSONObject()
+            .put("card_id", cardId)
+            .put("button_id", buttonId)
+        eventStore.emit("card.button_clicked", payload, requestForward = true)
+    }
+
+    fun buildMuseCommands(guard: suspend (String, JSONObject) -> JSONObject): List<Command> = listOf(
+        Command(
+            name = "alarm.set",
+            description = "Set a local offline alarm on the Echo Show (HH:MM 24h), optionally repeating on days and with 20-minute sunrise glow.",
+            required = mapOf("time" to Parameter(JsonType.STRING, "24-hour time HH:MM")),
+            optional = mapOf(
+                "days" to Parameter(JsonType.STRING, "Comma-separated weekdays (mon,tue,wed,thu,fri,sat,sun). Omit for one-shot."),
+                "label" to Parameter(JsonType.STRING, "Short label up to 100 chars."),
+                "sunrise" to Parameter(JsonType.BOOLEAN, "True to enable 20-minute progressive sunrise glow before ringing."),
+            ),
+        ) { params -> guard("alarm.set", params) },
+        Command(
+            name = "timer.set",
+            description = "Start a local offline countdown timer in seconds (1 to 604800).",
+            required = mapOf("seconds" to Parameter(JsonType.INTEGER, "Duration in seconds (1..604800).")),
+            optional = mapOf("label" to Parameter(JsonType.STRING, "Short label.")),
+        ) { params -> guard("timer.set", params) },
+        Command(
+            name = "alarm.list",
+            description = "List all scheduled local alarms and timers and any currently ringing alarms.",
+        ) { params -> guard("alarm.list", params) },
+        Command(
+            name = "alarm.delete",
+            description = "Delete a scheduled alarm or timer by id.",
+            required = mapOf("id" to Parameter(JsonType.STRING, "Alarm or timer ID.")),
+        ) { params -> guard("alarm.delete", params) },
+        Command(
+            name = "alarm.stop",
+            description = "Stop any currently ringing alarm or timer on the device.",
+        ) { params -> guard("alarm.stop", params) },
+        Command(
+            name = "call.request",
+            description = "Ring this Echo Show and display the reason so the user can choose to Answer or Decline. Microphone stays OFF until answered.",
+            required = mapOf("reason" to Parameter(JsonType.STRING, "Short reason shown on screen (1..200 chars).")),
+            optional = mapOf("video" to Parameter(JsonType.BOOLEAN, "True to request a video call.")),
+        ) { params -> guard("call.request", params) },
+        Command(
+            name = "screen.show",
+            description = "Display an interactive card on screen with title, text, optional HTTPS image URL, buttons JSON array, and ttl_s.",
+            optional = mapOf(
+                "title" to Parameter(JsonType.STRING, "Card title."),
+                "text" to Parameter(JsonType.STRING, "Card body text."),
+                "image" to Parameter(JsonType.STRING, "Optional HTTPS image URL."),
+                "buttons" to Parameter(JsonType.STRING, "Optional JSON array of {id,label} button objects."),
+                "ttl_s" to Parameter(JsonType.INTEGER, "How long to keep card in seconds (default 300, max 43200)."),
+            ),
+        ) { params -> guard("screen.show", params) },
+        Command(
+            name = "screen.clear",
+            description = "Dismiss the current interactive card and clear the last standby card.",
+        ) { params -> guard("screen.clear", params) },
+        Command(
+            name = "screen.status",
+            description = "Return whether an interactive card is currently shown on screen.",
+        ) { params -> guard("screen.status", params) },
+        Command(
+            name = "home.status",
+            description = "Check Home Assistant connection status and whether local actions are enabled.",
+        ) { params -> guard("home.status", params) },
+        Command(
+            name = "home.states",
+            description = "Read a specific Home Assistant entity state (or summary if omitted).",
+            optional = mapOf("entity_id" to Parameter(JsonType.STRING, "Exact entity_id like weather.forecast_home or light.desk.")),
+        ) { params -> guard("home.states", params) },
+        Command(
+            name = "home.call",
+            description = "Call a Home Assistant service on 1..20 explicit entity_ids (requires local opt-in).",
+            required = mapOf(
+                "domain" to Parameter(JsonType.STRING, "HA domain, e.g. light, switch, scene, climate."),
+                "service" to Parameter(JsonType.STRING, "HA service, e.g. turn_on, turn_off, toggle."),
+                "entity_id" to Parameter(JsonType.STRING, "Comma-separated explicit entity IDs."),
+            ),
+            optional = mapOf("data" to Parameter(JsonType.STRING, "Optional JSON object of extra service parameters.")),
+        ) { params -> guard("home.call", params) },
+        Command(
+            name = "ha.media_play",
+            description = "Play music, playlist, or Spotify URI via the configured Home Assistant media_player (Spotify / Music Assistant).",
+            required = mapOf("content_id" to Parameter(JsonType.STRING, "Spotify URI, search query, or media URL.")),
+            optional = mapOf(
+                "content_type" to Parameter(JsonType.STRING, "Media content type (default: music)."),
+                "entity_id" to Parameter(JsonType.STRING, "Optional media_player.* override."),
+            ),
+        ) { params -> guard("ha.media_play", params) },
+        Command(
+            name = "radio.play",
+            description = "Play an internet radio stream directly on the Echo Show speaker by direct URL or station name query.",
+            optional = mapOf(
+                "url" to Parameter(JsonType.STRING, "Direct HTTP/HTTPS stream URL."),
+                "query" to Parameter(JsonType.STRING, "Station name to search on Radio Browser."),
+                "name" to Parameter(JsonType.STRING, "Display name for the station."),
+            ),
+        ) { params -> guard("radio.play", params) },
+        Command(
+            name = "radio.stop",
+            description = "Stop local internet radio playback on the Echo Show.",
+        ) { params -> guard("radio.stop", params) },
+        Command(
+            name = "events.list",
+            description = "List recent local device and Home Assistant events.",
+        ) { params -> guard("events.list", params) },
+        Command(
+            name = "automation.list",
+            description = "List saved local offline automation scenes.",
+        ) { params -> guard("automation.list", params) },
+        Command(
+            name = "automation.run",
+            description = "Run a saved local scene by id.",
+            required = mapOf("id" to Parameter(JsonType.STRING, "Scene id.")),
+        ) { params -> guard("automation.run", params) },
+    )
+
+    suspend fun execute(name: String, params: JSONObject): JSONObject {
+        val ctx = appContext() ?: throw CommandFailure("unavailable", "device unavailable")
+        return try {
+            when (name) {
+                "alarm.set" -> {
+                    val time = params.optString("time", "").trim()
+                    val days = parseCsv(params.optString("days", ""))
+                    val label = params.optString("label", "")
+                    val sunrise = params.optBoolean("sunrise", false)
+                    val alarm = AlarmScheduler.setAlarm(ctx, time, days, label, sunrise)
+                    alarm.describe(System.currentTimeMillis())
+                        .put("exact", AlarmScheduler.canScheduleExact(ctx))
+                }
+                "timer.set" -> {
+                    val seconds = params.optInt("seconds", -1)
+                    val label = params.optString("label", "")
+                    val timer = AlarmScheduler.setTimer(ctx, seconds, label)
+                    timer.describe(System.currentTimeMillis())
+                        .put("exact", AlarmScheduler.canScheduleExact(ctx))
+                }
+                "alarm.list" -> {
+                    val now = System.currentTimeMillis()
+                    val items = JSONArray().apply {
+                        AlarmScheduler.all(ctx).forEach { put(it.describe(now)) }
+                    }
+                    val ringing = JSONArray().apply {
+                        AlarmRinger.ringingFlow.value.forEach { put(it.describe(now)) }
+                    }
+                    JSONObject().put("alarms", items).put("ringing", ringing)
+                }
+                "alarm.delete" -> {
+                    val id = params.optString("id", "").trim()
+                    val deleted = AlarmScheduler.delete(ctx, id)
+                    JSONObject().put("deleted", deleted).put("id", id)
+                }
+                "alarm.stop" -> {
+                    val stopped = AlarmRinger.stop(ctx)
+                    JSONObject().put("stopped", stopped)
+                }
+                "call.request" -> {
+                    val reason = params.optString("reason", "")
+                    val video = params.optBoolean("video", false)
+                    IncomingCallController.request(ctx, reason, video)
+                }
+                "screen.show" -> {
+                    val title = sanitizeDisplayText(params.optString("title", "")).trim().take(120)
+                    val text = sanitizeDisplayText(params.optString("text", "")).trim().take(1000)
+                    val image = params.optString("image", "").trim().takeIf {
+                        it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+                    }
+                    val ttlSec = params.optInt("ttl_s", 300).coerceIn(5, 43_200)
+                    val buttons = parseButtons(params.opt("buttons"))
+                    val card = DisplayCard(
+                        id = UUID.randomUUID().toString(),
+                        title = title,
+                        text = text,
+                        imageUrl = image,
+                        buttons = buttons,
+                        expiresAtElapsedMs = SystemClock.elapsedRealtime() + ttlSec * 1000L,
+                    )
+                    LastCardStore.keep(card)
+                    _activeCardFlow.value = card
+                    JSONObject()
+                        .put("id", card.id)
+                        .put("shown", true)
+                        .put("ttl_s", ttlSec)
+                }
+                "screen.clear" -> {
+                    _activeCardFlow.value = null
+                    LastCardStore.clear()
+                    JSONObject().put("cleared", true)
+                }
+                "screen.status" -> {
+                    val active = _activeCardFlow.value
+                    JSONObject()
+                        .put("visible", active != null)
+                        .put("card_id", active?.id ?: "")
+                        .put("title", active?.title ?: "")
+                }
+                "home.status" -> {
+                    val ha = haClient() ?: throw CommandFailure("unavailable", "Home Assistant client unavailable")
+                    val cfg = configProvider()
+                    val configured = cfg.haUrl.isNotBlank() && cfg.haToken.isNotBlank()
+                    val res = if (configured) {
+                        runCatching { ha.status() }.getOrElse {
+                            JSONObject().put("ok", false).put("error", it.message ?: "unreachable")
+                        }
+                    } else {
+                        JSONObject().put("ok", false).put("error", "not configured")
+                    }
+                    res.put("configured", configured)
+                        .put("ws_connected", ha.connectedFlow.value)
+                        .put("actions_enabled", cfg.haActionsEnabled)
+                }
+                "home.states" -> {
+                    val ha = haClient() ?: throw CommandFailure("unavailable", "Home Assistant not configured")
+                    ha.getStates(params.optString("entity_id", "").takeIf { it.isNotBlank() })
+                }
+                "home.call" -> {
+                    val ha = haClient() ?: throw CommandFailure("unavailable", "Home Assistant not configured")
+                    val domain = params.optString("domain", "")
+                    val service = params.optString("service", "")
+                    val entityId = params.optString("entity_id", "")
+                    val dataRaw = params.opt("data")
+                    val dataObj = when (dataRaw) {
+                        is JSONObject -> dataRaw
+                        is String -> dataRaw.trim().takeIf { it.isNotEmpty() }?.let { JSONObject(it) }
+                        else -> null
+                    }
+                    ha.callService(domain, service, entityId, dataObj)
+                }
+                "ha.media_play" -> {
+                    val media = haMedia() ?: throw CommandFailure("unavailable", "Home Assistant media unavailable")
+                    val contentId = params.optString("content_id", "").trim()
+                    val contentType = params.optString("content_type", "music").trim().ifEmpty { "music" }
+                    val target = params.optString("entity_id", "").trim().takeIf { it.isNotEmpty() }
+                    media.playMedia(contentId, contentType, target)
+                }
+                "radio.play" -> {
+                    val directUrl = params.optString("url", "").trim()
+                    val query = params.optString("query", "").trim()
+                    val nameHint = params.optString("name", "").trim()
+                    if (directUrl.isNotEmpty()) {
+                        RadioStreamPlayer.play(ctx, directUrl, nameHint.ifEmpty { "Radio" })
+                        JSONObject().put("status", "playing").put("name", nameHint.ifEmpty { directUrl }).put("url", directUrl)
+                    } else if (query.isNotEmpty()) {
+                        val stations = RadioStreamPlayer.searchRadioBrowser(query, limit = 3)
+                        val pick = stations.firstOrNull()
+                            ?: throw CommandFailure("not_found", "No radio station found for '$query'")
+                        RadioStreamPlayer.play(ctx, pick.url, pick.name)
+                        JSONObject().put("status", "playing").put("name", pick.name).put("url", pick.url)
+                    } else {
+                        throw CommandFailure("invalid_params", "Provide either url or query")
+                    }
+                }
+                "radio.stop" -> {
+                    RadioStreamPlayer.stop()
+                    JSONObject().put("stopped", true)
+                }
+                "events.list" -> {
+                    val arr = JSONArray()
+                    eventStore.list(30).forEach { ev ->
+                        arr.put(
+                            JSONObject()
+                                .put("id", ev.id)
+                                .put("type", ev.type)
+                                .put("timestamp_ms", ev.timestampMs)
+                                .put("payload", ev.payload)
+                        )
+                    }
+                    JSONObject().put("events", arr)
+                }
+                "automation.list" -> {
+                    val runner = sceneRunner() ?: throw CommandFailure("unavailable", "SceneRunner unavailable")
+                    val arr = JSONArray()
+                    runner.list().forEach { sc ->
+                        arr.put(
+                            JSONObject()
+                                .put("id", sc.id)
+                                .put("actions_count", sc.actions.size)
+                                .put("trigger_event", sc.triggerEvent ?: "")
+                                .put("trigger_time", sc.triggerTime ?: "")
+                        )
+                    }
+                    JSONObject().put("scenes", arr)
+                }
+                "automation.run" -> {
+                    val runner = sceneRunner() ?: throw CommandFailure("unavailable", "SceneRunner unavailable")
+                    val id = params.optString("id", "").trim()
+                    runner.run(id)
+                }
+                else -> throw CommandFailure("unsupported", "unknown extended command: $name")
+            }
+        } catch (e: CommandFailure) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            throw CommandFailure("invalid_params", e.message ?: "invalid parameters")
+        } catch (e: IllegalStateException) {
+            throw CommandFailure("rejected", e.message ?: "action rejected")
+        } catch (e: Exception) {
+            throw CommandFailure("failed", e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun parseCsv(raw: String): List<String> =
+        raw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun parseButtons(raw: Any?): List<CardButton> {
+        val array = when (raw) {
+            is JSONArray -> raw
+            is String -> raw.trim().takeIf { it.startsWith("[") }?.let { runCatching { JSONArray(it) }.getOrNull() }
+            else -> null
+        } ?: return emptyList()
+        val list = ArrayList<CardButton>(minOf(array.length(), 4))
+        for (i in 0 until minOf(array.length(), 4)) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("id", "").trim()
+            val label = obj.optString("label", "").trim()
+            if (id.isNotEmpty() && label.isNotEmpty()) {
+                list.add(CardButton(id, label))
+            }
+        }
+        return list
+    }
+}

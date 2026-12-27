@@ -14,11 +14,26 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import io.echomuse.app.alarms.AlarmRinger
+import io.echomuse.app.alarms.AlarmScheduler
+import io.echomuse.app.audio.LowLatencyEarcons
+import io.echomuse.app.audio.MicPreampProcessor
+import io.echomuse.app.audio.RadioStreamPlayer
+import io.echomuse.app.calls.IncomingCallController
+import io.echomuse.app.integrations.EchoMuseConfig
+import io.echomuse.app.integrations.EventStore
+import io.echomuse.app.integrations.HaMediaController
+import io.echomuse.app.integrations.HomeAssistantClient
+import io.echomuse.app.integrations.IntegrationSettings
+import io.echomuse.app.integrations.MetersHttpServer
+import io.echomuse.app.integrations.SceneRunner
+import io.echomuse.app.media.MediaSessionTracker
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -198,11 +213,29 @@ object EchoMuseRuntime {
         scope, { store }, { _state.value.linkConnected }, { isCallActive },
         ::isNetworkOnline, ::buildDeviceDescription,
     )
-    private const val POST_HANGUP_GUARD_MS = 1_000L
-    private const val WAKE_CHIME_MUTE_MS = 340L
-    private const val READY_CHIME_MUTE_MS = 190L
+    private const val POST_HANGUP_GUARD_MS = 800L
+    private const val WAKE_CHIME_MUTE_MS = LowLatencyEarcons.WAKE_MUTE_WINDOW_MS
+    private const val READY_CHIME_MUTE_MS = LowLatencyEarcons.READY_MUTE_WINDOW_MS
     private const val AVATAR_SYNC_INTERVAL_MS = 10_000L
     private const val CALL_AVATAR_SYNC_INTERVAL_MS = 2_000L
+
+    val eventStore = EventStore()
+    val metersServer = MetersHttpServer()
+    val mediaTracker = MediaSessionTracker()
+    private val ambientLight = AmbientLightController()
+    @Volatile var haClient: HomeAssistantClient? = null
+        private set
+    @Volatile var haMedia: HaMediaController? = null
+        private set
+    @Volatile private var sceneRunner: SceneRunner? = null
+    internal val extendedCommands = ExtendedCommandRouter(
+        appContext = { appContext },
+        haClient = { haClient },
+        haMedia = { haMedia },
+        eventStore = eventStore,
+        sceneRunner = { sceneRunner },
+        configProvider = { appContext?.let { IntegrationSettings.load(it) } ?: EchoMuseConfig() },
+    )
 
     @Volatile
     private var currentCall: RealtimeCall? = null
@@ -230,7 +263,12 @@ object EchoMuseRuntime {
 
     private val capture = AudioCaptureLoop(
         scope, _state, preRollBuffer, wakeCalls, { isCallActive },
-        { closingCallJob?.isCompleted != false && !pendingEndCalls.paused },
+        { closingCallJob?.isCompleted != false && !pendingEndCalls.paused && !AlarmRinger.isRinging && IncomingCallController.ringingFlow.value == null },
+        {
+            val cfg = appContext?.let { IntegrationSettings.load(it) }
+            val configured = cfg?.micGainDb ?: -1
+            if (configured >= 0) configured else MicPreampProcessor.defaultGainDbForDevice()
+        },
         { generation -> startVoiceCall(wakeGeneration = generation) },
     ) {
         hangupCall("input_overflow")
@@ -263,13 +301,19 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 - Supports `sound.play` to play an MP3 file stored on this VM (up to 512 KiB and 30 seconds).
 - Use `audio.set_volume` for media volume and `display.set_brightness` for system brightness. Both take an integer percent (0-100).
 - Use `media.play`, `media.pause`, `media.next`, `media.previous`, and `media.now_playing` for the active Android media player. Use pause for stop requests. These commands cannot launch a player.
+- Supports offline alarms and timers (`alarm.set`, `timer.set`, `alarm.list`, `alarm.delete`, `alarm.stop`) with optional 20-minute progressive sunrise (`sunrise=true`).
+- Supports `call.request` (`reason`, optional `video`) to ring the device and let the user choose Answer or Decline (microphone stays off until answered).
+- Supports interactive display cards (`screen.show` with `title`, `text`, optional `image`, `buttons`, `ttl_s`; `screen.clear`; `screen.status`).
+- Supports Home Assistant (`home.status`, `home.states`, `home.call` with explicit entity IDs), Spotify/Music Assistant via Home Assistant (`ha.media_play`), and local internet radio (`radio.play`, `radio.stop`).
 - On permission_required, explain the requested access and ask the user to allow it and return to Echo Muse. On permission_pending, wait for the user. Do not repeat the command or claim success. The device retries once on return and displays the result locally."""
 
     fun initialize(context: Context) {
         val ctx = context.applicationContext
+        var firstInit = false
         synchronized(this) {
             if (appContext == null) {
                 appContext = ctx
+                firstInit = true
                 val threshold = ctx.getSharedPreferences("wake", Context.MODE_PRIVATE)
                     .getInt("threshold", WakeTest.DEFAULT)
                 _state.update { it.copy(wakeThreshold = threshold) }
@@ -278,8 +322,92 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 store = GadgetStateStore(dir)
             }
         }
+        if (firstInit) {
+            initializeIntegrations(ctx)
+        }
         refreshStateFromDisk()
         ensureBackgroundLoops()
+    }
+
+    private fun initializeIntegrations(ctx: Context) {
+        val cfg = IntegrationSettings.load(ctx)
+        LowLatencyEarcons.prepare()
+        AlarmScheduler.onAlarmMissed = { alarm ->
+            eventStore.emit("alarm.missed", alarm.describe(System.currentTimeMillis()), requestForward = true)
+        }
+        AlarmScheduler.onAlarmTriggered = { c, alarm ->
+            IncomingCallController.interrupt()
+            RadioStreamPlayer.pauseForVoice()
+            AlarmRinger.ring(c, alarm)
+            wakeDisplayAndBringToFront()
+        }
+        AlarmScheduler.init(ctx)
+
+        IncomingCallController.isCallActive = { isCallActive }
+        IncomingCallController.isAlarmRinging = { AlarmRinger.isRinging }
+        IncomingCallController.isAllowedBySettings = { IntegrationSettings.load(it).allowMuseCalls }
+        IncomingCallController.onEvent = { type, data ->
+            eventStore.emit(type, data, requestForward = true)
+        }
+        IncomingCallController.onRingStateChanged = { ringing ->
+            if (ringing) {
+                RadioStreamPlayer.pauseForVoice()
+                wakeDisplayAndBringToFront()
+            }
+        }
+        IncomingCallController.onAnswerStartCall = { video ->
+            if (video && !_state.value.videoCallEnabled) {
+                _state.update { it.copy(videoCallEnabled = true) }
+            }
+            startVoiceCall()
+        }
+
+        val ha = HomeAssistantClient(
+            scope = scope,
+            configProvider = { IntegrationSettings.load(ctx) },
+            onEvent = { type, data ->
+                eventStore.emit(type, data, requestForward = true)
+                scope.launch { runCatching { sceneRunner?.onEvent(type, data) } }
+            },
+        )
+        haClient = ha
+        haMedia = HaMediaController(ha) { IntegrationSettings.load(ctx) }
+        sceneRunner = SceneRunner { cmd, params ->
+            extendedCommands.execute(cmd, params)
+        }
+        if (cfg.haUrl.isNotBlank() && cfg.haToken.isNotBlank()) {
+            ha.start()
+        }
+        if (cfg.metersKey.isNotBlank()) {
+            runCatching { metersServer.start { IntegrationSettings.load(ctx).metersKey } }
+        }
+        mediaTracker.start(ctx)
+        if (cfg.autoNightLight) {
+            ambientLight.start(ctx) { dark ->
+                _state.update { it.copy(nightDimEnabled = dark) }
+            }
+        }
+    }
+
+    fun applyConfigChanges(context: Context, updated: EchoMuseConfig) {
+        val ctx = context.applicationContext
+        IntegrationSettings.save(ctx, updated)
+        haClient?.let { ha ->
+            ha.stop()
+            if (updated.haUrl.isNotBlank() && updated.haToken.isNotBlank()) {
+                ha.start()
+            }
+        }
+        metersServer.stop()
+        if (updated.metersKey.isNotBlank()) {
+            runCatching { metersServer.start { IntegrationSettings.load(ctx).metersKey } }
+        }
+        ambientLight.stop()
+        if (updated.autoNightLight) {
+            ambientLight.start(ctx) { dark ->
+                _state.update { it.copy(nightDimEnabled = dark) }
+            }
+        }
     }
 
     internal fun onConfigurationChanged() = refreshStateFromDisk()
@@ -756,11 +884,12 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         }
 
         closeSoundPlayer()
+        RadioStreamPlayer.pauseForVoice()
 
         if (!isCallGenActive(callGen)) return false
         CallDiagnostics.record("call", if (wakeGeneration != null) "wake" else "manual")
         wakeDisplayAndBringToFront()
-        EarconPlayer.playWakeChime()
+        LowLatencyEarcons.playWake()
 
         _state.update { s ->
             if (isCallGenActive(callGen)) {
@@ -940,7 +1069,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 }
                 val events = CallCoordinator(_state, { isCallGenActive(callGen) }, silenceTimer) {
                     preRollBuffer.muteUntil(SystemClock.elapsedRealtime() + READY_CHIME_MUTE_MS)
-                    EarconPlayer.playReadyChime()
+                    LowLatencyEarcons.playReady()
                 }
                 fun cleanupFailure(session: LinkSession): (String, ByteArray) -> Unit = { id, body ->
                     enqueuePendingEndCall(ownerKey, session.vmId, id, body)
@@ -1147,11 +1276,14 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         }
 
         resetCallState(guardUntil)
-        if (wasActive) EarconPlayer.playEndChime()
+        if (wasActive) {
+            LowLatencyEarcons.playEnd()
+            RadioStreamPlayer.resumeAfterVoice()
+        }
 
         // Leave the transport and playback owner alive until end-call completes.
         callToStop?.requestHangup(reason) ?: jobToCancel?.cancel()
-        if (wasActive) resumeAfterCall(700L)
+        if (wasActive) resumeAfterCall(300L)
     }
 
     private fun resetCallState(guardUntil: Long) {
@@ -1724,6 +1856,11 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             ) { params -> invokeGuarded("display.set_brightness", params) },
         ) + chatCommands(session, ownerKey) + MediaControls.descriptions.map { (name, description) ->
             Command(name = name, description = description) { params -> invokeGuarded(name, params) }
+        } + extendedCommands.buildMuseCommands { cmdName, params ->
+            if (store?.matchesPairing(ownerKey) != true) {
+                throw CommandFailure("unpaired", "unpaired")
+            }
+            extendedCommands.execute(cmdName, params)
         }
     }
 
@@ -1779,11 +1916,28 @@ class EchoMuseService : Service() {
         }
     }
 
+    private var wifiLowLatencyLock: WifiManager.WifiLock? = null
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        acquireLowLatencyWifiLock()
         EchoMuseRuntime.initialize(this)
+    }
+
+    private fun acquireLowLatencyWifiLock() {
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+            wifiLowLatencyLock = wm.createWifiLock(
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
+                "echomuse:wifi_low_latency",
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -1794,6 +1948,14 @@ class EchoMuseService : Service() {
 
     override fun onDestroy() {
         EchoMuseRuntime.closeSoundPlayer()
+        EchoMuseRuntime.metersServer.stop()
+        EchoMuseRuntime.mediaTracker.stop()
+        LowLatencyEarcons.release()
+        try {
+            if (wifiLowLatencyLock?.isHeld == true) wifiLowLatencyLock?.release()
+        } catch (_: Exception) {
+        }
+        wifiLowLatencyLock = null
         super.onDestroy()
     }
 

@@ -148,7 +148,7 @@ internal class LinkCoordinator(
                         }
                     }
                     if (shouldRewarm) {
-                        ensurePrewarmedVoiceLink(delayMs = 5_000L)
+                        ensurePrewarmedVoiceLink(delayMs = 300L)
                     }
                 }
                 holder = PrewarmedVoiceLink(

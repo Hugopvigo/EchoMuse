@@ -1,0 +1,128 @@
+package io.echomuse.app.ui.panels
+
+import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * Full-screen incoming call overlay triggered when Muse initiates call.request.
+ */
+class IncomingCallView(context: Context) : LinearLayout(context) {
+    var onAnswer: (() -> Unit)? = null
+    var onDecline: (() -> Unit)? = null
+
+    private val density = context.resources.displayMetrics.density
+    private val kickerView = TextView(context)
+    private val callerView = TextView(context)
+    private val reasonView = TextView(context)
+    private val answerButton = TextView(context)
+    private val declineButton = TextView(context)
+
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER
+        setBackgroundColor(0xF5070B10.toInt())
+        setPadding(dp(40), dp(24), dp(40), dp(28))
+        isClickable = true
+        isFocusable = true
+
+        kickerView.apply {
+            text = "LLAMADA ENTRANTE"
+            textSize = 15f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFF58E4D3.toInt())
+            letterSpacing = 0.22f
+            gravity = Gravity.CENTER
+        }
+        addView(kickerView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
+        })
+
+        callerView.apply {
+            text = "Muse está llamando"
+            textSize = 42f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFFF6F8FC.toInt())
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        addView(callerView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
+        })
+
+        reasonView.apply {
+            text = ""
+            textSize = 21f
+            setTextColor(0xFFB9C6D8.toInt())
+            gravity = Gravity.CENTER
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
+        addView(reasonView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(32)
+        })
+
+        val actionsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        answerButton.apply {
+            text = "Responder"
+            textSize = 22f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFF062112.toInt())
+            gravity = Gravity.CENTER
+            background = rounded(0xFF22C55E.toInt(), 24f, 0xFF6EE7B7.toInt())
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onAnswer?.invoke() }
+        }
+        actionsRow.addView(answerButton, LayoutParams(0, dp(82), 1f).apply {
+            marginEnd = dp(20)
+        })
+
+        declineButton.apply {
+            text = "Rechazar"
+            textSize = 22f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            background = rounded(0xFFDC2626.toInt(), 24f, 0xFFFCA5A5.toInt())
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onDecline?.invoke() }
+        }
+        actionsRow.addView(declineButton, LayoutParams(0, dp(82), 1f))
+
+        addView(actionsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    fun show(callerTitle: String = "Muse está llamando", reason: String = "") {
+        callerView.text = callerTitle.ifBlank { "Muse está llamando" }
+        if (reason.isNotBlank()) {
+            reasonView.text = reason
+            reasonView.visibility = View.VISIBLE
+        } else {
+            reasonView.text = ""
+            reasonView.visibility = View.GONE
+        }
+    }
+
+    private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusDp * density
+            setColor(fill)
+            setStroke(dp(2), stroke)
+        }
+
+    private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+}

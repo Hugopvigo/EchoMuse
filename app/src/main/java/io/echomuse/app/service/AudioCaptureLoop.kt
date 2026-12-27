@@ -1,9 +1,9 @@
 package io.echomuse.app.service
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import io.echomuse.app.audio.MicPreampProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -47,6 +47,7 @@ internal class AudioCaptureLoop(
     private val wakeCalls: WakeCallGuard,
     private val isCallActive: () -> Boolean,
     private val canListen: () -> Boolean,
+    private val micGainDbProvider: () -> Int = { MicPreampProcessor.defaultGainDbForDevice() },
     private val onWake: (Long) -> Unit,
     private val onOverflow: () -> Unit,
 ) {
@@ -55,6 +56,10 @@ internal class AudioCaptureLoop(
     fun ensureAudioLoop() {
         if (audioLoopJob?.isActive == true) return
         audioLoopJob = scope.launch {
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            } catch (_: Throwable) {
+            }
             while (isActive) {
                 if (!_state.value.hasMicPermission) {
                     _state.update { it.copy(wakeListeningActive = false) }
@@ -77,8 +82,15 @@ internal class AudioCaptureLoop(
                         val generation = wakeCalls.generation
                         val pcmBytes = record.nextFrame()
                         val nowElapsed = SystemClock.elapsedRealtime()
-                        silentSamples = if (pcmBytes.all { it == 0.toByte() }) {
-                            (silentSamples + pcmBytes.size / 2).coerceAtMost(muteSamples)
+                        val gainDb = micGainDbProvider()
+                        val allZero = MicPreampProcessor.processFrame24k(
+                            pcmBytes = pcmBytes,
+                            outShorts = frameShorts,
+                            gainDb = gainDb,
+                            mutatePcmInPlace = true,
+                        )
+                        silentSamples = if (allZero) {
+                            (silentSamples + (pcmBytes.size ushr 1)).coerceAtMost(muteSamples)
                         } else 0
                         val hwMuted = silentSamples >= muteSamples
 
@@ -112,9 +124,7 @@ internal class AudioCaptureLoop(
 
                         var woke = false
                         if (shouldDetect || measurement != null) {
-                            val readTotal = pcmBytes.size / 2
-                            ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
-                                .asShortBuffer().get(frameShorts, 0, readTotal)
+                            val readTotal = pcmBytes.size ushr 1
                             val hit = detector.feed24k(frameShorts, readTotal)
                             val test = measurement
                             if (test != null) {

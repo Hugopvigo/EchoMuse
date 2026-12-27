@@ -1,0 +1,553 @@
+package io.echomuse.app.ui
+
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.text.InputType
+import android.text.format.DateUtils
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import io.echomuse.app.alarms.AlarmRinger
+import io.echomuse.app.alarms.AlarmScheduler
+import io.echomuse.app.alarms.AlarmTimes
+import io.echomuse.app.audio.MicPreampProcessor
+import io.echomuse.app.audio.RadioStreamPlayer
+import io.echomuse.app.calls.IncomingCallController
+import io.echomuse.app.integrations.EchoMuseConfig
+import io.echomuse.app.integrations.IntegrationSettings
+import io.echomuse.app.service.CallPhase
+import io.echomuse.app.service.EchoMuseRuntime
+import io.echomuse.app.service.EchoMuseUiState
+import io.echomuse.app.service.ScreenStage
+import io.echomuse.app.ui.clocks.ClockSkin
+import io.echomuse.app.ui.clocks.ClockStyle
+import io.echomuse.app.ui.clocks.ClockThemeEngine
+import io.echomuse.app.ui.clocks.MeterRow
+import io.echomuse.app.ui.clocks.MetersBoard
+import io.echomuse.app.ui.clocks.StandbyClockData
+import io.echomuse.app.ui.clocks.StandbyClockView
+import io.echomuse.app.ui.clocks.UsageMetersView
+import io.echomuse.app.ui.panels.AlarmRingView
+import io.echomuse.app.ui.panels.IncomingCallView
+import io.echomuse.app.ui.panels.InteractiveCardView
+import io.echomuse.app.ui.panels.LastCardStore
+import io.echomuse.app.ui.panels.NowPlayingUi
+import io.echomuse.app.ui.panels.NowPlayingView
+import io.echomuse.app.ui.panels.QuickAlarmItem
+import io.echomuse.app.ui.panels.QuickDrawerView
+import io.echomuse.app.ui.panels.QuickHaEntity
+import io.echomuse.app.ui.panels.QuickRadioStation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * Hosts the TECHO5 / Hey-Muse Standby clock faces, Usage Meters, Now Playing panel,
+ * Quick Drawer (Home Assistant / Radio / Alarms), Interactive Cards, and full-screen
+ * Alarm Ring & Incoming Muse Call overlays cleanly layered on top of MainActivity.
+ */
+internal class EchoMuseOverlayHost(
+    private val context: Context,
+    private val uiScope: CoroutineScope,
+    root: FrameLayout,
+) {
+    private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+    private val secFormatter = DateTimeFormatter.ofPattern("ss", Locale.getDefault())
+    private val dateFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())
+
+    private val standbyLayer = FrameLayout(context).apply { visibility = View.GONE }
+    private val clockView = StandbyClockView(context)
+    private val metersView = UsageMetersView(context).apply { visibility = View.GONE }
+    private val nowPlayingView = NowPlayingView(context).apply { visibility = View.GONE }
+    private val cardView = InteractiveCardView(context).apply { visibility = View.GONE }
+    private val quickDrawer = QuickDrawerView(context)
+    private val alarmRingView = AlarmRingView(context).apply { visibility = View.GONE }
+    private val incomingCallView = IncomingCallView(context).apply { visibility = View.GONE }
+
+    private var currentStyle: ClockStyle = ClockStyle.DASHBOARD
+    private var currentSkin: ClockSkin = ClockSkin.OBSIDIAN
+    private var showingNowPlaying = false
+    private var lastState: EchoMuseUiState = EchoMuseUiState()
+
+    private val defaultRadios = listOf(
+        QuickRadioStation("RNE Radio 3", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r3_main.m3u8"),
+        QuickRadioStation("SomaFM Groove Salad", "https://ice2.somafm.com/groovesalad-128-mp3"),
+        QuickRadioStation("Lofi Girl Radio", "https://play.streamafrica.net/lofiradio"),
+    )
+
+    private val gestureDetector = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (lastState.effectiveStage == ScreenStage.STANDBY && quickDrawer.visibility != View.VISIBLE) {
+                    EchoMuseRuntime.startVoiceCall()
+                    return true
+                }
+                return false
+            }
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float,
+            ): Boolean {
+                val start = e1 ?: return false
+                val dx = e2.x - start.x
+                val dy = e2.y - start.y
+                if (abs(dx) > abs(dy) && abs(dx) > 80f) {
+                    // Right-edge swipe left opens TECHO5 Quick Drawer
+                    if (dx < 0 && start.x > standbyLayer.width * 0.80f) {
+                        quickDrawer.open()
+                        return true
+                    }
+                    cycleStandbyPage(if (dx < 0) 1 else -1)
+                    return true
+                }
+                if (dy > 90f && start.y < standbyLayer.height * 0.25f) {
+                    showIntegrationsDialog()
+                    return true
+                }
+                return false
+            }
+        },
+    )
+
+    init {
+        val cfg = IntegrationSettings.load(context)
+        currentStyle = runCatching { ClockStyle.valueOf(cfg.clockStyle) }.getOrDefault(ClockStyle.DASHBOARD)
+        currentSkin = runCatching { ClockSkin.valueOf(cfg.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
+
+        standbyLayer.addView(clockView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        standbyLayer.addView(metersView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        standbyLayer.addView(nowPlayingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        // Subtle floating toolbar in top-right of Standby for Drawer & HA/Display settings
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(8, 8, 12, 8)
+            addView(pillButton("☰") { quickDrawer.open() })
+            addView(pillButton("⚙") { showIntegrationsDialog() })
+        }
+        standbyLayer.addView(
+            bar,
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END),
+        )
+
+        standbyLayer.setOnTouchListener { _, ev ->
+            gestureDetector.onTouchEvent(ev)
+            true
+        }
+
+        // Wire callbacks
+        nowPlayingView.onAction = { action ->
+            uiScope.launch(Dispatchers.IO) {
+                val haMedia = EchoMuseRuntime.haMedia
+                val cfgNow = IntegrationSettings.load(context)
+                if (cfgNow.haMediaEntity.isNotBlank() && haMedia != null) {
+                    runCatching { haMedia.control(action) }
+                } else {
+                    EchoMuseRuntime.mediaTracker.sendAction(action)
+                }
+            }
+        }
+        cardView.onButtonClick = { cardId, buttonId ->
+            EchoMuseRuntime.extendedCommands.onCardButtonClicked(cardId, buttonId)
+            EchoMuseRuntime.extendedCommands.dismissActiveCard()
+        }
+        cardView.onDismiss = { EchoMuseRuntime.extendedCommands.dismissActiveCard() }
+        alarmRingView.onStop = { AlarmRinger.stop(context) }
+        alarmRingView.onSnooze = { AlarmRinger.snooze(context) }
+        incomingCallView.onAnswer = { IncomingCallController.answer() }
+        incomingCallView.onDecline = { IncomingCallController.decline() }
+
+        quickDrawer.setRadioStations(defaultRadios)
+        quickDrawer.onToggleHaEntity = { entityId ->
+            uiScope.launch(Dispatchers.IO) {
+                val domain = entityId.substringBefore('.')
+                runCatching {
+                    EchoMuseRuntime.haClient?.callService(domain, "toggle", entityId)
+                }
+            }
+        }
+        quickDrawer.onPlayRadio = { name, url ->
+            RadioStreamPlayer.play(context, url, name)
+            quickDrawer.close()
+        }
+        quickDrawer.onStopRadio = { RadioStreamPlayer.stop() }
+        quickDrawer.onDeleteAlarm = { id -> AlarmScheduler.delete(context, id) }
+        quickDrawer.onClose = { quickDrawer.close() }
+
+        root.addView(standbyLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(cardView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(quickDrawer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(incomingCallView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(alarmRingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        startObservers()
+    }
+
+    fun onUiState(state: EchoMuseUiState) {
+        lastState = state
+        val showEnhancedStandby = state.effectiveStage == ScreenStage.STANDBY &&
+            !state.wakeTuning &&
+            state.suspendedVmId == null &&
+            state.callPhase == CallPhase.IDLE
+        standbyLayer.visibility = if (showEnhancedStandby) View.VISIBLE else View.GONE
+        if (showEnhancedStandby) {
+            renderStandby()
+        }
+    }
+
+    private fun cycleStandbyPage(delta: Int) {
+        val mediaActive = isAnyMediaActive()
+        if (!showingNowPlaying && mediaActive && delta > 0 && currentStyle == ClockStyle.USAGE_METERS) {
+            showingNowPlaying = true
+        } else if (showingNowPlaying) {
+            showingNowPlaying = false
+            currentStyle = ClockThemeEngine.nextStyle(currentStyle, delta)
+        } else {
+            currentStyle = ClockThemeEngine.nextStyle(currentStyle, delta)
+        }
+        val cfg = IntegrationSettings.load(context)
+        IntegrationSettings.save(context, cfg.copy(clockStyle = currentStyle.name))
+        renderStandby()
+    }
+
+    private fun isAnyMediaActive(): Boolean {
+        val radio = RadioStreamPlayer.state.value
+        val local = EchoMuseRuntime.mediaTracker.stateFlow.value
+        val ha = EchoMuseRuntime.haClient?.mediaFlow?.value
+        return radio.playing || local.active || (ha != null && ha.state == "playing")
+    }
+
+    private fun startObservers() {
+        // Clock & Sunrise tick every second only while Standby is visible
+        uiScope.launch {
+            while (isActive) {
+                if (standbyLayer.visibility == View.VISIBLE) {
+                    renderStandby()
+                }
+                delay(1_000L)
+            }
+        }
+        // Ringing alarms overlay
+        uiScope.launch {
+            AlarmRinger.ringingFlow.collect { ringing ->
+                val first = ringing.firstOrNull()
+                if (first != null) {
+                    val time = if (first.hour != null) {
+                        String.format(Locale.ROOT, "%02d:%02d", first.hour, first.minute)
+                    } else {
+                        "TIMER"
+                    }
+                    alarmRingView.show(time, first.label.ifEmpty { "Alarma" })
+                    alarmRingView.visibility = View.VISIBLE
+                } else {
+                    alarmRingView.visibility = View.GONE
+                }
+            }
+        }
+        // Incoming Muse call overlay
+        uiScope.launch {
+            IncomingCallController.ringingFlow.collect { req ->
+                if (req != null) {
+                    incomingCallView.show("Muse está llamando", req.reason)
+                    incomingCallView.visibility = View.VISIBLE
+                } else {
+                    incomingCallView.visibility = View.GONE
+                }
+            }
+        }
+        // Interactive card overlay (screen.show)
+        uiScope.launch {
+            EchoMuseRuntime.extendedCommands.activeCardFlow.collect { card ->
+                if (card != null) {
+                    cardView.show(card)
+                    cardView.visibility = View.VISIBLE
+                } else {
+                    cardView.visibility = View.GONE
+                }
+            }
+        }
+        // Meters board updates (POST :8181/meters)
+        uiScope.launch {
+            EchoMuseRuntime.metersServer.boardFlow.collect { json ->
+                val board = json?.let(::parseMetersBoard)
+                metersView.setBoard(board, ClockThemeEngine.palette(currentSkin))
+            }
+        }
+        // Scheduled alarms list for QuickDrawer
+        uiScope.launch {
+            AlarmScheduler.alarmsFlow.collect { alarms ->
+                val items = alarms.map { alarm ->
+                    val timeLabel = if (alarm.hour != null) {
+                        String.format(Locale.ROOT, "%02d:%02d", alarm.hour, alarm.minute)
+                    } else {
+                        DateUtils.formatDateTime(context, alarm.at, DateUtils.FORMAT_SHOW_TIME)
+                    }
+                    QuickAlarmItem(alarm.id, timeLabel, alarm.label)
+                }
+                quickDrawer.setAlarms(items)
+            }
+        }
+        // Home Assistant quick entities + weather + media
+        EchoMuseRuntime.haClient?.let { ha ->
+            uiScope.launch {
+                ha.quickEntitiesFlow.collect { list ->
+                    quickDrawer.setHaEntities(
+                        list.map { e ->
+                            val isOn = e.state.equals("on", true) || e.state.equals("playing", true)
+                            QuickHaEntity(e.entityId, e.friendlyName, e.state, isOn)
+                        }
+                    )
+                }
+            }
+            uiScope.launch {
+                ha.weatherFlow.collect { if (standbyLayer.visibility == View.VISIBLE) renderStandby() }
+            }
+            uiScope.launch {
+                ha.mediaFlow.collect { if (standbyLayer.visibility == View.VISIBLE) renderNowPlaying() }
+            }
+        }
+        uiScope.launch {
+            EchoMuseRuntime.mediaTracker.stateFlow.collect {
+                if (standbyLayer.visibility == View.VISIBLE) renderNowPlaying()
+            }
+        }
+        uiScope.launch {
+            RadioStreamPlayer.state.collect {
+                if (standbyLayer.visibility == View.VISIBLE) renderNowPlaying()
+            }
+        }
+    }
+
+    private fun renderStandby() {
+        val now = LocalDateTime.now()
+        val nowMs = System.currentTimeMillis()
+        val alarms = AlarmScheduler.alarmsFlow.value
+        val sunrise = AlarmTimes.sunriseProgress(alarms, nowMs)
+        val nextAlarm = alarms.firstOrNull()?.let {
+            val t = DateUtils.formatDateTime(context, it.at, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
+            if (it.label.isNotEmpty()) "$t · ${it.label}" else t
+        }.orEmpty()
+        val weather = EchoMuseRuntime.haClient?.weatherFlow?.value
+        val lastCard = LastCardStore.current()
+        val effectiveStyle = if (lastState.nightDimEnabled && sunrise == 0f) ClockStyle.NIGHT_RED else currentStyle
+        val effectiveSkin = if (effectiveStyle == ClockStyle.NIGHT_RED) ClockSkin.NIGHT_RED else currentSkin
+
+        if (showingNowPlaying && isAnyMediaActive()) {
+            clockView.visibility = View.GONE
+            metersView.visibility = View.GONE
+            nowPlayingView.visibility = View.VISIBLE
+            renderNowPlaying()
+            return
+        }
+
+        nowPlayingView.visibility = View.GONE
+        if (effectiveStyle == ClockStyle.USAGE_METERS) {
+            clockView.visibility = View.GONE
+            metersView.visibility = View.VISIBLE
+            metersView.setBoard(
+                EchoMuseRuntime.metersServer.boardFlow.value?.let(::parseMetersBoard),
+                ClockThemeEngine.palette(effectiveSkin),
+            )
+            return
+        }
+
+        metersView.visibility = View.GONE
+        clockView.visibility = View.VISIBLE
+        clockView.update(
+            style = effectiveStyle,
+            skin = effectiveSkin,
+            data = StandbyClockData(
+                timeText = now.format(timeFormatter),
+                secondsText = now.format(secFormatter),
+                dateText = now.format(dateFormatter),
+                weatherTemp = weather?.temperature?.takeIf { it.isNotBlank() }?.let { "$it${weather.unit}" }.orEmpty(),
+                weatherCondition = weather?.state.orEmpty(),
+                nextAlarmText = nextAlarm,
+                cardTitle = lastCard?.title.orEmpty(),
+                cardBody = lastCard?.text?.ifEmpty { lastState.pinnedNotice } ?: lastState.pinnedNotice,
+                connectionText = lastState.linkStatusText,
+                micMuted = lastState.hardwareMicMuted,
+                wakeListening = lastState.wakeListeningActive,
+                sunriseProgress = sunrise,
+            ),
+        )
+    }
+
+    private fun renderNowPlaying() {
+        val radio = RadioStreamPlayer.state.value
+        val local = EchoMuseRuntime.mediaTracker.stateFlow.value
+        val ha = EchoMuseRuntime.haClient?.mediaFlow?.value
+        val ui = when {
+            radio.playing || radio.buffering -> NowPlayingUi(
+                active = true,
+                playing = radio.playing,
+                title = radio.stationName.ifEmpty { "Internet Radio" },
+                artist = if (radio.buffering) "Conectando…" else "Radio en directo",
+                source = "Radio",
+            )
+            ha != null && ha.state == "playing" -> NowPlayingUi(
+                active = true,
+                playing = true,
+                title = ha.title.ifEmpty { ha.entityId },
+                artist = ha.artist,
+                album = ha.album,
+                source = "Home Assistant · Spotify",
+            )
+            local.active -> NowPlayingUi(
+                active = true,
+                playing = local.playing,
+                title = local.title,
+                artist = local.artist,
+                album = local.album,
+                source = local.packageName.substringAfterLast('.'),
+                artwork = local.artwork,
+            )
+            else -> NowPlayingUi(active = false)
+        }
+        nowPlayingView.render(ui, ClockThemeEngine.palette(currentSkin))
+    }
+
+    private fun parseMetersBoard(json: JSONObject): MetersBoard {
+        val rows = mutableListOf<MeterRow>()
+        val arr = json.optJSONArray("rows")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                val resets = if (r.has("resets_at") && !r.isNull("resets_at")) r.optLong("resets_at") else null
+                rows.add(MeterRow(r.optString("label"), r.optInt("percent"), resets))
+            }
+        }
+        val updatedSec = json.optLong("updated_at", System.currentTimeMillis() / 1000L)
+        return MetersBoard(
+            title = json.optString("title", "Usage"),
+            note = json.optString("note", ""),
+            rows = rows,
+            receivedAtMs = updatedSec * 1000L,
+        )
+    }
+
+    fun showIntegrationsDialog() {
+        val cfg = IntegrationSettings.load(context)
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 16, 24, 16)
+        }
+        fun field(hint: String, value: String, secret: Boolean = false): EditText = EditText(context).apply {
+            this.hint = hint
+            setText(value)
+            isSingleLine = true
+            if (secret) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            container.addView(this)
+        }
+        val haUrlEdit = field("Home Assistant URL (http://192.168.x.x:8123)", cfg.haUrl)
+        val haTokenEdit = field("Home Assistant Long-Lived Token", cfg.haToken, secret = true)
+        val haWeatherEdit = field("Entidad Clima (ej. weather.forecast_home)", cfg.haWeatherEntity)
+        val haMediaEdit = field("Entidad Media/Spotify (ej. media_player.spotify)", cfg.haMediaEntity)
+        val haQuickEdit = field("Entidades rápidas (coma: light.salon,switch.mesa)", cfg.haQuickEntities.joinToString(","))
+        val metersKeyEdit = field("Clave Bearer para Usage :8181/meters (opcional)", cfg.metersKey, secret = true)
+        val defaultGain = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
+        val micGainEdit = field("Ganancia Preamp Micro dB (0-15, checkers=6)", defaultGain.toString()).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        val haActionsCheck = CheckBox(context).apply {
+            text = "Permitir que Muse ejecute acciones en Home Assistant"
+            isChecked = cfg.haActionsEnabled
+            container.addView(this)
+        }
+        val haEventsCheck = CheckBox(context).apply {
+            text = "Escuchar eventos de Home Assistant"
+            isChecked = cfg.haEventsEnabled
+            container.addView(this)
+        }
+        val autoNightCheck = CheckBox(context).apply {
+            text = "Modo noche rojo automático (sensor de luz)"
+            isChecked = cfg.autoNightLight
+            container.addView(this)
+        }
+        val kioskCheck = CheckBox(context).apply {
+            text = "Activar modo Kiosk Launcher (Home)"
+            isChecked = cfg.kioskLauncherEnabled
+            container.addView(this)
+        }
+        val skinBtn = pillButton("Skin: ${currentSkin.name} (tocar para cambiar)") {
+            val all = ClockSkin.values()
+            currentSkin = all[(currentSkin.ordinal + 1) % all.size]
+            it.text = "Skin: ${currentSkin.name} (tocar para cambiar)"
+        }
+        container.addView(skinBtn)
+
+        val scroll = ScrollView(context).apply { addView(container) }
+        AlertDialog.Builder(context)
+            .setTitle("EchoMuse · Home Assistant y Pantalla")
+            .setView(scroll)
+            .setPositiveButton("Guardar") { _, _ ->
+                val gainParsed = micGainEdit.text.toString().toIntOrNull()?.coerceIn(0, 15) ?: defaultGain
+                val updated = cfg.copy(
+                    haUrl = haUrlEdit.text.toString().trim(),
+                    haToken = haTokenEdit.text.toString().trim(),
+                    haWeatherEntity = haWeatherEdit.text.toString().trim(),
+                    haMediaEntity = haMediaEdit.text.toString().trim(),
+                    haQuickEntities = haQuickEdit.text.toString().split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                    metersKey = metersKeyEdit.text.toString().trim(),
+                    micGainDb = gainParsed,
+                    haActionsEnabled = haActionsCheck.isChecked,
+                    haEventsEnabled = haEventsCheck.isChecked,
+                    autoNightLight = autoNightCheck.isChecked,
+                    clockSkin = currentSkin.name,
+                    clockStyle = currentStyle.name,
+                    kioskLauncherEnabled = kioskCheck.isChecked,
+                )
+                EchoMuseRuntime.applyConfigChanges(context, updated)
+                setKioskLauncherEnabled(updated.kioskLauncherEnabled)
+                renderStandby()
+                Toast.makeText(context, "Configuración guardada", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun setKioskLauncherEnabled(enabled: Boolean) {
+        try {
+            val comp = ComponentName(context.packageName, "${context.packageName}.KioskLauncherAlias")
+            val state = if (enabled) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            context.packageManager.setComponentEnabledSetting(comp, state, PackageManager.DONT_KILL_APP)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun pillButton(label: String, onClick: (TextView) -> Unit): TextView = TextView(context).apply {
+        text = label
+        textSize = 15f
+        setTextColor(0xFFE2E8F0.toInt())
+        setBackgroundColor(0x661E293B)
+        setPadding(18, 10, 18, 10)
+        setOnClickListener { onClick(this) }
+    }
+}

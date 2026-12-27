@@ -255,6 +255,7 @@ class MainActivity : Activity() {
     private var clockJob: Job? = null
 
     private lateinit var rootFrame: FrameLayout
+    private lateinit var overlayHost: EchoMuseOverlayHost
     private var commandBanner: TextView? = null
     private lateinit var perimeterView: PerimeterFrameView
     private lateinit var dimScrimView: View
@@ -351,6 +352,7 @@ class MainActivity : Activity() {
         uiScope.launch {
             EchoMuseRuntime.state.collect { st ->
                 renderState(st)
+                overlayHost.onUiState(st)
             }
         }
         clockJob = uiScope.launch {
@@ -557,6 +559,7 @@ class MainActivity : Activity() {
         rootFrame.addView(settingsOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(perimeterView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(dimScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        overlayHost = EchoMuseOverlayHost(this, uiScope, rootFrame)
 
         setContentView(rootFrame)
         updateClockText()
