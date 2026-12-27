@@ -95,6 +95,18 @@ Una vez vinculada la cuenta desde la app de **Muse**, la pantalla queda lista pa
 
 ---
 
+## Agradecimientos e inspiración
+
+EchoMuse existe gracias al trabajo de la comunidad open source. Este proyecto parte de o se inspira directamente en los siguientes repositorios:
+
+- **[nuitsjp/echo-muse](https://github.com/nuitsjp/echo-muse)** y **[nuitsjp/muse-gadget-android](https://github.com/nuitsjp/muse-gadget-android)** — Base técnica del proyecto y SDK de Muse para Android (emparejamiento BLE, enlace precalentado `Noise_XX`, voz en tiempo real Opus 24 kHz y detección local de *"Hey Muse"*).
+- **[HuskerMinion/techo5](https://github.com/HuskerMinion/techo5)** — Inspiración para el diseño de las esferas (*Overlap*, *Flip*, *Dashboard*, *Night Red*), paletas de color, *Sunrise Alarm*, *Now Playing* y el trabajo pionero sobre el hardware del Echo Show 5 Gen 1 (`checkers`).
+- **[wobsoriano/hey-muse](https://github.com/wobsoriano/hey-muse)** — Inspiración para la pantalla de métricas *Usage / Meters* (`POST :8181/meters`) y la presencia visual de Muse.
+- **[hypery11/muse-gadget-everywhere](https://github.com/hypery11/muse-gadget-everywhere)** — Inspiración para las alarmas offline, llamadas entrantes de Muse (`call.request`), tarjetas táctiles interactivas (`screen.show`), salvapantallas `DreamService` e integración con Home Assistant.
+- **[meta/muse-gadget-sdk](https://github.com/meta/muse-gadget-sdk)**, **[Open-Meteo](https://open-meteo.com/)**, **[libopus](https://opus-codec.org/)**, **[PyTorch ExecuTorch](https://github.com/pytorch/executorch)**, **[Espressif esp-nn](https://github.com/espressif/esp-nn)** y **[ESPHome esp-micro-speech-features](https://github.com/esphome/esp-micro-speech-features)** — Piezas clave que hacen posible la voz, el wake-word local y el tiempo sin dependencias pesadas.
+
+---
+
 ## Licencia
 
 Distribuido bajo licencia **MIT**. Ver [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
