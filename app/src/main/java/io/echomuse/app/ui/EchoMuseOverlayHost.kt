@@ -95,7 +95,14 @@ internal class EchoMuseOverlayHost(
     private var lastState: EchoMuseUiState = EchoMuseUiState()
     private var lastInteractionElapsedMs: Long = android.os.SystemClock.elapsedRealtime()
     private var lastBurnInMinute: Long = -1L
+    private var burnInScreensaverActive: Boolean = false
     private lateinit var toolbarView: LinearLayout
+    private val safeScreensaverStyles = listOf(
+        ClockStyle.OVERLAP,
+        ClockStyle.ANALOG,
+        ClockStyle.FLIP,
+        ClockStyle.NIGHT_RED,
+    )
     private var cachedAvatarPath: String? = null
     private var cachedAvatarBitmap: android.graphics.Bitmap? = null
 
@@ -118,6 +125,11 @@ internal class EchoMuseOverlayHost(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (burnInScreensaverActive) {
+                    noteUserInteraction()
+                    renderStandby()
+                    return true
+                }
                 if (lastState.effectiveStage == ScreenStage.STANDBY && quickDrawer.visibility != View.VISIBLE) {
                     EchoMuseRuntime.startVoiceCall()
                     return true
@@ -405,8 +417,25 @@ internal class EchoMuseOverlayHost(
         val weather = EchoMuseRuntime.haClient?.weatherFlow?.value
         val meteo = EchoMuseRuntime.openMeteo.forecastFlow.value
         val lastCard = LastCardStore.current()
-        val effectiveStyle = if (lastState.nightDimEnabled && sunrise == 0f) ClockStyle.NIGHT_RED else currentStyle
-        val effectiveSkin = if (effectiveStyle == ClockStyle.NIGHT_RED) ClockSkin.NIGHT_RED else currentSkin
+        val idleMs = android.os.SystemClock.elapsedRealtime() - lastInteractionElapsedMs
+        val enterScreensaver = idleMs >= 180_000L && sunrise == 0f && !showingNowPlaying
+        burnInScreensaverActive = enterScreensaver
+
+        val effectiveStyle = when {
+            lastState.nightDimEnabled && sunrise == 0f -> ClockStyle.NIGHT_RED
+            enterScreensaver -> {
+                val slot = ((System.currentTimeMillis() / 120_000L) % safeScreensaverStyles.size).toInt()
+                safeScreensaverStyles[slot]
+            }
+            else -> currentStyle
+        }
+        val effectiveSkin = when {
+            effectiveStyle == ClockStyle.NIGHT_RED -> ClockSkin.NIGHT_RED
+            enterScreensaver -> ClockSkin.OBSIDIAN
+            else -> currentSkin
+        }
+        // Swap MUSE_HUB left/right columns every 2 minutes while active so the circular avatar never dwells on one side
+        val mirrored = ((System.currentTimeMillis() / 120_000L) % 2L) == 1L
 
         val haTemp = weather?.temperature?.takeIf { it.isNotBlank() }?.let { "$it${weather.unit}" }
         val resolvedTempText = haTemp ?: meteo.currentTemp?.let { "${it}°C" }.orEmpty()
@@ -467,6 +496,7 @@ internal class EchoMuseOverlayHost(
                 avatarBitmap = avatarBmp,
                 nowPlayingLine = nowPlayingSummary,
                 nowPlayingActive = nowPlayingSummary.isNotEmpty(),
+                mirrored = mirrored,
             ),
         )
     }
@@ -675,6 +705,10 @@ internal class EchoMuseOverlayHost(
 
     private fun noteUserInteraction() {
         lastInteractionElapsedMs = android.os.SystemClock.elapsedRealtime()
+        if (burnInScreensaverActive) {
+            burnInScreensaverActive = false
+            renderStandby()
+        }
         if (::toolbarView.isInitialized && toolbarView.alpha < 0.99f) {
             toolbarView.animate().alpha(1f).setDuration(200L).start()
         }
@@ -688,14 +722,16 @@ internal class EchoMuseOverlayHost(
 
     /**
      * AMOLED & IPS anti burn-in protection:
-     * 1) Auto-dims bottom toolbar after 10s without touch (25% day / 12% night).
-     * 2) After 3 min idle in Standby, softens clock/meters luminance to 58% (40% night) so static pixels never burn in.
-     * 3) Smoothly shifts clock/meters every 60s along a non-repeating coprime path (11m X / 7m Y, ±22dp X, ±15dp Y).
+     * 1) Auto-dims bottom toolbar after 10s without touch (hides completely in screensaver mode).
+     * 2) After 3 min idle, automatically enters Burn-In Standby Screensaver: cycles safe minimalist clock faces
+     *    (OVERLAP -> ANALOG -> FLIP -> NIGHT_RED) every 2 min with NO bright static avatar, at 52% luminance (35% night).
+     * 3) Smoothly shifts clock/meters every 60s along a non-repeating coprime path (11m X / 7m Y, ±26dp X, ±16dp Y).
      */
     private fun applyAntiBurnInMotion() {
         val elapsed = android.os.SystemClock.elapsedRealtime()
         val idleMs = elapsed - lastInteractionElapsedMs
         val targetToolbarAlpha = when {
+            burnInScreensaverActive -> 0f
             idleMs < 10_000L -> 1f
             lastState.nightDimEnabled -> 0.12f
             else -> 0.25f
@@ -705,9 +741,9 @@ internal class EchoMuseOverlayHost(
         }
 
         val targetClockAlpha = when {
-            idleMs < 180_000L -> 1f
-            lastState.nightDimEnabled -> 0.40f
-            else -> 0.58f
+            !burnInScreensaverActive -> 1f
+            lastState.nightDimEnabled -> 0.35f
+            else -> 0.52f
         }
         if (kotlin.math.abs(clockView.alpha - targetClockAlpha) > 0.05f) {
             clockView.animate().alpha(targetClockAlpha).setDuration(1_200L).start()
@@ -724,8 +760,8 @@ internal class EchoMuseOverlayHost(
         // Coprime periods (11 min X, 7 min Y) so pixels don't dwell on the same coordinates
         val phaseX = triangleWave(minute, 11) // -1f..1f
         val phaseY = triangleWave(minute, 7)  // -1f..1f
-        val dx = phaseX * 22f * d
-        val dy = phaseY * 15f * d
+        val dx = phaseX * 26f * d
+        val dy = phaseY * 16f * d
 
         clockView.animate().translationX(dx).translationY(dy).setDuration(1_400L).start()
         metersView.animate().translationX(dx * 0.7f).translationY(dy * 0.7f).setDuration(1_400L).start()

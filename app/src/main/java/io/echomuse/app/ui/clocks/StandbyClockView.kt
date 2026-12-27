@@ -45,6 +45,7 @@ data class StandbyClockData(
     val avatarBitmap: Bitmap? = null,
     val nowPlayingLine: String = "",
     val nowPlayingActive: Boolean = false,
+    val mirrored: Boolean = false,
 )
 
 /**
@@ -135,6 +136,7 @@ class StandbyClockView(context: Context) : View(context) {
     private var lastAvatarRingAlpha = -1
     private var lastAvatarOrbAccent = 0
     private var lastAvatarOrbCard = 0
+    private var lastMirrored = false
 
     fun update(style: ClockStyle, skin: ClockSkin, data: StandbyClockData) {
         if (this.style == style && this.skin == skin && this.data == data) return
@@ -268,8 +270,8 @@ class StandbyClockView(context: Context) : View(context) {
             }
         }
 
-        val rightLeft = wf * 0.56f
-        val rightRight = wf * 0.97f
+        val rightLeft = if (data.mirrored) wf * 0.03f else wf * 0.56f
+        val rightRight = if (data.mirrored) wf * 0.44f else wf * 0.97f
         val colW = rightRight - rightLeft
         val avatarCx = (rightLeft + rightRight) * 0.5f
         val avatarCy = hf * 0.425f
@@ -281,7 +283,8 @@ class StandbyClockView(context: Context) : View(context) {
             else -> palette.accentAlt
         }
         val ringAlpha = if (data.wakeListening) 120 else 72
-        if (force || w != lastShaderW || h != lastShaderH || ringColor != lastAvatarRingColor || ringAlpha != lastAvatarRingAlpha) {
+        val mirrorChanged = data.mirrored != lastMirrored
+        if (force || mirrorChanged || w != lastShaderW || h != lastShaderH || ringColor != lastAvatarRingColor || ringAlpha != lastAvatarRingAlpha) {
             avatarRingShader = RadialGradient(
                 avatarCx,
                 avatarCy,
@@ -301,7 +304,7 @@ class StandbyClockView(context: Context) : View(context) {
 
         val orbAccent = if (data.micMuted) COLOR_MIC_MUTED else palette.accent
         val orbCard = palette.cardBg
-        if (force || w != lastShaderW || h != lastShaderH || orbAccent != lastAvatarOrbAccent || orbCard != lastAvatarOrbCard) {
+        if (force || mirrorChanged || w != lastShaderW || h != lastShaderH || orbAccent != lastAvatarOrbAccent || orbCard != lastAvatarOrbCard) {
             avatarOrbShader = RadialGradient(
                 avatarCx,
                 avatarCy - avatarR * 0.25f,
@@ -318,6 +321,7 @@ class StandbyClockView(context: Context) : View(context) {
             lastAvatarOrbAccent = orbAccent
             lastAvatarOrbCard = orbCard
         }
+        lastMirrored = data.mirrored
 
         lastShaderW = w
         lastShaderH = h
@@ -359,8 +363,8 @@ class StandbyClockView(context: Context) : View(context) {
     }
 
     private fun drawMuseHub(canvas: Canvas, w: Float, h: Float, sunrise: Float) {
-        val leftPad = w * 0.032f
-        val leftRight = w * 0.54f
+        val leftPad = if (data.mirrored) w * 0.46f else w * 0.032f
+        val leftRight = if (data.mirrored) w * 0.968f else w * 0.54f
         val leftW = (leftRight - leftPad).coerceAtLeast(120f)
 
         val brightSunrise = sunrise > 0.55f
@@ -601,9 +605,9 @@ class StandbyClockView(context: Context) : View(context) {
             drawSingleLineClipped(canvas, fallbackMsg, leftPad + leftW * 0.5f, bannerBaselineY, leftW - 32f, textPaint)
         }
 
-        // 4. Right half: Large Circular Muse Avatar + glowing ring + Now Playing / hint pill
-        val rightLeft = w * 0.56f
-        val rightRight = w * 0.97f
+        // 4. Avatar column (swaps Left/Right every 2 min when mirrored to prevent burn-in)
+        val rightLeft = if (data.mirrored) w * 0.03f else w * 0.56f
+        val rightRight = if (data.mirrored) w * 0.44f else w * 0.97f
         val colW = (rightRight - rightLeft).coerceAtLeast(100f)
         val cx = (rightLeft + rightRight) * 0.5f
         val cy = h * 0.425f
