@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EchoMuse Companion</title>
+<style>
+:root{--bg:#0b0f17;--card:#141b27;--line:#253145;--txt:#eef2f8;--mut:#8b9bb4;--acc:#58e4d3;--acc2:#7b9cff;--err:#ff6b7a;--ok:#5be49b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);line-height:1.45}
+header{position:sticky;top:0;z-index:10;background:rgba(11,15,23,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:12px 16px}
+.wrap{max-width:940px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.brand{font-weight:700;font-size:1.08rem;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.auth{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,select,textarea{background:#0d131d;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:.92rem}
+input:focus,select:focus{outline:none;border-color:var(--acc)}
+button{background:var(--acc);color:#061217;border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;font-size:.9rem;cursor:pointer}
+button:hover{filter:brightness(1.06)}
+button.sec{background:#1d2738;color:var(--txt);border:1px solid var(--line)}
+button.del{background:#3a1922;color:#ff9aa4;border:1px solid #5e2736;padding:5px 10px;font-size:.82rem}
+button:disabled{opacity:.5;cursor:not-allowed}
+nav{display:flex;gap:6px;overflow-x:auto;padding:12px 16px 0;max-width:940px;margin:0 auto}
+.tab{background:transparent;color:var(--mut);border:1px solid transparent;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;padding:8px 13px;white-space:nowrap}
+.tab.act{color:var(--acc);background:var(--card);border-color:var(--line);border-bottom-color:var(--acc)}
+main{padding:14px 16px 40px}
+.panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel.act{display:block}
+h2{margin:0 0 12px;font-size:1.05rem}
+h3{margin:16px 0 8px;font-size:.93rem;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.field label{font-size:.84rem;color:var(--mut)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;background:#0f1622;border:1px solid var(--line);border-radius:9px;font-size:.9rem}
+.sw input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc);cursor:pointer}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:7px;margin:8px 0 14px}
+.chk{display:flex;align-items:center;gap:7px;padding:6px 9px;background:#0f1622;border:1px solid var(--line);border-radius:7px;font-size:.83rem;cursor:pointer}
+.chk input{accent-color:var(--acc)}
+.list{display:flex;flex-direction:column;gap:7px;margin-top:8px;max-height:280px;overflow:auto}
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:#0f1622;border:1px solid var(--line);border-radius:8px;font-size:.88rem}
+.item small{color:var(--mut);display:block;font-size:.78rem}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
+.pcard{background:#0f1622;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.pcard img{width:100%;aspect-ratio:2/1;object-fit:cover;background:#06090f}
+.pcard .meta{display:flex;justify-content:space-between;align-items:center;padding:7px 9px;font-size:.78rem;color:var(--mut)}
+#toast{position:fixed;bottom:16px;right:16px;padding:10px 14px;border-radius:9px;background:#192334;border:1px solid var(--line);font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .2s;max-width:340px;z-index:20}
+#toast.show{opacity:1}
+#toast.ok{border-color:var(--ok);color:var(--ok)}
+#toast.err{border-color:var(--err);color:var(--err)}
+.hint{font-size:.8rem;color:var(--mut);margin:4px 0 10px}
+.bar{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand"><span id="dot" class="dot"></span>EchoMuse Companion</div>
+    <div class="auth">
+      <input id="pin" type="password" placeholder="6-digit PIN or Bearer key" autocomplete="off" style="width:210px">
+      <button id="btnConn" type="button">Connect</button>
+      <button id="btnOut" type="button" class="sec" style="display:none">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button class="tab act" data-tab="display">Display &amp; Skins</button>
+  <button class="tab" data-tab="ha">Home Assistant</button>
+  <button class="tab" data-tab="media">Weather &amp; Radios</button>
+  <button class="tab" data-tab="photos">Photo Frame</button>
+  <button class="tab" data-tab="backup">Backup</button>
+</nav>
+
+<main class="wrap">
+  <section id="p-display" class="panel act">
+    <h2>Display &amp; Skins</h2>
+    <div class="grid">
+      <div class="field"><label for="clockStyle">Active Clock Style</label><select id="clockStyle"></select></div>
+      <div class="field"><label for="clockSkin">Color Skin</label><select id="clockSkin"></select></div>
+      <div class="field"><label for="appLanguage">Language</label>
+        <select id="appLanguage">
+          <option value="">System Default</option>
+          <option value="es">Espa&#241;ol</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </div>
+    <h3>Enabled Clock Styles (swipe cycle)</h3>
+    <div class="hint">Leave all unchecked to allow cycling through all 17 styles.</div>
+    <div id="enabledStyles" class="checks"></div>
+    <h3>Behavior</h3>
+    <div class="grid">
+      <label class="sw"><span>Tap Anywhere to Talk</span><input id="tapAnywhereToTalk" type="checkbox"></label>
+      <label class="sw"><span>Analog Sweep Seconds</span><input id="analogSweepSeconds" type="checkbox"></label>
+      <label class="sw"><span>Auto Night Light</span><input id="autoNightLight" type="checkbox"></label>
+      <label class="sw"><span>Quick Actions Drawer</span><input id="quickActionsEnabled" type="checkbox"></label>
+      <label class="sw"><span>Morning Briefing</span><input id="morningBriefingEnabled" type="checkbox"></label>
+    </div>
+    <div class="bar"><button id="saveDisplay" type="button">Save Display</button></div>
+  </section>
+
+  <section id="p-ha" class="panel">
+    <h2>Home Assistant</h2>
+    <div class="grid">
+      <div class="field"><label for="haUrl">Home Assistant URL</label><input id="haUrl" type="url" placeholder="http://homeassistant.local:8123"></div>
+      <div class="field"><label for="haToken">Long-Lived Access Token (write-only)</label><input id="haToken" type="password" placeholder="Paste token" autocomplete="off"></div>
+    </div>
+    <div class="grid" style="margin-bottom:12px">
+      <label class="sw"><span>Enable HA Voice Actions</span><input id="haActionsEnabled" type="checkbox"></label>
+      <label class="sw"><span>Enable HA Event Stream</span><input id="haEventsEnabled" type="checkbox"></label>
+    </div>
+    <div class="grid">
+      <div class="field"><label for="haWeatherEntity">Weather Entity</label><input id="haWeatherEntity" list="weatherList" placeholder="weather.forecast_home"><datalist id="weatherList"></datalist></div>
+      <div class="field"><label for="haMediaEntity">Media Player Entity</label><input id="haMediaEntity" list="mediaList" placeholder="media_player.living_room"><datalist id="mediaList"></datalist></div>
+    </div>
+    <h3>Entity Discovery &amp; Quick Controls</h3>
+    <div class="row">
+      <button id="btnDiscover" type="button" class="sec">Discover Entities</button>
+      <input id="haFilter" type="search" placeholder="Filter entities..." style="flex:1;min-width:180px">
+    </div>
+    <div id="haList" class="list"></div>
+    <div class="bar"><button id="saveHa" type="button">Save Home Assistant</button></div>
+  </section>
+
+  <section id="p-media" class="panel">
+    <h2>Weather &amp; Radios</h2>
+    <h3>Weather (Open-Meteo)</h3>
+    <div class="grid" style="margin-bottom:10px">
+      <label class="sw"><span>Use Home Assistant Location</span><input id="weatherUseHaLocation" type="checkbox"></label>
+      <div class="sw"><span>Selected City</span><strong id="citySummary">--</strong></div>
+    </div>
+    <div class="row">
+      <input id="cityQ" type="search" placeholder="Search city (e.g. Vigo, Madrid)..." style="flex:1;min-width:180px">
+      <button id="btnCity" type="button" class="sec">Search City</button>
+    </div>
+    <div id="cityRes" class="list"></div>
+
+    <h3>Custom Radio Stations</h3>
+    <div class="row" style="margin-bottom:8px">
+      <input id="radName" placeholder="Station name" style="flex:1;min-width:140px">
+      <input id="radUrl" type="url" placeholder="https://stream-url..." style="flex:2;min-width:200px">
+      <button id="btnRadManual" type="button" class="sec">+ Add</button>
+    </div>
+    <div id="radSaved" class="list"></div>
+
+    <h3>Radio Browser Search</h3>
+    <div class="row">
+      <input id="radQ" type="search" placeholder="Search Radio Browser..." style="flex:1;min-width:180px">
+      <button id="btnRadSearch" type="button" class="sec">Search Stations</button>
+    </div>
+    <div id="radRes" class="list"></div>
+    <div class="bar"><button id="saveMedia" type="button">Save Weather &amp; Radios</button></div>
+  </section>
+
+  <section id="p-photos" class="panel">
+    <h2>Photo Frame (960&#215;480)</h2>
+    <div class="hint">Images are resized on your device to 960&#215;480 (&lt; 180 KB) before upload. Up to 20 photos.</div>
+    <div class="row">
+      <input id="photoFile" type="file" accept="image/*">
+      <button id="btnUpload" type="button">Upload Photo</button>
+      <button id="btnRefPhotos" type="button" class="sec">Refresh</button>
+    </div>
+    <div id="photoGrid" class="photos"></div>
+  </section>
+
+  <section id="p-backup" class="panel">
+    <h2>Backup &amp; Restore</h2>
+    <div class="hint">Export settings to JSON or restore from a previous backup file.</div>
+    <div class="row" style="margin-bottom:16px">
+      <button id="btnExport" type="button">Download JSON Backup</button>
+    </div>
+    <div class="row">
+      <input id="backupFile" type="file" accept="application/json,.json">
+      <button id="btnImport" type="button" class="sec">Upload &amp; Restore</button>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+const STYLES=["MUSE_HUB","DASHBOARD","OVERLAP","FLIP","ANALOG","LCARS_PRO","NIGHT_RED","USAGE_METERS","VU_METER","NIXIE","SPLIT_FLAP","SOLAR_HORIZON","WORD_CLOCK","PIXEL_MATRIX","EDITORIAL","PHOTO_FRAME","MUSE_STAGE"];
+const SKINS=["OBSIDIAN","SYNTHWAVE","LINEN","PAPER","PRAIRIE","LCARS","NIGHT_RED","BRAUN_DARK","BRAUN_LIGHT","MCINTOSH","NIXIE_AMBER","VFD_TEAL","TERMINAL_CRT","NORDIC","TOKYO_NIGHT"];
+const $=id=>document.getElementById(id);
+const S={cfg:{},ha:[],radios:[],quick:new Set(),urls:[]};
+
+const toast=(m,t="")=>{const el=$("toast");el.textContent=m;el.className="show "+t;clearTimeout(el._t);el._t=setTimeout(()=>el.className="",3000);};
+const pin=()=>sessionStorage.getItem("echomuse_pin")||"";
+const setConnected=ok=>{$("dot").className="dot"+(ok?" on":"");$("btnOut").style.display=ok?"":"none";};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path,opt={}){
+  const k=pin();
+  if(!k){toast("Enter PIN or Bearer key first","err");throw new Error("no_pin");}
+  const headers=Object.assign({"Authorization":"Bearer "+k},opt.headers||{});
+  const res=await fetch(path,Object.assign({},opt,{headers}));
+  if(res.status===401||res.status===403){setConnected(false);toast("Unauthorized — check PIN/key","err");throw new Error("auth");}
+  if(!res.ok){let e="HTTP "+res.status;try{const j=await res.json();if(j.error)e+=": "+j.error;}catch{}toast(e,"err");throw new Error(e);}
+  return res;
+}
+
+function initStatic(){
+  $("clockStyle").innerHTML=STYLES.map(s=>`<option value="${s}">${s.replace(/_/g," ")}</option>`).join("");
+  $("clockSkin").innerHTML=SKINS.map(s=>`<option value="${s}">${s.replace(/_/g," ")}</option>`).join("");
+  $("enabledStyles").innerHTML=STYLES.map(s=>`<label class="chk"><input type="checkbox" value="${s}"><span>${s.replace(/_/g," ")}</span></label>`).join("");
+  $("tabs").addEventListener("click",e=>{
+    const b=e.target.closest(".tab");if(!b)return;
+    document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("act",x===b));
+    document.querySelectorAll(".panel").forEach(x=>x.classList.toggle("act",x.id==="p-"+b.dataset.tab));
+    if(b.dataset.tab==="photos"&&pin())loadPhotos();
+  });
+}
+
+function applyConfig(c){
+  S.cfg=c||{};
+  $("clockStyle").value=c.clockStyle||"DASHBOARD";
+  $("clockSkin").value=c.clockSkin||"OBSIDIAN";
+  $("appLanguage").value=c.appLanguage||"";
+  const en=new Set(Array.isArray(c.enabledClockStyles)?c.enabledClockStyles:[]);
+  $("enabledStyles").querySelectorAll("input").forEach(i=>i.checked=en.has(i.value));
+  ["tapAnywhereToTalk","analogSweepSeconds","autoNightLight","quickActionsEnabled","morningBriefingEnabled","haActionsEnabled","haEventsEnabled","weatherUseHaLocation"].forEach(k=>{
+    if($(k))$(k).checked=!!c[k];
+  });
+  $("haUrl").value=c.haUrl||"";
+  $("haToken").value="";
+  $("haToken").placeholder=c.hasHaToken?"Saved (leave blank to keep)":"Long-lived access token";
+  $("haWeatherEntity").value=c.haWeatherEntity||"";
+  $("haMediaEntity").value=c.haMediaEntity||"";
+  S.quick=new Set(Array.isArray(c.haQuickEntities)?c.haQuickEntities:[]);
+  renderHa();
+  const lat=c.weatherLat??0,lon=c.weatherLon??0;
+  $("citySummary").textContent=`${c.weatherCityName||"--"} (${Number(lat).toFixed(2)}, ${Number(lon).toFixed(2)})`;
+  S.radios=[];
+  try{
+    const raw=c.customRadioStationsJson;
+    const arr=Array.isArray(raw)?raw:(raw?JSON.parse(raw):[]);
+    if(Array.isArray(arr))S.radios=arr.filter(x=>x&&x.name&&x.url);
+  }catch{}
+  renderSavedRadios();
+}
+
+async function loadConfig(){
+  const res=await api("/api/config");
+  const c=await res.json();
+  setConnected(true);
+  applyConfig(c);
+  toast("Connected","ok");
+}
+
+async function savePatch(patch){
+  const res=await api("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
+  applyConfig(await res.json());
+  toast("Saved","ok");
+}
+
+function renderHa(){
+  const q=($("haFilter").value||"").trim().toLowerCase();
+  const wl=$("weatherList"),ml=$("mediaList");
+  const wOpts=[],mOpts=[];
+  const items=S.ha.filter(e=>{
+    const id=(e.entity_id||e.entityId||"");
+    if(id.startsWith("weather."))wOpts.push(id);
+    if(id.startsWith("media_player."))mOpts.push(id);
+    const fn=(e.friendly_name||e.friendlyName||e.name||"");
+    return !q||id.toLowerCase().includes(q)||fn.toLowerCase().includes(q);
+  });
+  if(S.ha.length){
+    wl.innerHTML=wOpts.map(x=>`<option value="${esc(x)}">`).join("");
+    ml.innerHTML=mOpts.map(x=>`<option value="${esc(x)}">`).join("");
+  }
+  const el=$("haList");
+  if(!S.ha.length){
+    el.innerHTML=S.quick.size?[...S.quick].map(id=>`<div class="item"><div><strong>${esc(id)}</strong></div><button class="del" data-rq="${esc(id)}">&#10005;</button></div>`).join(""):`<div class="hint">Click "Discover Entities" to load entities from Home Assistant.</div>`;
+    return;
+  }
+  el.innerHTML=items.slice(0,150).map(e=>{
+    const id=e.entity_id||e.entityId||"";
+    const fn=e.friendly_name||e.friendlyName||e.name||id;
+    const st=e.state??"";
+    const chk=S.quick.has(id)?"checked":"";
+    return `<label class="item"><div class="row"><input type="checkbox" data-qe="${esc(id)}" ${chk}><div><strong>${esc(fn)}</strong><small>${esc(id)} &middot; ${esc(st)}</small></div></div></label>`;
+  }).join("");
+}
+
+function renderSavedRadios(){
+  const el=$("radSaved");
+  if(!S.radios.length){el.innerHTML=`<div class="hint">No custom stations added yet.</div>`;return;}
+  el.innerHTML=S.radios.map((r,i)=>`<div class="item"><div><strong>${esc(r.name)}</strong><small>${esc(r.url)}${r.country?" &middot; "+esc(r.country):""}</small></div><button class="del" data-rdel="${i}">&#10005; Remove</button></div>`).join("");
+}
+
+async function loadPhotos(){
+  S.urls.forEach(u=>URL.revokeObjectURL(u));S.urls=[];
+  const res=await api("/api/photos");
+  const list=await res.json();
+  const g=$("photoGrid");
+  if(!list.length){g.innerHTML=`<div class="hint">No photos uploaded yet.</div>`;return;}
+  g.innerHTML="";
+  for(const p of list){
+    const card=document.createElement("div");card.className="pcard";
+    const img=document.createElement("img");img.alt=p.name;
+    const meta=document.createElement("div");meta.className="meta";
+    meta.innerHTML=`<span>${esc(p.name)} (${Math.round((p.size||0)/1024)} KB)</span><button class="del">Delete</button>`;
+    meta.querySelector("button").onclick=async()=>{
+      await api("/api/photos/"+encodeURIComponent(p.name),{method:"DELETE"});
+      toast("Photo deleted","ok");loadPhotos();
+    };
+    card.append(img,meta);g.append(card);
+    api(p.url||("/api/photos/"+encodeURIComponent(p.name))).then(r=>r.blob()).then(b=>{
+      const u=URL.createObjectURL(b);S.urls.push(u);img.src=u;
+    }).catch(()=>{});
+  }
+}
+
+async function resizeTo960x480(file){
+  const bmp=await createImageBitmap(file);
+  const cw=960,ch=480,c=document.createElement("canvas");
+  c.width=cw;c.height=ch;
+  const ctx=c.getContext("2d");
+  const sr=bmp.width/bmp.height,dr=cw/ch;
+  let sx=0,sy=0,sw=bmp.width,sh=bmp.height;
+  if(sr>dr){sw=bmp.height*dr;sx=(bmp.width-sw)/2;}else{sh=bmp.width/dr;sy=(bmp.height-sh)/2;}
+  ctx.drawImage(bmp,sx,sy,sw,sh,0,0,cw,ch);
+  bmp.close();
+  const toBlob=(type,q)=>new Promise(r=>c.toBlob(r,type,q));
+  for(const q of [0.82,0.72,0.62,0.5,0.4]){
+    const b=await toBlob("image/webp",q)||await toBlob("image/jpeg",q);
+    if(b&&b.size<=180*1024)return b;
+  }
+  return await toBlob("image/jpeg",0.35);
+}
+
+initStatic();
+if(pin()){$("pin").value=pin();loadConfig().catch(()=>{});}
+
+$("btnConn").onclick=()=>{
+  const v=$("pin").value.trim();if(!v)return toast("Enter PIN or key","err");
+  sessionStorage.setItem("echomuse_pin",v);loadConfig().catch(()=>{});
+};
+$("pin").addEventListener("keydown",e=>{if(e.key==="Enter")$("btnConn").click();});
+$("btnOut").onclick=()=>{sessionStorage.removeItem("echomuse_pin");$("pin").value="";setConnected(false);toast("Signed out");};
+
+$("saveDisplay").onclick=()=>{
+  const enabled=[...$("enabledStyles").querySelectorAll("input:checked")].map(i=>i.value);
+  savePatch({
+    clockStyle:$("clockStyle").value,
+    clockSkin:$("clockSkin").value,
+    appLanguage:$("appLanguage").value,
+    enabledClockStyles:enabled,
+    tapAnywhereToTalk:$("tapAnywhereToTalk").checked,
+    analogSweepSeconds:$("analogSweepSeconds").checked,
+    autoNightLight:$("autoNightLight").checked,
+    quickActionsEnabled:$("quickActionsEnabled").checked,
+    morningBriefingEnabled:$("morningBriefingEnabled").checked,
+  });
+};
+
+$("btnDiscover").onclick=async()=>{
+  toast("Discovering entities...");
+  const res=await api("/api/ha/discover");
+  S.ha=await res.json();
+  renderHa();
+  toast(`Found ${S.ha.length} entities`,"ok");
+};
+$("haFilter").oninput=renderHa;
+$("haList").addEventListener("change",e=>{
+  const id=e.target.dataset.qe;if(!id)return;
+  if(e.target.checked)S.quick.add(id);else S.quick.delete(id);
+});
+$("haList").addEventListener("click",e=>{
+  const id=e.target.dataset.rq;if(!id)return;
+  S.quick.delete(id);renderHa();
+});
+$("saveHa").onclick=()=>{
+  const p={
+    haUrl:$("haUrl").value.trim(),
+    haActionsEnabled:$("haActionsEnabled").checked,
+    haEventsEnabled:$("haEventsEnabled").checked,
+    haWeatherEntity:$("haWeatherEntity").value.trim(),
+    haMediaEntity:$("haMediaEntity").value.trim(),
+    haQuickEntities:[...S.quick],
+  };
+  const tok=$("haToken").value.trim();
+  if(tok)p.haToken=tok;
+  savePatch(p);
+};
+
+$("btnCity").onclick=async()=>{
+  const q=$("cityQ").value.trim();if(!q)return;
+  const res=await api("/api/weather/search?q="+encodeURIComponent(q));
+  const list=await res.json();
+  const el=$("cityRes");
+  if(!list.length){el.innerHTML=`<div class="hint">No cities found.</div>`;return;}
+  el.innerHTML=list.map((c,i)=>`<div class="item"><div><strong>${esc(c.name)}</strong><small>${esc([c.admin1,c.country].filter(Boolean).join(", "))} (${Number(c.latitude??c.lat).toFixed(2)}, ${Number(c.longitude??c.lon).toFixed(2)})</small></div><button class="sec" data-ci="${i}">Select</button></div>`).join("");
+  el.onclick=e=>{
+    const idx=e.target.dataset.ci;if(idx===undefined)return;
+    const c=list[Number(idx)];
+    S.cfg.weatherCityName=c.name;S.cfg.weatherLat=c.latitude??c.lat;S.cfg.weatherLon=c.longitude??c.lon;
+    $("citySummary").textContent=`${c.name} (${Number(S.cfg.weatherLat).toFixed(2)}, ${Number(S.cfg.weatherLon).toFixed(2)})`;
+    el.innerHTML="";toast("City selected — click Save","ok");
+  };
+};
+
+$("btnRadManual").onclick=()=>{
+  const name=$("radName").value.trim(),url=$("radUrl").value.trim();
+  if(!name||!/^https?:\/\//i.test(url))return toast("Enter valid name and http(s) URL","err");
+  S.radios.push({name,url,country:"",tags:"",bitrate:0});
+  $("radName").value="";$("radUrl").value="";renderSavedRadios();
+};
+$("radSaved").onclick=e=>{
+  const i=e.target.dataset.rdel;if(i===undefined)return;
+  S.radios.splice(Number(i),1);renderSavedRadios();
+};
+$("btnRadSearch").onclick=async()=>{
+  const q=$("radQ").value.trim();if(!q)return;
+  const res=await api("/api/radio/search?q="+encodeURIComponent(q));
+  const list=await res.json();
+  const el=$("radRes");
+  if(!list.length){el.innerHTML=`<div class="hint">No stations found.</div>`;return;}
+  el.innerHTML=list.map((r,i)=>`<div class="item"><div><strong>${esc(r.name)}</strong><small>${esc(r.country||"")} ${r.bitrate?r.bitrate+" kbps":""}</small></div><button class="sec" data-ri="${i}">+ Add</button></div>`).join("");
+  el.onclick=e=>{
+    const idx=e.target.dataset.ri;if(idx===undefined)return;
+    const r=list[Number(idx)];
+    if(!S.radios.some(x=>x.url===r.url))S.radios.push({name:r.name,url:r.url,country:r.country||"",tags:r.tags||"",bitrate:r.bitrate||0});
+    renderSavedRadios();toast("Added "+r.name,"ok");
+  };
+};
+$("saveMedia").onclick=()=>savePatch({
+  weatherUseHaLocation:$("weatherUseHaLocation").checked,
+  weatherCityName:S.cfg.weatherCityName||"Vigo",
+  weatherLat:S.cfg.weatherLat??42.2406,
+  weatherLon:S.cfg.weatherLon??-8.7207,
+  customRadioStationsJson:JSON.stringify(S.radios),
+});
+
+$("btnUpload").onclick=async()=>{
+  const f=$("photoFile").files[0];if(!f)return toast("Choose an image first","err");
+  try{
+    const blob=await resizeTo960x480(f);
+    if(!blob||blob.size>256*1024)return toast("Image too large after compression","err");
+    await api("/api/photos",{method:"POST",headers:{"Content-Type":blob.type||"image/jpeg"},body:blob});
+    $("photoFile").value="";toast("Photo uploaded","ok");loadPhotos();
+  }catch(e){if(e.message!=="auth"&&e.message!=="no_pin")toast("Upload failed","err");}
+};
+$("btnRefPhotos").onclick=()=>loadPhotos().catch(()=>{});
+
+$("btnExport").onclick=async()=>{
+  const res=await api("/api/backup");
+  const blob=new Blob([await res.text()],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="echomuse-backup.json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast("Backup downloaded","ok");
+};
+$("btnImport").onclick=async()=>{
+  const f=$("backupFile").files[0];if(!f)return toast("Select a JSON backup file","err");
+  const text=await f.text();
+  await api("/api/backup",{method:"POST",headers:{"Content-Type":"application/json"},body:text});
+  $("backupFile").value="";toast("Backup restored","ok");loadConfig();
+};
+})();
+</script>
+</body>
+</html>
