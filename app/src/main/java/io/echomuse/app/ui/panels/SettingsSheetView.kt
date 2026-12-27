@@ -531,6 +531,9 @@ class SettingsSheetView(
         callCard.addView(toggleRow(context.getString(R.string.settings_toggle_allow_calls), cfg.allowMuseCalls) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(allowMuseCalls = checked))
         })
+        callCard.addView(toggleRow(context.getString(R.string.settings_toggle_morning_briefing), cfg.morningBriefingEnabled) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(morningBriefingEnabled = checked))
+        })
 
         val testRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -568,6 +571,13 @@ class SettingsSheetView(
                         false,
                     )
                 }
+            },
+        )
+        testRow.addView(spacer(10))
+        testRow.addView(
+            chipButton(context.getString(R.string.settings_btn_test_briefing), active = false) {
+                onClose()
+                EchoMuseRuntime.showMorningBriefingCard()
             },
         )
         callCard.addView(android.widget.HorizontalScrollView(context).apply {

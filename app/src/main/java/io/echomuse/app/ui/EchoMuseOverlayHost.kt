@@ -273,8 +273,16 @@ internal class EchoMuseOverlayHost(
             }
         }
         cardView.onButtonClick = { cardId, buttonId ->
-            EchoMuseRuntime.extendedCommands.onCardButtonClicked(cardId, buttonId)
             EchoMuseRuntime.extendedCommands.dismissActiveCard()
+            when (buttonId) {
+                "briefing_muse" -> EchoMuseRuntime.startVoiceCall()
+                "briefing_radio" -> {
+                    defaultRadios.firstOrNull()?.let { st ->
+                        RadioStreamPlayer.play(context, st.url, st.name)
+                    }
+                }
+                else -> EchoMuseRuntime.extendedCommands.onCardButtonClicked(cardId, buttonId)
+            }
         }
         cardView.onDismiss = { EchoMuseRuntime.extendedCommands.dismissActiveCard() }
         focusPanelView.onStartFocus = { mins, breakMins ->

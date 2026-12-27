@@ -23,6 +23,7 @@ data class EchoMuseConfig(
     val clockSkin: String = "OBSIDIAN",
     val kioskLauncherEnabled: Boolean = false,
     val appLanguage: String = "",
+    val morningBriefingEnabled: Boolean = true,
 )
 
 object IntegrationSettings {
@@ -45,6 +46,7 @@ object IntegrationSettings {
     private const val KEY_CLOCK_SKIN = "clock_skin"
     private const val KEY_KIOSK_LAUNCHER_ENABLED = "kiosk_launcher_enabled"
     private const val KEY_APP_LANGUAGE = "app_language"
+    private const val KEY_MORNING_BRIEFING_ENABLED = "morning_briefing_enabled"
 
     private val lock = Any()
     @Volatile private var cached: EchoMuseConfig? = null
@@ -81,6 +83,7 @@ object IntegrationSettings {
             appLanguage = io.echomuse.app.service.AppLocale.normalize(
                 prefs.getString(KEY_APP_LANGUAGE, defaults.appLanguage),
             ),
+            morningBriefingEnabled = prefs.getBoolean(KEY_MORNING_BRIEFING_ENABLED, defaults.morningBriefingEnabled),
         )
         cached = loaded
         _configFlow.value = loaded
@@ -119,6 +122,7 @@ object IntegrationSettings {
             .putString(KEY_CLOCK_SKIN, normalized.clockSkin)
             .putBoolean(KEY_KIOSK_LAUNCHER_ENABLED, normalized.kioskLauncherEnabled)
             .putString(KEY_APP_LANGUAGE, normalized.appLanguage)
+            .putBoolean(KEY_MORNING_BRIEFING_ENABLED, normalized.morningBriefingEnabled)
             .apply()
         cached = normalized
         _configFlow.value = normalized

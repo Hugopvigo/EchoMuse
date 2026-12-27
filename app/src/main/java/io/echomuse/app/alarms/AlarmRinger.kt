@@ -35,6 +35,7 @@ object AlarmRinger {
     val isRinging: Boolean get() = _ringingFlow.value.isNotEmpty()
 
     @Volatile var onStopped: (() -> Unit)? = null
+    @Volatile var onDismissed: ((List<Alarm>) -> Unit)? = null
 
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -98,8 +99,17 @@ object AlarmRinger {
     }
 
     fun stop(context: Context): Boolean {
-        val stopped = synchronized(lock) { stopLocked() }
-        if (stopped) onStopped?.invoke()
+        val dismissed: List<Alarm>
+        val stopped = synchronized(lock) {
+            dismissed = _ringingFlow.value
+            stopLocked()
+        }
+        if (stopped) {
+            onStopped?.invoke()
+            if (dismissed.isNotEmpty()) {
+                onDismissed?.invoke(dismissed)
+            }
+        }
         return stopped
     }
 

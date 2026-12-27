@@ -43,6 +43,11 @@ internal class ExtendedCommandRouter(
     private val _activeCardFlow = MutableStateFlow<DisplayCard?>(null)
     val activeCardFlow: StateFlow<DisplayCard?> = _activeCardFlow.asStateFlow()
 
+    fun showLocalCard(card: DisplayCard) {
+        LastCardStore.keep(card)
+        _activeCardFlow.value = card
+    }
+
     fun dismissActiveCard() {
         _activeCardFlow.value = null
     }

@@ -366,4 +366,13 @@
     <string name="focus_resume">Reanudar</string>
     <string name="focus_take_break">Descanso 5m</string>
     <string name="focus_stop">Detener</string>
+
+    <!-- Briefing matutino -->
+    <string name="settings_toggle_morning_briefing">Mostrar briefing matutino al detener una alarma</string>
+    <string name="settings_btn_test_briefing">☀ Probar briefing</string>
+    <string name="briefing_title">☀️ Buenos días</string>
+    <string name="briefing_weather_line">Tiempo: %1$s (%2$s)</string>
+    <string name="briefing_prompt">Toca Briefing con Muse para escuchar tus tareas, podcasts y el plan del día.</string>
+    <string name="briefing_btn_muse">🎙 Briefing con Muse</string>
+    <string name="briefing_btn_radio">📻 Poner Radio</string>
 </resources>

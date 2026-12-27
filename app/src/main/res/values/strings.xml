@@ -367,4 +367,13 @@
     <string name="focus_resume">Resume</string>
     <string name="focus_take_break">Break 5m</string>
     <string name="focus_stop">Stop</string>
+
+    <!-- Morning Briefing -->
+    <string name="settings_toggle_morning_briefing">Morning briefing card when stopping an alarm</string>
+    <string name="settings_btn_test_briefing">☀ Test briefing</string>
+    <string name="briefing_title">☀️ Good morning</string>
+    <string name="briefing_weather_line">Weather: %1$s (%2$s)</string>
+    <string name="briefing_prompt">Tap Muse Briefing to hear your tasks, podcasts, and plan for the day.</string>
+    <string name="briefing_btn_muse">🎙 Muse Briefing</string>
+    <string name="briefing_btn_radio">📻 Play Radio</string>
 </resources>

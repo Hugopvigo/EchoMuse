@@ -344,6 +344,49 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         ensureBackgroundLoops()
     }
 
+    fun showMorningBriefingCard(alarmLabel: String = "") {
+        val ctx = appContext ?: return
+        val meteo = openMeteo.forecastFlow.value
+        val haWeather = haClient?.weatherFlow?.value
+        val tempStr = haWeather?.temperature?.takeIf { it.isNotBlank() }?.let { "$it${haWeather.unit}" }
+            ?: meteo.currentTemp?.let { "${it}°C" }
+            ?: ""
+        val condStr = meteo.currentCondition.ifBlank { haWeather?.state.orEmpty() }
+        val lines = mutableListOf<String>()
+        if (tempStr.isNotBlank()) {
+            lines.add(
+                if (condStr.isNotBlank()) {
+                    ctx.getString(R.string.briefing_weather_line, tempStr, condStr)
+                } else {
+                    tempStr
+                },
+            )
+        }
+        if (meteo.todayMax != null && meteo.todayMin != null) {
+            lines.add(ctx.getString(R.string.standby_high_low, meteo.todayMax, meteo.todayMin))
+        }
+        lines.add(ctx.getString(R.string.briefing_prompt))
+
+        val baseTitle = ctx.getString(R.string.briefing_title)
+        val title = if (alarmLabel.isNotBlank() && !alarmLabel.equals(ctx.getString(R.string.alarm_default_label), true)) {
+            "$baseTitle · $alarmLabel"
+        } else {
+            baseTitle
+        }
+        val card = io.echomuse.app.ui.panels.DisplayCard(
+            id = "morning-briefing-${System.currentTimeMillis()}",
+            title = title,
+            text = lines.joinToString("\n\n"),
+            buttons = listOf(
+                io.echomuse.app.ui.panels.CardButton("briefing_muse", ctx.getString(R.string.briefing_btn_muse)),
+                io.echomuse.app.ui.panels.CardButton("briefing_radio", ctx.getString(R.string.briefing_btn_radio)),
+            ),
+            expiresAtElapsedMs = SystemClock.elapsedRealtime() + 10 * 60_000L,
+        )
+        extendedCommands.showLocalCard(card)
+        wakeDisplayAndBringToFront()
+    }
+
     fun refreshLocale(context: Context) {
         synchronized(this) {
             appContext = AppLocale.localizedContext(context)
@@ -368,6 +411,16 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         AlarmRinger.onStopped = {
             if (!isCallActive && IncomingCallController.ringingFlow.value == null) {
                 RadioStreamPlayer.resumeAfterVoice()
+            }
+        }
+        AlarmRinger.onDismissed = { dismissed ->
+            val nowMs = System.currentTimeMillis()
+            dismissed.forEach { alarm ->
+                eventStore.emit("alarm.dismissed", alarm.describe(nowMs), requestForward = true)
+            }
+            val morningAlarm = dismissed.firstOrNull { !it.isTimer }
+            if (morningAlarm != null && IntegrationSettings.load(ctx).morningBriefingEnabled) {
+                showMorningBriefingCard(morningAlarm.label)
             }
         }
         AlarmScheduler.init(ctx)
