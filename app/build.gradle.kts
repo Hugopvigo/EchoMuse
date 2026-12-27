@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
@@ -12,8 +14,8 @@ android {
         applicationId = "io.echomuse.app"
         minSdk = 30
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 2
+        versionName = "1.0.0"
         resourceConfigurations += listOf("en", "es")
         buildConfigField("String", "MUSE_GADGET_SDK_VERSION", "\"$museGadgetSdkVersion\"")
     }
@@ -27,8 +29,27 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    val keystorePropsFile = rootProject.file("keystore/keystore.properties")
+    val hasReleaseKeystore = keystorePropsFile.isFile
+    if (hasReleaseKeystore) {
+        val ksProps = Properties().apply {
+            keystorePropsFile.inputStream().use { load(it) }
+        }
+        signingConfigs {
+            create("release") {
+                storeFile = rootProject.file("keystore/${ksProps.getProperty("storeFile")}")
+                storePassword = ksProps.getProperty("storePassword")
+                keyAlias = ksProps.getProperty("keyAlias")
+                keyPassword = ksProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
