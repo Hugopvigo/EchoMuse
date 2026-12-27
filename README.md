@@ -1,0 +1,100 @@
+<p align="center">
+  <img src="docs/images/echomuse-hero.webp" alt="EchoMuse — Compañero de voz Muse AI para Amazon Echo Show 5" width="100%">
+</p>
+
+<p align="center">
+  <b>Dale una segunda vida a tu Amazon Echo Show 5 convirtiéndolo en tu pantalla inteligente con Muse AI.</b><br>
+  Voz en tiempo real con "Hey Muse", relojes ambientales, despertador Sunrise offline, radio y control de Home Assistant en menos de 35 MB de RAM.
+</p>
+
+<p align="center">
+  <img alt="dispositivo" src="https://img.shields.io/badge/Echo%20Show%205-960%C3%97480-58e4d3?style=flat-square&labelColor=1a1a1e">
+  <img alt="android" src="https://img.shields.io/badge/Android-11%2B-8E8E93?style=flat-square&labelColor=1a1a1e">
+  <img alt="idiomas" src="https://img.shields.io/badge/idiomas-ES%20%7C%20EN-8E8E93?style=flat-square&labelColor=1a1a1e">
+  <img alt="licencia" src="https://img.shields.io/badge/licencia-MIT-8E8E93?style=flat-square&labelColor=1a1a1e">
+  <img alt="version" src="https://img.shields.io/badge/versi%C3%B3n-0.2.0-8E8E93?style=flat-square&labelColor=1a1a1e">
+</p>
+
+---
+
+## Qué es EchoMuse
+
+**EchoMuse** es una app Android pensada específicamente para aprovechar un **Amazon Echo Show 5** (con LineageOS / Android 11) como pantalla de escritorio, mesilla de noche o cocina sin depender de los servicios de Amazon.
+
+Está diseñada desde cero para hardware modesto (**1 GB de RAM** y pantalla panorámica de **960×480**), así que arranca rápido, apenas consume memoria y funciona igual de fluida las 24 horas del día.
+
+| | |
+|---|---|
+| ![Muse Hub en Echo Show 5](docs/images/screenshots/clock-muse-hub.webp) | ![Llamada de voz con Muse](docs/images/screenshots/call-voice-lights-off.webp) |
+| **Muse Hub:** reloj, previsión de 7 días y tu avatar de Muse siempre a la vista. | **Voz en tiempo real:** di *"Hey Muse"* o toca la pantalla para hablar con subtítulos en directo. |
+
+---
+
+## Qué hace
+
+| | |
+|---|---|
+| ![Reloj Flip](docs/images/screenshots/clock-flip.webp) | ![Reloj Analógico](docs/images/screenshots/clock-analog.webp) |
+| **Flip:** estilo clásico de paletas con fecha y tiempo. | **Analógico:** esfera minimalista con estado de escucha y temperatura. |
+
+| | |
+|---|---|
+| ![Reloj Overlap](docs/images/screenshots/clock-overlap.webp) | ![Modo noche rojo](docs/images/screenshots/clock-night-red.webp) |
+| **Overlap:** números grandes legibles desde el otro lado de la habitación. | **Night Red:** modo nocturno rojo automático con el sensor de luz para la mesilla. |
+
+| | |
+|---|---|
+| ![Control domótico por voz](docs/images/screenshots/call-voice-ha-confirm.webp) | ![Calibración de Hey Muse](docs/images/screenshots/wake-sensitivity-tuner.webp) |
+| **Home Assistant por voz y toque:** enciende o apaga luces sin sacar el móvil. | **Calibración de voz:** ajusta la sensibilidad de *"Hey Muse"* con prueba visual de 3 segundos. |
+
+| | |
+|---|---|
+| ![Ajustes de pantalla](docs/images/screenshots/settings-display.webp) | ![Ajustes de alarmas](docs/images/screenshots/settings-alarms.webp) |
+| **Personalizable:** elige idioma (ES/EN), esfera, tema de color y modo Kiosk. | **Alarmas y temporizadores:** despertador offline con amanecer progresivo (*Sunrise*). |
+
+- **Voz en directo con Muse** — activación manos libres con *"Hey Muse"* o tocando la pantalla, subtítulos en tiempo real y soporte para múltiples chats (*Side Chats*).
+- **8 esferas de reloj y 6 temas** — *Muse Hub*, *Dashboard*, *Overlap*, *Flip*, *Analog*, *LCARS Pro*, *Night Red* y *Usage Meters*, con protección *anti burn-in* para pantallas siempre encendidas.
+- **Home Assistant integrado** — controla tus luces y enchufes desde el panel lateral rápido (*Quick Drawer*) o pídeselo directamente por voz a Muse.
+- **Despertador Sunrise offline** — alarmas y temporizadores locales que siguen sonando aunque se caiga el Wi-Fi, con amanecer progresivo 20 minutos antes y botones grandes de *Detener / Posponer*.
+- **Tiempo a 7 días** — previsión automática con **Open-Meteo** (sin necesitar clave API) o desde tu entidad de clima de Home Assistant.
+- **Radio por Internet y Now Playing** — emisoras en directo con pausa automática al hablar con Muse y controles en pantalla.
+- **Español e Inglés completos** — selector de idioma integrado en **Ajustes → Pantalla** (`Sistema / Español / English`).
+
+---
+
+## Ponerlo en marcha
+
+Necesitas un **Amazon Echo Show 5** con Android 11+ (LineageOS) y **ADB** conectado por USB o red local:
+
+```powershell
+git clone https://github.com/Hugopvigo/EchoMuse.git
+cd EchoMuse
+
+# Compilar e instalar en el Echo Show 5
+.\scripts\deploy-echomuse.ps1
+```
+
+### Configuración rápida
+
+Puedes configurar el token de Muse y Home Assistant directamente desde la pantalla del Echo Show (**⚙ Ajustes**) o desde tu PC por USB sin tener que teclear en la pantalla táctil:
+
+```powershell
+# Asistente interactivo por terminal (pide token de Muse, URL/token de Home Assistant, etc.)
+.\scripts\set-config.ps1 -Interactive -OpenPairing
+```
+
+Una vez vinculada la cuenta desde la app de **Muse**, la pantalla queda lista para usar por voz y tacto.
+
+---
+
+## Próximos pasos (en desarrollo)
+
+- **Modo Focus / Pomodoro** — bloques de 25/50 minutos en pantalla con silencio automático de llamadas entrantes.
+- **Briefing matutino con Muse** — resumen automático al apagar la alarma con tu tiempo, tareas y podcasts.
+- **Controles avanzados en el Panel rápido** — brillo de luces, escenas y más controles de Home Assistant a un toque.
+
+---
+
+## Licencia
+
+Distribuido bajo licencia **MIT**. Ver [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
