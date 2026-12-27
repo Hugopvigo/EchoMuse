@@ -89,6 +89,9 @@ internal class EchoMuseOverlayHost(
     private var currentSkin: ClockSkin = ClockSkin.OBSIDIAN
     private var showingNowPlaying = false
     private var lastState: EchoMuseUiState = EchoMuseUiState()
+    private var lastInteractionElapsedMs: Long = android.os.SystemClock.elapsedRealtime()
+    private var lastBurnInMinute: Long = -1L
+    private lateinit var toolbarView: LinearLayout
 
     private val defaultRadios = listOf(
         QuickRadioStation("RNE Radio Nacional", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r1_main.m3u8"),
@@ -152,23 +155,31 @@ internal class EchoMuseOverlayHost(
         standbyLayer.addView(metersView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         standbyLayer.addView(nowPlayingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        // Crisp dp-scaled floating toolbar in top-right of Standby
+        // Crisp dp-scaled floating toolbar in bottom-left of Standby (auto-dims after 10s for AMOLED burn-in safety)
         val d = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * d + 0.5f).toInt()
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(12), dp(16), dp(12))
-            addView(pillButton("☰ Panel") { quickDrawer.open() }.apply {
+            addView(pillButton("☰ Panel") {
+                noteUserInteraction()
+                quickDrawer.open()
+            }.apply {
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(10) }
             })
-            addView(pillButton("⚙ Ajustes") { onOpenSettings(SettingsCategory.MUSE_VOICE) })
+            addView(pillButton("⚙ Ajustes") {
+                noteUserInteraction()
+                onOpenSettings(SettingsCategory.MUSE_VOICE)
+            })
         }
+        toolbarView = bar
         standbyLayer.addView(
             bar,
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START),
         )
 
         standbyLayer.setOnTouchListener { _, ev ->
+            noteUserInteraction()
             gestureDetector.onTouchEvent(ev)
             true
         }
@@ -268,11 +279,12 @@ internal class EchoMuseOverlayHost(
     }
 
     private fun startObservers() {
-        // Clock & Sunrise tick every second only while Standby is visible
+        // Clock, Sunrise & AMOLED Anti Burn-In tick every second only while Standby is visible
         uiScope.launch {
             while (isActive) {
                 if (standbyLayer.visibility == View.VISIBLE) {
                     renderStandby()
+                    applyAntiBurnInMotion()
                 }
                 delay(1_000L)
             }
@@ -574,6 +586,55 @@ internal class EchoMuseOverlayHost(
         currentSkin = runCatching { ClockSkin.valueOf(updated.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
         setKioskLauncherEnabled(updated.kioskLauncherEnabled)
         renderStandby()
+    }
+
+    private fun noteUserInteraction() {
+        lastInteractionElapsedMs = android.os.SystemClock.elapsedRealtime()
+        if (::toolbarView.isInitialized && toolbarView.alpha < 0.99f) {
+            toolbarView.animate().alpha(1f).setDuration(200L).start()
+        }
+    }
+
+    /**
+     * AMOLED & IPS anti burn-in protection:
+     * 1) Smoothly shifts clock/meters content every 60s along a non-repeating Lissajous/triangle path (±18dp X, ±12dp Y).
+     * 2) Auto-dims the bottom toolbar to 28% opacity after 10s without touch (and 15% in night mode).
+     */
+    private fun applyAntiBurnInMotion() {
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        val idleMs = elapsed - lastInteractionElapsedMs
+        val targetAlpha = when {
+            idleMs < 10_000L -> 1f
+            lastState.nightDimEnabled -> 0.15f
+            else -> 0.28f
+        }
+        if (::toolbarView.isInitialized && kotlin.math.abs(toolbarView.alpha - targetAlpha) > 0.05f) {
+            toolbarView.animate().alpha(targetAlpha).setDuration(600L).start()
+        }
+
+        val minute = System.currentTimeMillis() / 60_000L
+        if (minute == lastBurnInMinute) return
+        lastBurnInMinute = minute
+
+        val d = context.resources.displayMetrics.density
+        // Coprime periods (11 min X, 7 min Y) so pixels don't dwell on the same coordinates
+        val phaseX = triangleWave(minute, 11) // -1f..1f
+        val phaseY = triangleWave(minute, 7)  // -1f..1f
+        val dx = phaseX * 18f * d
+        val dy = phaseY * 12f * d
+
+        clockView.animate().translationX(dx).translationY(dy).setDuration(1_400L).start()
+        metersView.animate().translationX(dx * 0.7f).translationY(dy * 0.7f).setDuration(1_400L).start()
+        if (::toolbarView.isInitialized) {
+            toolbarView.animate().translationX(dx * 0.4f).translationY(dy * 0.3f).setDuration(1_400L).start()
+        }
+    }
+
+    private fun triangleWave(step: Long, period: Int): Float {
+        val cycle = period * 2
+        val pos = ((step % cycle) + cycle).toInt() % cycle
+        val norm = if (pos <= period) pos.toFloat() / period else (cycle - pos).toFloat() / period
+        return norm * 2f - 1f
     }
 
     private fun pillButton(label: String, onClick: (TextView) -> Unit): TextView {
