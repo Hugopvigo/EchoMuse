@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EchoMuse — Compañero Muse AI para Amazon Echo Show 5</title>
+  <meta name="description" content="Dale una segunda vida a tu Amazon Echo Show 5: voz en tiempo real con Muse, 8 esferas ambientales, Home Assistant, Modo Focus/Pomodoro y despertador Sunrise offline en 2.6 MB.">
+  <meta property="og:title" content="EchoMuse — Muse AI para Amazon Echo Show 5">
+  <meta property="og:description" content="Voz en tiempo real con Hey Muse, relojes ambientales, Home Assistant, Pomodoro y despertador Sunrise offline en menos de 35 MB de RAM.">
+  <meta property="og:image" content="https://hugopvigo.github.io/EchoMuse/images/echomuse-hero.webp">
+  <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="ambient-glow ambient-glow-teal" aria-hidden="true"></div>
+  <div class="ambient-glow ambient-glow-amber" aria-hidden="true"></div>
+
+  <!-- Navigation -->
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-dot"></span>
+        <span>EchoMuse</span>
+        <span class="brand-version">v1.0.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#preview" data-i18n="nav_preview">Galería</a>
+        <a href="#features" data-i18n="nav_features">Funciones</a>
+        <a href="#videos" data-i18n="nav_videos">Vídeos</a>
+        <a href="#install" data-i18n="nav_install">Instalar</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="es">ES</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+        <a class="btn btn-sm btn-ghost" href="https://github.com/Hugopvigo/EchoMuse" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="kicker">
+            <span class="pulse-dot"></span>
+            <span data-i18n="hero_kicker">Diseñada para Amazon Echo Show 5 · Android 11+</span>
+          </div>
+          <h1 data-i18n="hero_title">Tu Echo Show 5,<br><span class="text-gradient">renacido con Muse AI.</span></h1>
+          <p class="hero-lead" data-i18n="hero_lead">
+            Convierte un Echo Show 5 con LineageOS en una pantalla inteligente rápida, privada y sin bloatware: voz en directo con <strong>"Hey Muse"</strong>, 8 esferas ambientales, Home Assistant nativo, Modo Focus/Pomodoro y despertador Sunrise offline.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="https://github.com/Hugopvigo/EchoMuse/releases/download/v1.0.0/EchoMuse-v1.0.0.apk">
+              <span data-i18n="cta_download">Descargar APK v1.0.0</span>
+              <span class="btn-meta">2.64 MB</span>
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/Hugopvigo/EchoMuse/releases/tag/v1.0.0" target="_blank" rel="noopener" data-i18n="cta_release">
+              Ver notas de versión
+            </a>
+          </div>
+
+          <div class="spec-strip">
+            <div class="spec-item">
+              <span class="spec-value">960×480</span>
+              <span class="spec-label" data-i18n="spec_screen">Pantalla nativa</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-value">4 MB</span>
+              <span class="spec-label" data-i18n="spec_ram">JVM Heap real</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-value">&lt; 1 s</span>
+              <span class="spec-label" data-i18n="spec_voice">Voz Opus 24 kHz</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-value">ES / EN</span>
+              <span class="spec-label" data-i18n="spec_lang">Idioma integrado</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-frame">
+            <img src="images/echomuse-hero.webp" alt="Amazon Echo Show 5 ejecutando EchoMuse con el avatar de Muse" width="1280" height="720" loading="eager">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Echo Show 5 Screen Preview -->
+    <section id="preview" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag" data-i18n="preview_tag">Capturas reales en hardware</span>
+          <h2 data-i18n="preview_title">Así se ve en un Echo Show 5 real</h2>
+          <p data-i18n="preview_sub">Explora las esferas de reloj, las llamadas de voz con Home Assistant y los paneles táctiles directamente sobre el marco 960×480.</p>
+        </div>
+
+        <div class="device-showcase">
+          <div class="showcase-tabs" role="tablist" aria-label="EchoMuse screens">
+            <button class="tab-pill active" role="tab" aria-selected="true" data-src="images/screenshots/clock-muse-hub.webp" data-caption-es="Muse Hub: reloj, previsión de 7 días con Open-Meteo y tu avatar de Muse." data-caption-en="Muse Hub: clock, 7-day Open-Meteo forecast, and your Muse avatar.">Muse Hub</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/call-voice-lights-off.webp" data-caption-es="Voz en tiempo real con subtítulos en directo y control de luces por Home Assistant." data-caption-en="Real-time voice with live captions and Home Assistant light control." data-i18n="tab_voice">Voz + HA</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/call-voice-ha-confirm.webp" data-caption-es="Confirmación instantánea de acciones domóticas sin tocar el móvil." data-caption-en="Instant smart home action confirmation without touching your phone." data-i18n="tab_confirm">Confirmación</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/clock-flip.webp" data-caption-es="Flip: estética clásica de paletas con fecha y temperatura." data-caption-en="Flip: classic split-flap style with date and weather.">Flip</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/clock-analog.webp" data-caption-es="Analógico: esfera limpia con estado de escucha y clima." data-caption-en="Analog: minimal dial with listening state and weather." data-i18n="tab_analog">Analógico</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/clock-overlap.webp" data-caption-es="Overlap: tipografía gigante legible desde toda la habitación." data-caption-en="Overlap: bold oversized digits readable across the room.">Overlap</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/clock-night-red.webp" data-caption-es="Night Red: modo nocturno rojo automático para la mesilla de noche." data-caption-en="Night Red: automatic low-glare red clock for your nightstand.">Night Red</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/wake-sensitivity-tuner.webp" data-caption-es="Calibrador visual de 3 segundos para ajustar el umbral de Hey Muse." data-caption-en="Visual 3-second tuner to calibrate Hey Muse wake-word sensitivity." data-i18n="tab_tuner">Calibración</button>
+            <button class="tab-pill" role="tab" aria-selected="false" data-src="images/screenshots/settings-display.webp" data-caption-es="Ajustes táctiles: idioma ES/EN, esferas, paletas y modo Kiosk." data-caption-en="Touch settings: ES/EN language, clock styles, palettes, and Kiosk mode." data-i18n="tab_settings">Ajustes</button>
+          </div>
+
+          <div class="echo-bezel">
+            <div class="echo-camera-bar" aria-hidden="true">
+              <span class="echo-cam"></span>
+              <span class="echo-sensor"></span>
+            </div>
+            <div class="echo-screen">
+              <img id="showcase-img" src="images/screenshots/clock-muse-hub.webp" alt="EchoMuse screenshot" width="960" height="480">
+            </div>
+          </div>
+          <p id="showcase-caption" class="showcase-caption">Muse Hub: reloj, previsión de 7 días con Open-Meteo y tu avatar de Muse.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Bento Grid -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag" data-i18n="features_tag">Pensada para vivir 24/7 en tu mesa o mesilla</span>
+          <h2 data-i18n="features_title">Todo lo que importa, sin peso extra</h2>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-wide">
+            <div class="bento-icon">🎙</div>
+            <h3 data-i18n="f1_title">Voz en tiempo real con "Hey Muse"</h3>
+            <p data-i18n="f1_desc">Enlace precalentado <code>Noise_XX</code> con audio Opus a 24 kHz, subtítulos en directo, múltiples chats (<em>Side Chats</em>) y calibrador de sensibilidad para micrófonos far-field.</p>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">⏱</div>
+            <h3 data-i18n="f2_title">Modo Focus / Pomodoro</h3>
+            <p data-i18n="f2_desc">Bloques de 25/50 min y descansos con <strong>No Molestar automático</strong> para llamadas entrantes. Actívalo con un toque o por voz.</p>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">☀️</div>
+            <h3 data-i18n="f3_title">Sunrise Alarm + Briefing</h3>
+            <p data-i18n="f3_desc">Alarmas offline con amanecer progresivo 20 min antes. Al detenerla, tarjeta <em>Buenos días</em> con tiempo, radio y acceso directo a tu briefing con Muse.</p>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">🏠</div>
+            <h3 data-i18n="f4_title">Home Assistant nativo</h3>
+            <p data-i18n="f4_desc">WebSocket persistente con heartbeat cada 30 s, control táctil rápido desde el <em>Quick Drawer</em> y control por voz de tus luces, enchufes y música.</p>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon">🕰</div>
+            <h3 data-i18n="f5_title">8 esferas y protección anti burn-in</h3>
+            <p data-i18n="f5_desc"><em>Muse Hub</em>, <em>Dashboard</em>, <em>Flip</em>, <em>Analog</em>, <em>Overlap</em>, <em>LCARS Pro</em>, <em>Night Red</em> y <em>Usage Meters</em> con desplazamiento automático y sensor de luz.</p>
+          </article>
+
+          <article class="bento-card bento-wide">
+            <div class="bento-icon">⚡</div>
+            <h3 data-i18n="f6_title">Ultra-ligera: hecha para 1 GB de RAM</h3>
+            <p data-i18n="f6_desc">Kotlin puro sobre Canvas Android sin Compose, AppCompat ni Python embebido. APK release de <strong>2,64 MB</strong> y un consumo típico de ~4 MB de heap JVM.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Video Showcase Section (ready for Hugo's clips!) -->
+    <section id="videos" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag" data-i18n="videos_tag">En acción</span>
+          <h2 data-i18n="videos_title">Vídeos y demos en el Echo Show 5</h2>
+          <p data-i18n="videos_sub">Espacio preparado para demos reales de voz, control de Home Assistant y Modo Focus. Basta con soltar un <code>.mp4</code> en <code>docs/videos/</code> o enlazar YouTube.</p>
+        </div>
+
+        <div class="video-grid">
+          <article class="video-card">
+            <div class="video-stage">
+              <img src="images/screenshots/call-voice-lights-on.webp" alt="Demo de voz con Home Assistant" loading="lazy">
+              <div class="video-badge" data-i18n="vid_soon">Vídeo demo próximamente</div>
+            </div>
+            <div class="video-info">
+              <h3 data-i18n="vid1_title">"Hey Muse" + Home Assistant</h3>
+              <p data-i18n="vid1_desc">Respuesta por voz en menos de 1 segundo encendiendo y apagando luces del despacho.</p>
+            </div>
+          </article>
+
+          <article class="video-card">
+            <div class="video-stage">
+              <img src="images/screenshots/clock-muse-hub.webp" alt="Recorrido por esferas y Modo Focus" loading="lazy">
+              <div class="video-badge" data-i18n="vid_soon">Vídeo demo próximamente</div>
+            </div>
+            <div class="video-info">
+              <h3 data-i18n="vid2_title">Esferas, Focus y Briefing matutino</h3>
+              <p data-i18n="vid2_desc">Deslizamiento lateral entre relojes, Quick Drawer, Pomodoro y despertador Sunrise.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Install -->
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag" data-i18n="install_tag">En marcha en 2 minutos</span>
+          <h2 data-i18n="install_title">Instalación rápida por ADB</h2>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">01</span>
+            <h3 data-i18n="s1_title">Descarga e instala la APK</h3>
+            <p data-i18n="s1_desc">Conecta tu Echo Show 5 con LineageOS 18.1+ (Android 11+) por USB o ADB Wi-Fi e instala la última release firmada:</p>
+            <div class="code-box">
+              <code>adb install -r -g EchoMuse-v1.0.0.apk</code>
+              <button class="copy-btn" type="button" data-copy="adb install -r -g EchoMuse-v1.0.0.apk" data-i18n="btn_copy">Copiar</button>
+            </div>
+          </div>
+
+          <div class="step-card">
+            <span class="step-num">02</span>
+            <h3 data-i18n="s2_title">Configura Muse y Home Assistant</h3>
+            <p data-i18n="s2_desc">Hazlo desde la propia pantalla táctil (<strong>⚙ Ajustes</strong>) o más cómodo desde tu PC con el asistente interactivo:</p>
+            <div class="code-box">
+              <code>.\scripts\set-config.ps1 -Interactive -OpenPairing</code>
+              <button class="copy-btn" type="button" data-copy=".\scripts\set-config.ps1 -Interactive -OpenPairing" data-i18n="btn_copy">Copiar</button>
+            </div>
+          </div>
+
+          <div class="step-card">
+            <span class="step-num">03</span>
+            <h3 data-i18n="s3_title">Vincula y disfruta</h3>
+            <p data-i18n="s3_desc">Añade el dispositivo desde la app oficial de <strong>Muse</strong> en tu móvil y di <em>"Hey Muse"</em>. Las futuras versiones se actualizan encima sin perder tus datos.</p>
+            <a class="btn btn-primary btn-full" href="https://github.com/Hugopvigo/EchoMuse/releases/download/v1.0.0/EchoMuse-v1.0.0.apk" data-i18n="cta_download_now">Descargar EchoMuse v1.0.0</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Credits -->
+    <section class="section section-credits">
+      <div class="container">
+        <div class="credits-box">
+          <h2 data-i18n="credits_title">Hecho sobre hombros de gigantes</h2>
+          <p data-i18n="credits_desc">EchoMuse nace de y se inspira en proyectos increíbles de la comunidad open source:</p>
+          <div class="credits-links">
+            <a href="https://github.com/nuitsjp/echo-muse" target="_blank" rel="noopener">nuitsjp/echo-muse</a>
+            <a href="https://github.com/nuitsjp/muse-gadget-android" target="_blank" rel="noopener">nuitsjp/muse-gadget-android</a>
+            <a href="https://github.com/HuskerMinion/techo5" target="_blank" rel="noopener">HuskerMinion/techo5</a>
+            <a href="https://github.com/wobsoriano/hey-muse" target="_blank" rel="noopener">wobsoriano/hey-muse</a>
+            <a href="https://github.com/hypery11/muse-gadget-everywhere" target="_blank" rel="noopener">hypery11/muse-gadget-everywhere</a>
+            <a href="https://github.com/meta/muse-gadget-sdk" target="_blank" rel="noopener">meta/muse-gadget-sdk</a>
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>EchoMuse · MIT License</span>
+      <div class="footer-links">
+        <a href="https://github.com/Hugopvigo/EchoMuse" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Hugopvigo/EchoMuse/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/Hugopvigo/EchoMuse/issues" target="_blank" rel="noopener">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
