@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EchoMuse — Compañero Muse AI para Amazon Echo Show 5</title>
-  <meta name="description" content="Dale una segunda vida a tu Amazon Echo Show 5: voz en tiempo real con Muse, 8 esferas ambientales, Home Assistant, Modo Focus/Pomodoro y despertador Sunrise offline en 2.6 MB.">
-  <meta property="og:title" content="EchoMuse — Muse AI para Amazon Echo Show 5">
-  <meta property="og:description" content="Voz en tiempo real con Hey Muse, relojes ambientales, Home Assistant, Pomodoro y despertador Sunrise offline en menos de 35 MB de RAM.">
+  <meta name="description" content="Dale una segunda vida a tu Amazon Echo Show 5: voz en tiempo real con Muse, 17 esferas ambientales, 15 skins, Home Assistant avanzado, Web Companion local y despertador Sunrise offline en 2.83 MB.">
+  <meta property="og:title" content="EchoMuse v2.0 — Muse AI para Amazon Echo Show 5">
+  <meta property="og:description" content="Voz en tiempo real con Hey Muse, 17 esferas, 15 skins, Home Assistant con sliders, Bluetooth AVRCP y Web Companion local en 2.83 MB.">
   <meta property="og:image" content="https://hugopvigo.github.io/EchoMuse/images/echomuse-hero.webp">
   <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +24,7 @@
       <a href="#top" class="brand">
         <span class="brand-dot"></span>
         <span>EchoMuse</span>
-        <span class="brand-version">v1.0.0</span>
+        <span class="brand-version">v2.0.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
@@ -55,15 +55,15 @@
           </div>
           <h1 data-i18n="hero_title">Tu Echo Show 5,<br><span class="text-gradient">renacido con Muse AI.</span></h1>
           <p class="hero-lead" data-i18n="hero_lead">
-            Convierte un Echo Show 5 con LineageOS en una pantalla inteligente rápida, privada y sin bloatware: voz en directo con <strong>"Hey Muse"</strong>, 8 esferas ambientales, Home Assistant nativo, Modo Focus/Pomodoro y despertador Sunrise offline.
+            Convierte un Echo Show 5 con LineageOS en una pantalla inteligente rápida, privada y sin bloatware: voz en directo con <strong>"Hey Muse"</strong>, 17 esferas, 15 skins, Home Assistant con sliders, Bluetooth AVRCP, Web Companion local y despertador Sunrise offline.
           </p>
 
           <div class="hero-cta">
-            <a class="btn btn-primary" href="https://github.com/Hugopvigo/EchoMuse/releases/download/v1.0.0/EchoMuse-v1.0.0.apk">
-              <span data-i18n="cta_download">Descargar APK v1.0.0</span>
-              <span class="btn-meta">2.64 MB</span>
+            <a class="btn btn-primary" href="https://github.com/Hugopvigo/EchoMuse/releases/download/v2.0.0/EchoMuse-v2.0.0.apk">
+              <span data-i18n="cta_download">Descargar APK v2.0.0</span>
+              <span class="btn-meta">2.83 MB</span>
             </a>
-            <a class="btn btn-secondary" href="https://github.com/Hugopvigo/EchoMuse/releases/tag/v1.0.0" target="_blank" rel="noopener" data-i18n="cta_release">
+            <a class="btn btn-secondary" href="https://github.com/Hugopvigo/EchoMuse/releases/tag/v2.0.0" target="_blank" rel="noopener" data-i18n="cta_release">
               Ver notas de versión
             </a>
           </div>
@@ -143,38 +143,38 @@
         <div class="bento-grid">
           <article class="bento-card bento-wide">
             <div class="bento-icon">🎙</div>
-            <h3 data-i18n="f1_title">Voz en tiempo real con "Hey Muse"</h3>
-            <p data-i18n="f1_desc">Enlace precalentado <code>Noise_XX</code> con audio Opus a 24 kHz, subtítulos en directo, múltiples chats (<em>Side Chats</em>) y calibrador de sensibilidad para micrófonos far-field.</p>
+            <h3 data-i18n="f1_title">Voz en directo, Acciones Rápidas y Ducking real</h3>
+            <p data-i18n="f1_desc">Enlace precalentado <code>Noise_XX</code> con audio Opus a 24 kHz, acciones locales por voz (<em>"siguiente canción", "sube el volumen", "modo noche"</em>), despedida instantánea, <code>MicGate</code> por <code>sysfs</code> y ducking al 35% para Bluetooth y Radio.</p>
           </article>
 
           <article class="bento-card">
-            <div class="bento-icon">⏱</div>
-            <h3 data-i18n="f2_title">Modo Focus / Pomodoro</h3>
-            <p data-i18n="f2_desc">Bloques de 25/50 min y descansos con <strong>No Molestar automático</strong> para llamadas entrantes. Actívalo con un toque o por voz.</p>
+            <div class="bento-icon">🌐</div>
+            <h3 data-i18n="f2_title">Web Companion local (:8181)</h3>
+            <p data-i18n="f2_desc">Configura todo desde tu móvil o PC con <strong>PIN temporal de 15 min</strong>: autodescubrimiento de entidades HA, ciudad Open-Meteo, radios, fotos para el marco y Backup JSON.</p>
           </article>
 
           <article class="bento-card">
             <div class="bento-icon">☀️</div>
-            <h3 data-i18n="f3_title">Sunrise Alarm + Briefing</h3>
-            <p data-i18n="f3_desc">Alarmas offline con amanecer progresivo 20 min antes. Al detenerla, tarjeta <em>Buenos días</em> con tiempo, radio y acceso directo a tu briefing con Muse.</p>
+            <h3 data-i18n="f3_title">Sunrise Alarm, Timers y Focus</h3>
+            <p data-i18n="f3_desc">Alarmas offline con amanecer 20 min antes, switch <code>ON/OFF</code> sin borrarlas, timers rápidos a 1 toque (<code>+1m..+30m</code>) y Modo Focus/Pomodoro con DND.</p>
           </article>
 
           <article class="bento-card">
             <div class="bento-icon">🏠</div>
-            <h3 data-i18n="f4_title">Home Assistant nativo</h3>
-            <p data-i18n="f4_desc">WebSocket persistente con heartbeat cada 30 s, control táctil rápido desde el <em>Quick Drawer</em> y control por voz de tus luces, enchufes y música.</p>
+            <h3 data-i18n="f4_title">QuickDrawer 2.0 + Home Assistant</h3>
+            <p data-i18n="f4_desc">Sliders de brillo y temperatura de color para luces, termostatos <code>±0.5°</code>, persianas, badges de sensores, carátulas de Spotify/HA, Bluetooth AVRCP y buscador Radio Browser.</p>
           </article>
 
           <article class="bento-card">
             <div class="bento-icon">🕰</div>
-            <h3 data-i18n="f5_title">8 esferas y protección anti burn-in</h3>
-            <p data-i18n="f5_desc"><em>Muse Hub</em>, <em>Dashboard</em>, <em>Flip</em>, <em>Analog</em>, <em>Overlap</em>, <em>LCARS Pro</em>, <em>Night Red</em> y <em>Usage Meters</em> con desplazamiento automático y sensor de luz.</p>
+            <h3 data-i18n="f5_title">17 esferas, 15 skins y Face Studio</h3>
+            <p data-i18n="f5_desc"><em>VU Meter Hi-Fi</em>, <em>Nixie</em>, <em>Split-Flap</em>, <em>Solar Horizon</em>, <em>Word Clock</em> ES/EN, <em>Pixel Matrix</em>, <em>Editorial 12h</em>, <em>Photo Frame</em>, <em>Muse Stage</em> y 8 clásicas con selector visual en vivo.</p>
           </article>
 
           <article class="bento-card bento-wide">
             <div class="bento-icon">⚡</div>
             <h3 data-i18n="f6_title">Ultra-ligera: hecha para 1 GB de RAM</h3>
-            <p data-i18n="f6_desc">Kotlin puro sobre Canvas Android sin Compose, AppCompat ni Python embebido. APK release de <strong>2,64 MB</strong> y un consumo típico de ~4 MB de heap JVM.</p>
+            <p data-i18n="f6_desc">Kotlin puro sobre Canvas Android sin Compose, AppCompat ni WebViews locales. Tick adaptativo 0-alloc, brillo hardware nocturno IPS LCD, APK release de <strong>2,83 MB</strong> y ~3,2 MB de heap JVM.</p>
           </article>
         </div>
       </div>
@@ -229,8 +229,8 @@
             <h3 data-i18n="s1_title">Descarga e instala la APK</h3>
             <p data-i18n="s1_desc">Conecta tu Echo Show 5 con LineageOS 18.1+ (Android 11+) por USB o ADB Wi-Fi e instala la última release firmada:</p>
             <div class="code-box">
-              <code>adb install -r -g EchoMuse-v1.0.0.apk</code>
-              <button class="copy-btn" type="button" data-copy="adb install -r -g EchoMuse-v1.0.0.apk" data-i18n="btn_copy">Copiar</button>
+              <code>adb install -r -g EchoMuse-v2.0.0.apk</code>
+              <button class="copy-btn" type="button" data-copy="adb install -r -g EchoMuse-v2.0.0.apk" data-i18n="btn_copy">Copiar</button>
             </div>
           </div>
 
@@ -248,7 +248,7 @@
             <span class="step-num">03</span>
             <h3 data-i18n="s3_title">Vincula y disfruta</h3>
             <p data-i18n="s3_desc">Añade el dispositivo desde la app oficial de <strong>Muse</strong> en tu móvil y di <em>"Hey Muse"</em>. Las futuras versiones se actualizan encima sin perder tus datos.</p>
-            <a class="btn btn-primary btn-full" href="https://github.com/Hugopvigo/EchoMuse/releases/download/v1.0.0/EchoMuse-v1.0.0.apk" data-i18n="cta_download_now">Descargar EchoMuse v1.0.0</a>
+            <a class="btn btn-primary btn-full" href="https://github.com/Hugopvigo/EchoMuse/releases/download/v2.0.0/EchoMuse-v2.0.0.apk" data-i18n="cta_download_now">Descargar EchoMuse v2.0.0</a>
           </div>
         </div>
       </div>
@@ -263,6 +263,8 @@
           <div class="credits-links">
             <a href="https://github.com/nuitsjp/echo-muse" target="_blank" rel="noopener">nuitsjp/echo-muse</a>
             <a href="https://github.com/nuitsjp/muse-gadget-android" target="_blank" rel="noopener">nuitsjp/muse-gadget-android</a>
+            <a href="https://github.com/muserooms/android" target="_blank" rel="noopener">muserooms/android</a>
+            <a href="https://github.com/nyosegawa/muse-talk" target="_blank" rel="noopener">nyosegawa/muse-talk</a>
             <a href="https://github.com/HuskerMinion/techo5" target="_blank" rel="noopener">HuskerMinion/techo5</a>
             <a href="https://github.com/wobsoriano/hey-muse" target="_blank" rel="noopener">wobsoriano/hey-muse</a>
             <a href="https://github.com/hypery11/muse-gadget-everywhere" target="_blank" rel="noopener">hypery11/muse-gadget-everywhere</a>
