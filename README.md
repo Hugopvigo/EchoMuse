@@ -12,7 +12,7 @@
   <img alt="Android 11+" src="docs/images/badges/android.svg">
   <img alt="Idiomas ES | EN" src="docs/images/badges/languages.svg">
   <img alt="Licencia MIT" src="docs/images/badges/license.svg">
-  <img alt="Versión 1.0.0" src="docs/images/badges/version.svg">
+  <img alt="Versión 2.0.0" src="docs/images/badges/version.svg">
 </p>
 
 ---
@@ -52,12 +52,13 @@ Está diseñada desde cero para hardware modesto (**1 GB de RAM** y pantalla pan
 | ![Ajustes de pantalla](docs/images/screenshots/settings-display.webp) | ![Ajustes de alarmas](docs/images/screenshots/settings-alarms.webp) |
 | **Personalizable:** elige idioma (ES/EN), esfera, tema de color y modo Kiosk. | **Alarmas y temporizadores:** despertador offline con amanecer progresivo (*Sunrise*). |
 
-- **Voz en directo con Muse** — activación manos libres con *"Hey Muse"* o tocando la pantalla, subtítulos en tiempo real y soporte para múltiples chats (*Side Chats*).
-- **8 esferas de reloj y 6 temas** — *Muse Hub*, *Dashboard*, *Overlap*, *Flip*, *Analog*, *LCARS Pro*, *Night Red* y *Usage Meters*, con protección *anti burn-in* para pantallas siempre encendidas.
-- **Home Assistant integrado** — controla tus luces y enchufes desde el panel lateral rápido (*Quick Drawer*) o pídeselo directamente por voz a Muse.
-- **Despertador Sunrise offline** — alarmas y temporizadores locales que siguen sonando aunque se caiga el Wi-Fi, con amanecer progresivo 20 minutos antes y botones grandes de *Detener / Posponer*.
-- **Tiempo a 7 días** — previsión automática con **Open-Meteo** (sin necesitar clave API) o desde tu entidad de clima de Home Assistant.
-- **Radio por Internet y Now Playing** — emisoras en directo con pausa automática al hablar con Muse y controles en pantalla.
+- **Voz en directo con Muse + Acciones Rápidas** — activación manos libres con *"Hey Muse"* o tocando el avatar, subtítulos en directo, múltiples chats (*Side Chats*), frases rápidas en local (*"Hey Muse, siguiente canción / sube el volumen / modo noche"*), despedida instantánea (*"Adiós / Cuelga"*), `MicGate` por `sysfs` y ducking real de música al 35%.
+- **17 esferas de reloj, 15 skins y *Face & Skin Studio*** — *Muse Hub*, *Dashboard*, *Overlap*, *Flip 3D*, *Analog* (con barrido suave), *LCARS Pro*, *Night Red*, *Usage Meters*, *VU Meter Hi-Fi*, *Nixie*, *Split-Flap*, *Solar Horizon*, *Word Clock* (ES/EN), *Pixel Matrix 64×32*, *Editorial E-Ink*, *Photo Frame* y *Muse Stage* (con 10 expresiones emocionales). Mantén pulsado o desliza hacia arriba para elegir esferas y skins en vivo.
+- **UX táctil limpia con zonas semánticas y HUD auto-ocultable** — pantalla despejada sin botones fijos: toca el avatar para hablar, el clima para abrir la curva horaria de 12 h + 7 días, la música para *Now Playing* o cualquier zona libre para desplegar el HUD de 6 segundos.
+- **Home Assistant avanzado (`QuickDrawer 2.0`)** — sliders de brillo y temperatura de color para luces, control `±0.5°` de termostatos, botones de persianas, badges de sensores en directo y acciones por voz con Muse.
+- **Despertador Sunrise offline, Switch ON/OFF y Timers rápidos** — alarmas locales con amanecer progresivo 20 min antes, interruptor `ON/OFF` sin borrarlas y temporizadores rápidos a 1 toque (`+1m`..`+30m`).
+- **Música Bluetooth AVRCP, Spotify vía HA y Radio Browser** — *Now Playing 2.0* con carátulas de Home Assistant y Bluetooth, barra de progreso interpolada, controles de volumen, scroll suave de títulos y buscador integrado de emisoras con favoritos editables.
+- **Web Companion local (`:8181`)** — configura todo cómodamente desde el navegador de tu móvil o PC con PIN temporal de 15 min: autodescubrimiento de entidades HA, buscador de ciudad Open-Meteo, radios, subida de fotos `960×480` para el marco y Backup/Restore JSON.
 - **Español e Inglés completos** — selector de idioma integrado en **Ajustes → Pantalla** (`Sistema / Español / English`).
 
 ---
@@ -87,19 +88,13 @@ Una vez vinculada la cuenta desde la app de **Muse**, la pantalla queda lista pa
 
 ---
 
-## Próximos pasos (en desarrollo)
-
-- **Modo Focus / Pomodoro** — bloques de 25/50 minutos en pantalla con silencio automático de llamadas entrantes.
-- **Briefing matutino con Muse** — resumen automático al apagar la alarma con tu tiempo, tareas y podcasts.
-- **Controles avanzados en el Panel rápido** — brillo de luces, escenas y más controles de Home Assistant a un toque.
-
----
-
 ## Agradecimientos e inspiración
 
 EchoMuse existe gracias al trabajo de la comunidad open source. Este proyecto parte de o se inspira directamente en los siguientes repositorios:
 
 - **[nuitsjp/echo-muse](https://github.com/nuitsjp/echo-muse)** y **[nuitsjp/muse-gadget-android](https://github.com/nuitsjp/muse-gadget-android)** — Base técnica del proyecto y SDK de Muse para Android (emparejamiento BLE, enlace precalentado `Noise_XX`, voz en tiempo real Opus 24 kHz y detección local de *"Hey Muse"*).
+- **[muserooms/android](https://github.com/muserooms/android)** — Inspiración para `MicGate` (`sysfs` de `checkers`), `VoiceLevel` sincronizado con cola PCM, ducking real `CallVolume`, `BluetoothMusic` AVRCP, `TextScroller`, `EndWords`, `QuickActions`, `OwnerPin`, `PhoneGate` y modo Kiosk `DeviceOwner`.
+- **[nyosegawa/muse-talk](https://github.com/nyosegawa/muse-talk)** — Inspiración para el sistema de 10 expresiones emocionales del personaje y la esfera *Muse Stage* con ambientación Día/Tarde/Noche.
 - **[HuskerMinion/techo5](https://github.com/HuskerMinion/techo5)** — Inspiración para el diseño de las esferas (*Overlap*, *Flip*, *Dashboard*, *Night Red*), paletas de color, *Sunrise Alarm*, *Now Playing* y el trabajo pionero sobre el hardware del Echo Show 5 Gen 1 (`checkers`).
 - **[wobsoriano/hey-muse](https://github.com/wobsoriano/hey-muse)** — Inspiración para la pantalla de métricas *Usage / Meters* (`POST :8181/meters`) y la presencia visual de Muse.
 - **[hypery11/muse-gadget-everywhere](https://github.com/hypery11/muse-gadget-everywhere)** — Inspiración para las alarmas offline, llamadas entrantes de Muse (`call.request`), tarjetas táctiles interactivas (`screen.show`), salvapantallas `DreamService` e integración con Home Assistant.
