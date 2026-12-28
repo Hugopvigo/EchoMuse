@@ -151,6 +151,32 @@ class AlarmTimesTest {
         val restoredTimer = Alarm.fromJson(timer.toJson())
         assertEquals(timer, restoredTimer)
         assertTrue(restoredTimer.isTimer)
+        assertTrue(restoredTimer.enabled)
         assertEquals("timer", restoredTimer.describe(5_990_000L).getString("kind"))
+        assertTrue(restoredTimer.describe(5_990_000L).getBoolean("enabled"))
+    }
+
+    @Test fun disabledAlarmsExcludedFromSunriseAndRoundTripInJson() {
+        val now = 10_000_000L
+        val disabled = Alarm(
+            id = "dis-1",
+            label = "Off sunrise",
+            hour = 7,
+            minute = 0,
+            days = setOf(Calendar.MONDAY),
+            at = now + 5 * 60_000L,
+            sunrise = true,
+            enabled = false,
+        )
+        assertEquals(0f, AlarmTimes.sunriseProgress(listOf(disabled), now), 0.0001f)
+
+        val restored = Alarm.fromJson(disabled.toJson())
+        assertEquals(disabled, restored)
+        assertFalse(restored.enabled)
+        assertFalse(restored.describe(now).getBoolean("enabled"))
+
+        // Backward compatibility: legacy JSON without "enabled" defaults to true
+        val legacyJson = disabled.toJson().apply { remove("enabled") }
+        assertTrue(Alarm.fromJson(legacyJson).enabled)
     }
 }

@@ -98,7 +98,9 @@ internal class AudioCaptureLoop(
                         silentSamples = if (allZero) {
                             (silentSamples + (pcmBytes.size ushr 1)).coerceAtMost(muteSamples)
                         } else 0
-                        val hwMuted = silentSamples >= muteSamples
+                        val silent = silentSamples >= muteSamples
+                        val gate = MicGate.muted(nowElapsed)
+                        val hwMuted = gate == true || silent
 
                         val callActive = isCallActive()
                         if (callActive) {

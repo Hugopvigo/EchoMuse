@@ -192,6 +192,7 @@ class StageVisualizerView(context: android.content.Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private var phase: CallPhase = CallPhase.LISTENING
     private var smoothedLevel = 0.15f
+    private var speakingLevel = 0.15f
 
     fun updateState(callPhase: CallPhase, micRms: Int) {
         phase = callPhase
@@ -223,6 +224,27 @@ class StageVisualizerView(context: android.content.Context) : View(context) {
                     x += barW + gap
                 }
                 postInvalidateDelayed(40L)
+            }
+            CallPhase.SPEAKING -> {
+                val v = io.echomuse.app.audio.VoiceLevel.current()
+                val idlePulse = 0.14f + 0.08f * (0.5f + 0.5f * sin(t * 3.5).toFloat())
+                val target = if (v > 0.01f) v.coerceIn(0.15f, 1.0f) else idlePulse
+                speakingLevel = speakingLevel * 0.6f + target * 0.4f
+                paint.color = 0xFF9AF4E3.toInt()
+                val barW = dp(9f)
+                val gap = dp(9f)
+                val maxH = dp(116f).coerceAtMost(height * 0.78f)
+                val minH = dp(20f)
+                val weights = floatArrayOf(0.55f, 0.88f, 1.0f, 0.85f, 0.52f)
+                val totalW = weights.size * barW + (weights.size - 1) * gap
+                var x = cx - totalW / 2f
+                for (i in weights.indices) {
+                    val wave = (0.82 + 0.18 * sin(t * 9.0 + i * 1.1)).toFloat()
+                    val h = (minH + (maxH - minH) * speakingLevel * weights[i] * wave).coerceIn(minH, maxH)
+                    canvas.drawRoundRect(x, cy - h / 2f, x + barW, cy + h / 2f, barW / 2f, barW / 2f, paint)
+                    x += barW + gap
+                }
+                postInvalidateDelayed(33L)
             }
             CallPhase.THINKING -> {
                 val r = dp(12f)
@@ -414,6 +436,7 @@ class MainActivity : Activity() {
         if (::overlayHost.isInitialized) overlayHost.setResumed(true)
         renderState(EchoMuseRuntime.state.value)
         applyImmersiveFullscreen()
+        io.echomuse.app.kiosk.KioskController.enter(this)
         EchoMuseRuntime.refreshPermissions()
         val permissions = EchoMuseRuntime.commandPermissions
         permissions.openSettings = ::openCommandSettings
@@ -616,6 +639,9 @@ class MainActivity : Activity() {
                 EchoMuseRuntime.refreshLocale(this)
                 recreate()
             },
+            onOpenWebCompanion = { EchoMuseRuntime.openWebCompanion() },
+            onCloseWebCompanion = { EchoMuseRuntime.closeWebCompanion() },
+            onActiveCompanionPin = { EchoMuseRuntime.activeWebCompanionPin() },
         )
         settingsOverlay = FrameLayout(this).apply {
             visibility = View.GONE
@@ -1399,9 +1425,9 @@ class MainActivity : Activity() {
         dimScrimView.visibility = if (applyLowBrightness) View.VISIBLE else View.GONE
         if (lastAppliedDimBrightness != applyLowBrightness) {
             lastAppliedDimBrightness = applyLowBrightness
-            val lp = window.attributes
-            lp.screenBrightness = if (applyLowBrightness) 0.02f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            window.attributes = lp
+            window.attributes = window.attributes.apply {
+                screenBrightness = if (applyLowBrightness) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
         }
 
         val sig = when {

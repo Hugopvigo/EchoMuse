@@ -25,6 +25,8 @@ data class Alarm(
     val zone: String = "",
     /** Gradually ramps screen warmth/brightness during the 20 minutes before firing. */
     val sunrise: Boolean = false,
+    /** Whether the alarm is currently armed in AlarmManager. */
+    val enabled: Boolean = true,
 ) {
     val isTimer: Boolean get() = hour == null
 
@@ -40,11 +42,13 @@ data class Alarm(
         .put("meant", meant)
         .put("zone", zone)
         .put("sunrise", sunrise)
+        .put("enabled", enabled)
 
     fun describe(nowMs: Long): JSONObject = JSONObject()
         .put("id", id)
         .put("label", label)
         .put("kind", if (isTimer) "timer" else "alarm")
+        .put("enabled", enabled)
         .apply {
             if (hour != null) {
                 put("time", String.format(Locale.ROOT, "%02d:%02d", hour, minute))
@@ -79,6 +83,7 @@ data class Alarm(
                 meant = json.optLong("meant", at),
                 zone = json.optString("zone", ""),
                 sunrise = json.optBoolean("sunrise", false),
+                enabled = json.optBoolean("enabled", true),
             )
         }
     }
@@ -183,7 +188,7 @@ object AlarmTimes {
     fun sunriseProgress(alarms: List<Alarm>, nowMs: Long): Float {
         val earliest = alarms
             .asSequence()
-            .filter { it.sunrise && !it.isTimer && it.at >= nowMs }
+            .filter { it.enabled && it.sunrise && !it.isTimer && it.at >= nowMs }
             .minByOrNull { it.at }
             ?: return 0f
         val remainingMs = earliest.at - nowMs

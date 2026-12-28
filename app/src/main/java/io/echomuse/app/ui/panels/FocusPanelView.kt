@@ -16,6 +16,8 @@ import android.widget.TextView
 import io.echomuse.app.R
 import io.echomuse.app.service.FocusPhase
 import io.echomuse.app.service.FocusState
+import io.echomuse.app.ui.clocks.ClockThemeEngine
+import io.echomuse.app.ui.clocks.ThemePalette
 import java.util.Locale
 
 /**
@@ -40,8 +42,20 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
     private val pauseBtn = TextView(context)
     private val stopBtn = TextView(context)
     private val breakBtn = TextView(context)
+    private val minBtn = TextView(context)
+    private val preset25Btn = TextView(context)
+    private val preset50Btn = TextView(context)
+    private val presetBreakBtn = TextView(context)
     private val presetsRow = LinearLayout(context)
     private val activeRow = LinearLayout(context)
+
+    private var accentColor = 0xFF58E4D3.toInt()
+    private var accentTextColor = 0xFF071318.toInt()
+    private var primaryTextColor = 0xFFF6F8FC.toInt()
+    private var secondaryTextColor = 0xFF9EB0CC.toInt()
+    private var secondaryBtnFill = 0xFF1F2B44.toInt()
+    private var secondaryBtnStroke = 0xFF3A4B6E.toInt()
+    private var lastPhase: FocusPhase = FocusPhase.IDLE
 
     init {
         setBackgroundColor(0xF5070B12.toInt())
@@ -76,7 +90,7 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
         }
         topBar.addView(dndView, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
-        val minBtn = actionButton(context.getString(R.string.focus_minimize), primary = false) {
+        setupActionButton(minBtn, context.getString(R.string.focus_minimize), primary = false) {
             onMinimize?.invoke()
         }
         topBar.addView(minBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(48)))
@@ -126,25 +140,28 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
         )
 
         // Presets row (visible when IDLE or COMPLETED)
+        setupActionButton(preset25Btn, context.getString(R.string.focus_preset_25), primary = true) {
+            onStartFocus?.invoke(25, 5)
+        }
+        setupActionButton(preset50Btn, context.getString(R.string.focus_preset_50), primary = false) {
+            onStartFocus?.invoke(50, 10)
+        }
+        setupActionButton(presetBreakBtn, context.getString(R.string.focus_preset_break), primary = false) {
+            onStartBreak?.invoke(5)
+        }
         presetsRow.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             addView(
-                actionButton(context.getString(R.string.focus_preset_25), primary = true) {
-                    onStartFocus?.invoke(25, 5)
-                },
+                preset25Btn,
                 LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(12) },
             )
             addView(
-                actionButton(context.getString(R.string.focus_preset_50), primary = false) {
-                    onStartFocus?.invoke(50, 10)
-                },
+                preset50Btn,
                 LinearLayout.LayoutParams(0, dp(64), 1f).apply { marginEnd = dp(12) },
             )
             addView(
-                actionButton(context.getString(R.string.focus_preset_break), primary = false) {
-                    onStartBreak?.invoke(5)
-                },
+                presetBreakBtn,
                 LinearLayout.LayoutParams(0, dp(64), 1f),
             )
         }
@@ -179,7 +196,42 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
         addView(root, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
+    fun applyPalette(palette: ThemePalette) {
+        accentColor = palette.accent
+        primaryTextColor = palette.primaryText
+        secondaryTextColor = palette.secondaryText
+        secondaryBtnFill = palette.cardBg
+        secondaryBtnStroke = palette.divider
+
+        val r = (accentColor ushr 16) and 0xFF
+        val g = (accentColor ushr 8) and 0xFF
+        val b = accentColor and 0xFF
+        val isBrightAccent = (r * 299 + g * 587 + b * 114) > 135000
+        accentTextColor = if (isBrightAccent) 0xFF071318.toInt() else 0xFFFFFFFF.toInt()
+
+        setBackgroundColor(ClockThemeEngine.withAlpha(palette.bgTop, 0xF5))
+        timerView.setTextColor(primaryTextColor)
+        dndView.setTextColor(secondaryTextColor)
+        subtitleView.setTextColor(secondaryTextColor)
+
+        progressBar.progressTintList = ColorStateList.valueOf(accentColor)
+        progressBar.progressBackgroundTintList = ColorStateList.valueOf(palette.divider)
+
+        if (lastPhase == FocusPhase.IDLE || lastPhase == FocusPhase.FOCUS) {
+            badgeView.setTextColor(accentTextColor)
+            badgeView.background = rounded(accentColor, 14f, accentColor)
+        }
+
+        styleButton(preset25Btn, primary = true)
+        styleButton(pauseBtn, primary = true)
+        styleButton(minBtn, primary = false)
+        styleButton(preset50Btn, primary = false)
+        styleButton(presetBreakBtn, primary = false)
+        styleButton(breakBtn, primary = false)
+    }
+
     fun render(state: FocusState) {
+        lastPhase = state.phase
         val displaySec = if (state.phase == FocusPhase.IDLE) state.focusDurationMin * 60 else state.remainingSec
         val mins = displaySec / 60
         val secs = displaySec % 60
@@ -189,7 +241,8 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
         when (state.phase) {
             FocusPhase.IDLE -> {
                 badgeView.text = context.getString(R.string.focus_badge_ready)
-                badgeView.background = rounded(0xFF58E4D3.toInt(), 14f, 0xFF58E4D3.toInt())
+                badgeView.setTextColor(accentTextColor)
+                badgeView.background = rounded(accentColor, 14f, accentColor)
                 dndView.visibility = View.INVISIBLE
                 subtitleView.text = context.getString(R.string.focus_subtitle_ready, state.completedBlocks)
                 presetsRow.visibility = View.VISIBLE
@@ -201,7 +254,8 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
                 } else {
                     context.getString(R.string.focus_badge_focus)
                 }
-                badgeView.background = rounded(0xFF58E4D3.toInt(), 14f, 0xFF58E4D3.toInt())
+                badgeView.setTextColor(accentTextColor)
+                badgeView.background = rounded(accentColor, 14f, accentColor)
                 dndView.visibility = if (state.isDndActive) View.VISIBLE else View.INVISIBLE
                 subtitleView.text = state.label.ifBlank {
                     context.getString(R.string.focus_subtitle_blocks, state.completedBlocks)
@@ -213,6 +267,7 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
             }
             FocusPhase.BREAK -> {
                 badgeView.text = context.getString(R.string.focus_badge_break)
+                badgeView.setTextColor(0xFF071318.toInt())
                 badgeView.background = rounded(0xFFF5A623.toInt(), 14f, 0xFFF5A623.toInt())
                 dndView.visibility = View.INVISIBLE
                 subtitleView.text = state.label.ifBlank { context.getString(R.string.focus_subtitle_break) }
@@ -223,6 +278,7 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
             }
             FocusPhase.COMPLETED -> {
                 badgeView.text = context.getString(R.string.focus_badge_done)
+                badgeView.setTextColor(0xFF071318.toInt())
                 badgeView.background = rounded(0xFF22C55E.toInt(), 14f, 0xFF22C55E.toInt())
                 dndView.visibility = View.INVISIBLE
                 subtitleView.text = context.getString(R.string.focus_subtitle_done, state.completedBlocks)
@@ -231,9 +287,6 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
             }
         }
     }
-
-    private fun actionButton(label: String, primary: Boolean, danger: Boolean = false, onClick: () -> Unit): TextView =
-        TextView(context).also { setupActionButton(it, label, primary, danger, onClick) }
 
     private fun setupActionButton(view: TextView, label: String, primary: Boolean, danger: Boolean = false, onClick: () -> Unit) {
         view.text = label
@@ -244,14 +297,18 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
         view.setPadding(dp(16), dp(10), dp(16), dp(10))
         view.isClickable = true
         view.isFocusable = true
+        styleButton(view, primary, danger)
+        view.setOnClickListener { onClick() }
+    }
+
+    private fun styleButton(view: TextView, primary: Boolean, danger: Boolean = false) {
         val (fill, stroke, textCol) = when {
-            primary -> Triple(0xFF58E4D3.toInt(), 0xFF58E4D3.toInt(), 0xFF071318.toInt())
+            primary -> Triple(accentColor, accentColor, accentTextColor)
             danger -> Triple(0xFF3A1A1A.toInt(), 0xFF7D2E2A.toInt(), 0xFFFFB4AB.toInt())
-            else -> Triple(0xFF1F2B44.toInt(), 0xFF3A4B6E.toInt(), 0xFFF1F5F9.toInt())
+            else -> Triple(secondaryBtnFill, secondaryBtnStroke, primaryTextColor)
         }
         view.setTextColor(textCol)
         view.background = rippleRounded(fill, 16f, stroke)
-        view.setOnClickListener { onClick() }
     }
 
     private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =

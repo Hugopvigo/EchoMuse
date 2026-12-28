@@ -16,6 +16,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -40,6 +41,21 @@ data class DailyForecast(
     val precipProb: Int,
 )
 
+data class HourlyForecast(
+    val hourLabel: String,
+    val temp: Int,
+    val precipProb: Int,
+    val icon: WeatherIconKind,
+)
+
+data class CityResult(
+    val name: String,
+    val admin1: String,
+    val country: String,
+    val latitude: Double,
+    val longitude: Double,
+)
+
 data class ForecastSnapshot(
     val currentTemp: Int? = null,
     val currentCondition: String = "",
@@ -47,6 +63,7 @@ data class ForecastSnapshot(
     val todayMax: Int? = null,
     val todayMin: Int? = null,
     val days: List<DailyForecast> = emptyList(),
+    val hourly: List<HourlyForecast> = emptyList(),
     val updatedAtMs: Long = 0L,
 )
 
@@ -62,6 +79,8 @@ class OpenMeteoClient(
         private const val TIMEOUT_MS = 8_000
         private const val MAX_RESPONSE_BYTES = 64 * 1024
         private const val MAX_FORECAST_DAYS = 7
+        private const val MAX_FORECAST_HOURS = 12
+        private const val MAX_CITY_RESULTS = 6
 
         fun buildForecastUrl(lat: Double, lon: Double): String {
             require(lat.isFinite() && lat in -90.0..90.0) { "Invalid latitude: $lat" }
@@ -69,8 +88,72 @@ class OpenMeteoClient(
             return "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,weather_code" +
+                "&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=12" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
                 "&timezone=auto&forecast_days=7"
+        }
+
+        fun buildGeocodingUrl(query: String, language: String = "es"): String {
+            val encodedQuery = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name())
+            val cleanLang = language.trim().ifBlank { "es" }
+            val encodedLang = URLEncoder.encode(cleanLang, StandardCharsets.UTF_8.name())
+            return "https://geocoding-api.open-meteo.com/v1/search" +
+                "?name=$encodedQuery&count=$MAX_CITY_RESULTS&language=$encodedLang"
+        }
+
+        fun parseCitySearchResponse(jsonBody: String): List<CityResult> {
+            val root = JSONObject(jsonBody)
+            val results = root.optJSONArray("results") ?: return emptyList()
+            val out = mutableListOf<CityResult>()
+            val count = minOf(results.length(), MAX_CITY_RESULTS)
+            for (i in 0 until count) {
+                val item = results.optJSONObject(i) ?: continue
+                val name = item.optString("name").trim()
+                val lat = item.optFiniteDouble("latitude")
+                val lon = item.optFiniteDouble("longitude")
+                if (name.isEmpty() || lat == null || lon == null) continue
+                if (lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
+                out.add(
+                    CityResult(
+                        name = name,
+                        admin1 = item.optString("admin1").trim(),
+                        country = item.optString("country").trim(),
+                        latitude = lat,
+                        longitude = lon,
+                    ),
+                )
+            }
+            return out
+        }
+
+        fun searchCities(query: String, language: String = "es"): List<CityResult> {
+            val trimmed = query.trim()
+            if (trimmed.length < 2) return emptyList()
+            return try {
+                val url = URL(buildGeocodingUrl(trimmed, language))
+                val conn = url.openConnection() as HttpURLConnection
+                try {
+                    conn.instanceFollowRedirects = false
+                    conn.requestMethod = "GET"
+                    conn.connectTimeout = TIMEOUT_MS
+                    conn.readTimeout = TIMEOUT_MS
+                    conn.useCaches = false
+                    conn.setRequestProperty("Accept", "application/json")
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        return emptyList()
+                    }
+                    val stream = conn.inputStream ?: return emptyList()
+                    val body = readStreamCapped(stream, MAX_RESPONSE_BYTES)
+                    parseCitySearchResponse(body)
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
 
         fun iconForWmoCode(code: Int): WeatherIconKind = when (code) {
@@ -191,6 +274,47 @@ class OpenMeteoClient(
                 }
             }
 
+            val hourly = mutableListOf<HourlyForecast>()
+            val hourlyObj = root.optJSONObject("hourly")
+            val hourlyTimes = hourlyObj?.optJSONArray("time")
+            val hourlyTemps = hourlyObj?.optJSONArray("temperature_2m")
+            val hourlyPrecips = hourlyObj?.optJSONArray("precipitation_probability")
+            val hourlyCodes = hourlyObj?.optJSONArray("weather_code")
+            if (hourlyTimes != null && hourlyTemps != null) {
+                val count = minOf(hourlyTimes.length(), MAX_FORECAST_HOURS)
+                for (i in 0 until count) {
+                    val rawTime = hourlyTimes.optString(i).trim()
+                    if (rawTime.isEmpty()) continue
+                    val tempD = if (i < hourlyTemps.length() && !hourlyTemps.isNull(i)) {
+                        hourlyTemps.optDouble(i)
+                    } else {
+                        Double.NaN
+                    }
+                    if (!tempD.isFinite()) continue
+                    val precip = if (hourlyPrecips != null && i < hourlyPrecips.length() && !hourlyPrecips.isNull(i)) {
+                        val p = hourlyPrecips.optDouble(i)
+                        if (p.isFinite()) p.roundToInt().coerceIn(0, 100) else 0
+                    } else {
+                        0
+                    }
+                    val code = if (hourlyCodes != null && i < hourlyCodes.length() && !hourlyCodes.isNull(i)) {
+                        val c = hourlyCodes.optDouble(i)
+                        if (c.isFinite()) c.roundToInt() else -1
+                    } else {
+                        -1
+                    }
+                    val hourLabel = rawTime.substringAfter('T', rawTime).take(5)
+                    hourly.add(
+                        HourlyForecast(
+                            hourLabel = hourLabel,
+                            temp = tempD.roundToInt(),
+                            precipProb = precip,
+                            icon = iconForWmoCode(code),
+                        ),
+                    )
+                }
+            }
+
             return ForecastSnapshot(
                 currentTemp = currentTemp,
                 currentCondition = currentCondition,
@@ -198,6 +322,7 @@ class OpenMeteoClient(
                 todayMax = todayMax,
                 todayMin = todayMin,
                 days = days,
+                hourly = hourly,
                 updatedAtMs = nowMs,
             )
         }
@@ -241,6 +366,23 @@ class OpenMeteoClient(
 
         private fun JSONObject.optFiniteInt(key: String): Int? =
             optFiniteDouble(key)?.roundToInt()
+
+        internal fun readStreamCapped(stream: InputStream, maxBytes: Int): String = stream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var total = 0
+            while (total < maxBytes) {
+                val toRead = minOf(buf.size, maxBytes - total)
+                val n = input.read(buf, 0, toRead)
+                if (n <= 0) break
+                out.write(buf, 0, n)
+                total += n
+            }
+            if (total == maxBytes && input.read() != -1) {
+                throw IOException("Open-Meteo response exceeded $maxBytes bytes")
+            }
+            out.toString(StandardCharsets.UTF_8.name())
+        }
     }
 
     private val _forecastFlow = MutableStateFlow(ForecastSnapshot())
@@ -320,22 +462,5 @@ class OpenMeteoClient(
         } finally {
             conn.disconnect()
         }
-    }
-
-    private fun readStreamCapped(stream: InputStream, maxBytes: Int): String = stream.use { input ->
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(4096)
-        var total = 0
-        while (total < maxBytes) {
-            val toRead = minOf(buf.size, maxBytes - total)
-            val n = input.read(buf, 0, toRead)
-            if (n <= 0) break
-            out.write(buf, 0, n)
-            total += n
-        }
-        if (total == maxBytes && input.read() != -1) {
-            throw IOException("Open-Meteo response exceeded $maxBytes bytes")
-        }
-        out.toString(StandardCharsets.UTF_8.name())
     }
 }

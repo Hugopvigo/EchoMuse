@@ -22,9 +22,12 @@ import android.util.Log
 import android.view.Surface
 import io.echomuse.app.alarms.AlarmRinger
 import io.echomuse.app.alarms.AlarmScheduler
+import io.echomuse.app.audio.CallVolume
 import io.echomuse.app.audio.LowLatencyEarcons
 import io.echomuse.app.audio.MicPreampProcessor
+import io.echomuse.app.audio.RadioBrowserClient
 import io.echomuse.app.audio.RadioStreamPlayer
+import io.echomuse.app.audio.VoiceLevel
 import io.echomuse.app.calls.IncomingCallController
 import io.echomuse.app.integrations.EchoMuseConfig
 import io.echomuse.app.integrations.EventStore
@@ -34,7 +37,9 @@ import io.echomuse.app.integrations.IntegrationSettings
 import io.echomuse.app.integrations.MetersHttpServer
 import io.echomuse.app.integrations.OpenMeteoClient
 import io.echomuse.app.integrations.SceneRunner
+import io.echomuse.app.media.BluetoothMusic
 import io.echomuse.app.media.MediaSessionTracker
+import kotlinx.coroutines.runBlocking
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -223,7 +228,10 @@ object EchoMuseRuntime {
     val eventStore = EventStore()
     val metersServer = MetersHttpServer()
     val mediaTracker = MediaSessionTracker()
+    val bluetoothMusic = BluetoothMusic()
     val openMeteo = OpenMeteoClient(scope)
+    @Volatile var quickActions: QuickActions? = null
+        private set
     val focus = FocusSessionController(scope) { phase, label, completedBlocks ->
         LowLatencyEarcons.playReady()
         wakeDisplayAndBringToFront()
@@ -397,7 +405,9 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
     private fun initializeIntegrations(ctx: Context) {
         val cfg = IntegrationSettings.load(ctx)
         cachedMicGainDb = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
+        CallVolume.recover(ctx)
         LowLatencyEarcons.prepare()
+        quickActions = QuickActions(ctx)
         AlarmScheduler.onAlarmMissed = { alarm ->
             eventStore.emit("alarm.missed", alarm.describe(System.currentTimeMillis()), requestForward = true)
         }
@@ -472,16 +482,226 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         if (cfg.haUrl.isNotBlank() && cfg.haToken.isNotBlank()) {
             ha.start()
         }
-        if (cfg.metersKey.isNotBlank()) {
-            runCatching { metersServer.start { IntegrationSettings.load(ctx).metersKey } }
-        }
+        metersServer.setCompanionBridge(buildCompanionBridge(ctx))
+        runCatching { metersServer.start { IntegrationSettings.load(ctx).metersKey } }
         mediaTracker.start(ctx)
-        openMeteo.start()
+        bluetoothMusic.start(ctx)
+        openMeteo.start(cfg.weatherLat, cfg.weatherLon)
+        if (cfg.weatherUseHaLocation && cfg.haUrl.isNotBlank() && cfg.haToken.isNotBlank()) {
+            scope.launch {
+                val coords = ha.fetchHomeCoordinates()
+                if (coords != null) {
+                    openMeteo.updateCoordinates(coords.first, coords.second)
+                }
+            }
+        }
         if (cfg.autoNightLight) {
             ambientLight.start(ctx) { dark ->
                 _state.update { it.copy(nightDimEnabled = dark) }
             }
         }
+    }
+
+    fun openWebCompanion(): String? = runCatching {
+        metersServer.openCompanionWindow()
+    }.getOrNull()
+
+    fun closeWebCompanion() {
+        metersServer.closeCompanionWindow()
+    }
+
+    fun activeWebCompanionPin(): String? = metersServer.activeCompanionPin()
+
+    private fun buildCompanionBridge(ctx: Context): MetersHttpServer.CompanionBridge =
+        object : MetersHttpServer.CompanionBridge {
+            override fun loadAssetHtml(): String? = runCatching {
+                ctx.assets.open("web/companion.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.getOrNull()
+
+            override fun getConfigJson(): JSONObject =
+                configToSafeJson(IntegrationSettings.load(ctx))
+
+            override fun updateConfigJson(body: JSONObject): JSONObject {
+                val cur = IntegrationSettings.load(ctx)
+                val updated = mergeConfigJson(cur, body, allowSecrets = true)
+                applyConfigChanges(ctx, updated)
+                return configToSafeJson(IntegrationSettings.load(ctx))
+            }
+
+            override fun discoverHaEntities(): JSONArray {
+                val entities = runBlocking { haClient?.discoverEntities().orEmpty() }
+                val arr = JSONArray()
+                for (e in entities) {
+                    arr.put(
+                        JSONObject()
+                            .put("entity_id", e.entityId)
+                            .put("entityId", e.entityId)
+                            .put("friendly_name", e.friendlyName)
+                            .put("friendlyName", e.friendlyName)
+                            .put("state", e.state)
+                            .put("unit_of_measurement", e.unitOfMeasurement),
+                    )
+                }
+                return arr
+            }
+
+            override fun searchWeatherCities(query: String): JSONArray {
+                val cities = OpenMeteoClient.searchCities(query)
+                val arr = JSONArray()
+                for (c in cities) {
+                    arr.put(
+                        JSONObject()
+                            .put("name", c.name)
+                            .put("admin1", c.admin1)
+                            .put("country", c.country)
+                            .put("latitude", c.latitude)
+                            .put("longitude", c.longitude),
+                    )
+                }
+                return arr
+            }
+
+            override fun searchRadioStations(query: String): JSONArray {
+                val stations = RadioBrowserClient.search(query)
+                val arr = JSONArray()
+                for (st in stations) {
+                    arr.put(
+                        JSONObject()
+                            .put("name", st.name)
+                            .put("url", st.url)
+                            .put("country", st.country)
+                            .put("tags", st.tags)
+                            .put("bitrate", st.bitrate),
+                    )
+                }
+                return arr
+            }
+
+            override fun getPhotosDir(): File =
+                File(ctx.filesDir, "photos").apply { mkdirs() }
+
+            override fun exportBackupJson(): JSONObject =
+                JSONObject()
+                    .put("version", 1)
+                    .put("config", configToSafeJson(IntegrationSettings.load(ctx)))
+
+            override fun importBackupJson(body: JSONObject): JSONObject {
+                val cfgObj = body.optJSONObject("config") ?: body
+                val cur = IntegrationSettings.load(ctx)
+                val updated = mergeConfigJson(cur, cfgObj, allowSecrets = false)
+                applyConfigChanges(ctx, updated)
+                return JSONObject()
+                    .put("ok", true)
+                    .put("config", configToSafeJson(IntegrationSettings.load(ctx)))
+            }
+        }
+
+    private fun configToSafeJson(cfg: EchoMuseConfig): JSONObject = JSONObject()
+        .put("haUrl", cfg.haUrl)
+        .put("hasHaToken", cfg.haToken.isNotBlank())
+        .put("haActionsEnabled", cfg.haActionsEnabled)
+        .put("haEventsEnabled", cfg.haEventsEnabled)
+        .put("haWeatherEntity", cfg.haWeatherEntity)
+        .put("haMediaEntity", cfg.haMediaEntity)
+        .put("haWatchedEntities", JSONArray(cfg.haWatchedEntities))
+        .put("haQuickEntities", JSONArray(cfg.haQuickEntities))
+        .put("forwardEventsToMuse", cfg.forwardEventsToMuse)
+        .put("allowMuseCalls", cfg.allowMuseCalls)
+        .put("hasMetersKey", cfg.metersKey.isNotBlank())
+        .put("micGainDb", cfg.micGainDb)
+        .put("autoNightLight", cfg.autoNightLight)
+        .put("clockStyle", cfg.clockStyle)
+        .put("clockSkin", cfg.clockSkin)
+        .put("kioskLauncherEnabled", cfg.kioskLauncherEnabled)
+        .put("appLanguage", cfg.appLanguage)
+        .put("morningBriefingEnabled", cfg.morningBriefingEnabled)
+        .put("weatherLat", cfg.weatherLat)
+        .put("weatherLon", cfg.weatherLon)
+        .put("weatherCityName", cfg.weatherCityName)
+        .put("weatherUseHaLocation", cfg.weatherUseHaLocation)
+        .put("enabledClockStyles", JSONArray(cfg.enabledClockStyles))
+        .put("tapAnywhereToTalk", cfg.tapAnywhereToTalk)
+        .put("analogSweepSeconds", cfg.analogSweepSeconds)
+        .put("quickActionsEnabled", cfg.quickActionsEnabled)
+        .put("customRadioStationsJson", cfg.customRadioStationsJson)
+        .put("phoneGateEnabled", cfg.phoneGateEnabled)
+        .put("phoneGateAddress", cfg.phoneGateAddress)
+        .put("phoneGateName", cfg.phoneGateName)
+
+    private fun mergeConfigJson(cur: EchoMuseConfig, body: JSONObject, allowSecrets: Boolean): EchoMuseConfig {
+        fun optStr(key: String, fallback: String): String =
+            if (body.has(key) && !body.isNull(key)) body.optString(key, fallback).trim() else fallback
+
+        fun optBool(key: String, fallback: Boolean): Boolean =
+            if (body.has(key) && !body.isNull(key)) body.optBoolean(key, fallback) else fallback
+
+        fun optIntVal(key: String, fallback: Int): Int =
+            if (body.has(key) && !body.isNull(key)) body.optInt(key, fallback) else fallback
+
+        fun optDoubleVal(key: String, fallback: Double): Double {
+            if (!body.has(key) || body.isNull(key)) return fallback
+            val v = body.optDouble(key, Double.NaN)
+            return if (v.isFinite()) v else fallback
+        }
+
+        fun optStrList(key: String, fallback: List<String>): List<String> {
+            if (!body.has(key) || body.isNull(key)) return fallback
+            val raw = body.opt(key)
+            return when (raw) {
+                is JSONArray -> buildList {
+                    for (i in 0 until raw.length()) {
+                        val s = raw.optString(i, "").trim()
+                        if (s.isNotEmpty()) add(s)
+                    }
+                }.distinct()
+                is String -> raw.split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                else -> fallback
+            }
+        }
+
+        val newHaToken = if (allowSecrets && body.has("haToken") && !body.isNull("haToken")) {
+            body.optString("haToken", "").trim().ifEmpty { cur.haToken }
+        } else {
+            cur.haToken
+        }
+        val newMetersKey = if (allowSecrets && body.has("metersKey") && !body.isNull("metersKey")) {
+            body.optString("metersKey", "").trim().ifEmpty { cur.metersKey }
+        } else {
+            cur.metersKey
+        }
+
+        return cur.copy(
+            haUrl = optStr("haUrl", cur.haUrl),
+            haToken = newHaToken,
+            haActionsEnabled = optBool("haActionsEnabled", cur.haActionsEnabled),
+            haEventsEnabled = optBool("haEventsEnabled", cur.haEventsEnabled),
+            haWeatherEntity = optStr("haWeatherEntity", cur.haWeatherEntity),
+            haMediaEntity = optStr("haMediaEntity", cur.haMediaEntity),
+            haWatchedEntities = optStrList("haWatchedEntities", cur.haWatchedEntities),
+            haQuickEntities = optStrList("haQuickEntities", cur.haQuickEntities),
+            forwardEventsToMuse = optBool("forwardEventsToMuse", cur.forwardEventsToMuse),
+            allowMuseCalls = optBool("allowMuseCalls", cur.allowMuseCalls),
+            metersKey = newMetersKey,
+            micGainDb = optIntVal("micGainDb", cur.micGainDb),
+            autoNightLight = optBool("autoNightLight", cur.autoNightLight),
+            clockStyle = optStr("clockStyle", cur.clockStyle),
+            clockSkin = optStr("clockSkin", cur.clockSkin),
+            kioskLauncherEnabled = optBool("kioskLauncherEnabled", cur.kioskLauncherEnabled),
+            appLanguage = optStr("appLanguage", cur.appLanguage),
+            morningBriefingEnabled = optBool("morningBriefingEnabled", cur.morningBriefingEnabled),
+            weatherLat = optDoubleVal("weatherLat", cur.weatherLat),
+            weatherLon = optDoubleVal("weatherLon", cur.weatherLon),
+            weatherCityName = optStr("weatherCityName", cur.weatherCityName),
+            weatherUseHaLocation = optBool("weatherUseHaLocation", cur.weatherUseHaLocation),
+            enabledClockStyles = optStrList("enabledClockStyles", cur.enabledClockStyles),
+            tapAnywhereToTalk = optBool("tapAnywhereToTalk", cur.tapAnywhereToTalk),
+            analogSweepSeconds = optBool("analogSweepSeconds", cur.analogSweepSeconds),
+            quickActionsEnabled = optBool("quickActionsEnabled", cur.quickActionsEnabled),
+            customRadioStationsJson = optStr("customRadioStationsJson", cur.customRadioStationsJson),
+            phoneGateEnabled = optBool("phoneGateEnabled", cur.phoneGateEnabled),
+            phoneGateAddress = optStr("phoneGateAddress", cur.phoneGateAddress),
+            phoneGateName = optStr("phoneGateName", cur.phoneGateName),
+        )
     }
 
     fun applyConfigChanges(context: Context, updated: EchoMuseConfig) {
@@ -495,14 +715,89 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 scope.launch { runCatching { ha.refreshDashboardEntities() } }
             }
         }
-        metersServer.stop()
+        openMeteo.updateCoordinates(updated.weatherLat, updated.weatherLon)
+        if (updated.weatherUseHaLocation && updated.haUrl.isNotBlank() && updated.haToken.isNotBlank()) {
+            scope.launch {
+                val coords = haClient?.fetchHomeCoordinates()
+                if (coords != null) {
+                    openMeteo.updateCoordinates(coords.first, coords.second)
+                }
+            }
+        }
         if (updated.metersKey.isNotBlank()) {
-            runCatching { metersServer.start { IntegrationSettings.load(ctx).metersKey } }
+            if (metersServer.boundPort == -1) {
+                runCatching { metersServer.start { IntegrationSettings.load(ctx).metersKey } }
+            }
+        } else if (metersServer.activeCompanionPin() == null) {
+            metersServer.stop()
         }
         ambientLight.stop()
         if (updated.autoNightLight) {
             ambientLight.start(ctx) { dark ->
                 _state.update { it.copy(nightDimEnabled = dark) }
+            }
+        }
+    }
+
+    internal fun handleVoiceUtterance(userText: String, firstUtterance: Boolean = false): Boolean {
+        if (userText.isBlank()) return false
+        if (EndWords.matches(userText, firstUtterance)) {
+            hangupCall("end_word")
+            return true
+        }
+        val ctx = appContext ?: return false
+        val cfg = IntegrationSettings.load(ctx)
+        if (!cfg.quickActionsEnabled) return false
+        val musicActive = bluetoothMusic.state.value.playing || RadioStreamPlayer.state.value.playing
+        val match = quickActions?.match(userText, musicActive) ?: return false
+        scope.launch {
+            runCatching { executeQuickActionMatch(ctx, match) }
+        }
+        return true
+    }
+
+    private suspend fun executeQuickActionMatch(ctx: Context, match: QuickActionMatch) {
+        when (match) {
+            is QuickActionMatch.Media -> {
+                when (match.action) {
+                    QuickMediaAction.PLAY -> if (!bluetoothMusic.play()) {
+                        runCatching { executeDeviceCommand("media.play", JSONObject()) }
+                    }
+                    QuickMediaAction.PAUSE -> if (!bluetoothMusic.pause()) {
+                        runCatching { executeDeviceCommand("media.pause", JSONObject()) }
+                    }
+                    QuickMediaAction.NEXT -> if (!bluetoothMusic.next()) {
+                        runCatching { executeDeviceCommand("media.next", JSONObject()) }
+                    }
+                    QuickMediaAction.PREVIOUS -> if (!bluetoothMusic.previous()) {
+                        runCatching { executeDeviceCommand("media.previous", JSONObject()) }
+                    }
+                    QuickMediaAction.RESTART -> {
+                        bluetoothMusic.restart()
+                    }
+                }
+            }
+            is QuickActionMatch.Volume -> {
+                CallVolume.step(ctx, up = match.up, amount = if (match.small) 1 else 2)
+            }
+            is QuickActionMatch.Brightness -> {
+                val cr = ctx.contentResolver
+                val cur = runCatching {
+                    android.provider.Settings.System.getInt(cr, android.provider.Settings.System.SCREEN_BRIGHTNESS)
+                }.getOrDefault(128)
+                val delta = if (match.small) 25 else 64
+                val nextPct = (((if (match.up) cur + delta else cur - delta).coerceIn(5, 255)) * 100) / 255
+                runCatching {
+                    executeDeviceCommand("display.set_brightness", JSONObject().put("percent", nextPct))
+                }
+            }
+            QuickActionMatch.NightMode -> toggleNightDim()
+            QuickActionMatch.RadioStop -> RadioStreamPlayer.stop()
+            is QuickActionMatch.Custom -> {
+                for (step in match.steps) {
+                    runCatching { extendedCommands.execute(step.command, step.params) }
+                        .recoverCatching { executeDeviceCommand(step.command, step.params) }
+                }
             }
         }
     }
@@ -931,6 +1226,16 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
     fun startVoiceCall(threadId: String? = null, wakeGeneration: Long? = null): Boolean {
         if (threadId != null && threadId.isBlank()) return false
         if (_state.value.suspendedVmId != null) return false
+        if (wakeGeneration != null) {
+            val ctx = appContext
+            if (ctx != null) {
+                val cfg = IntegrationSettings.load(ctx)
+                if (!PhoneGate.isAllowed(ctx, cfg.phoneGateEnabled, cfg.phoneGateAddress)) {
+                    Log.i(TAG, "Wake-word call blocked by PhoneGate")
+                    return false
+                }
+            }
+        }
         val nowElapsed = SystemClock.elapsedRealtime()
         if (nowElapsed < _state.value.postHangupGuardUntilElapsedMs) {
             return false
@@ -1020,6 +1325,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             var track: AndroidPcm24kTrack? = null
             var voiceLinkStop: CompletableDeferred<Unit>? = null
             val callStartMs = SystemClock.elapsedRealtime()
+            appContext?.let { CallVolume.duck(it) }
             try {
                 val ownerKey = pairing.pairingId
                 val apiRoot = ServerHosts.apiRoot(pairing.apiUrlV2)
@@ -1148,6 +1454,21 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
                 if (!isCallGenActive(callGen)) return@launch
                 val createdTrack = AndroidPcm24kTrack()
+                val meteredSink = object : jp.nuits.muse.protocol.VoicePcmSink by createdTrack {
+                    override fun writePcm(pcm: ByteArray): Int {
+                        val ahead = createdTrack.queuedBytes
+                        val written = createdTrack.writePcm(pcm)
+                        if (written > 0) {
+                            VoiceLevel.recordPcmChunk(pcm, ahead)
+                        }
+                        return written
+                    }
+
+                    override fun flushPcm(): Int {
+                        VoiceLevel.clear()
+                        return createdTrack.flushPcm()
+                    }
+                }
                 synchronized(callLock) {
                     if (!isCallGenActive(callGen)) {
                         createdTrack.close()
@@ -1215,7 +1536,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                         currentCall = call
                     }
                     val reason = try {
-                        call.run(pcmSource, createdTrack)
+                        call.run(pcmSource, meteredSink)
                     } finally {
                         admissionSent = call.admissionSent
                     }
@@ -1284,10 +1605,12 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                     }
                 }
                 voiceLinkStop?.complete(Unit)
+                VoiceLevel.clear()
                 try {
                     track?.close()
                 } catch (_: Exception) {
                 }
+                appContext?.let { CallVolume.restore(it) }
                 if (endedAsActiveCall) {
                     resetCallState(SystemClock.elapsedRealtime() + POST_HANGUP_GUARD_MS)
                     LowLatencyEarcons.playEnd()
@@ -1377,6 +1700,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
         resetCallState(guardUntil)
         if (wasActive) {
+            appContext?.let { CallVolume.restore(it) }
             LowLatencyEarcons.playEnd()
             RadioStreamPlayer.resumeAfterVoice()
         }
@@ -1961,7 +2285,13 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 throw CommandFailure("unpaired", "unpaired")
             }
             extendedCommands.execute(cmdName, params)
-        }
+        } + (quickActions?.buildMuseCommands { cmdName, params ->
+            if (store?.matchesPairing(ownerKey) != true) {
+                throw CommandFailure("unpaired", "unpaired")
+            }
+            quickActions?.executeCommand(cmdName, params)
+                ?: throw CommandFailure("unavailable", "quick actions unavailable")
+        } ?: emptyList())
     }
 
     internal suspend fun dispatchDeviceCommand(name: String, params: JSONObject, ownerKey: String): JSONObject {
@@ -2050,6 +2380,7 @@ class EchoMuseService : Service() {
         EchoMuseRuntime.closeSoundPlayer()
         EchoMuseRuntime.metersServer.stop()
         EchoMuseRuntime.mediaTracker.stop()
+        EchoMuseRuntime.bluetoothMusic.stop()
         LowLatencyEarcons.release()
         try {
             if (wifiLowLatencyLock?.isHeld == true) wifiLowLatencyLock?.release()

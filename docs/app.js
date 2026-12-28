@@ -8,8 +8,8 @@
       hero_kicker: "Diseñada para Amazon Echo Show 5 · Android 11+",
       hero_title: 'Tu Echo Show 5,<br><span class="text-gradient">renacido con Muse AI.</span>',
       hero_lead:
-        'Convierte un Echo Show 5 con LineageOS en una pantalla inteligente rápida, privada y sin bloatware: voz en directo con <strong>"Hey Muse"</strong>, 8 esferas ambientales, Home Assistant nativo, Modo Focus/Pomodoro y despertador Sunrise offline.',
-      cta_download: "Descargar APK v1.0.0",
+        'Convierte un Echo Show 5 con LineageOS en una pantalla inteligente rápida, privada y sin bloatware: voz en directo con <strong>"Hey Muse"</strong>, 17 esferas, 15 skins, Home Assistant con sliders, Bluetooth AVRCP, Web Companion local y despertador Sunrise offline.',
+      cta_download: "Descargar APK v2.0.0",
       cta_release: "Ver notas de versión",
       spec_screen: "Pantalla nativa",
       spec_ram: "JVM Heap real",
@@ -26,24 +26,24 @@
       tab_settings: "Ajustes",
       features_tag: "Pensada para vivir 24/7 en tu mesa o mesilla",
       features_title: "Todo lo que importa, sin peso extra",
-      f1_title: 'Voz en tiempo real con "Hey Muse"',
+      f1_title: "Voz en directo, Acciones Rápidas y Ducking real",
       f1_desc:
-        "Enlace precalentado <code>Noise_XX</code> con audio Opus a 24 kHz, subtítulos en directo, múltiples chats (<em>Side Chats</em>) y calibrador de sensibilidad para micrófonos far-field.",
-      f2_title: "Modo Focus / Pomodoro",
+        "Enlace precalentado <code>Noise_XX</code> con audio Opus a 24 kHz, acciones locales por voz (<em>&laquo;siguiente canción&raquo;, &laquo;sube el volumen&raquo;, &laquo;modo noche&raquo;</em>), despedida instantánea, <code>MicGate</code> por <code>sysfs</code> y ducking al 35% para Bluetooth y Radio.",
+      f2_title: "Web Companion local (:8181)",
       f2_desc:
-        "Bloques de 25/50 min y descansos con <strong>No Molestar automático</strong> para llamadas entrantes. Actívalo con un toque o por voz.",
-      f3_title: "Sunrise Alarm + Briefing",
+        "Configura todo desde tu móvil o PC con <strong>PIN temporal de 15 min</strong>: autodescubrimiento de entidades HA, ciudad Open-Meteo, radios, fotos para el marco y Backup JSON.",
+      f3_title: "Sunrise Alarm, Timers y Focus",
       f3_desc:
-        "Alarmas offline con amanecer progresivo 20 min antes. Al detenerla, tarjeta <em>Buenos días</em> con tiempo, radio y acceso directo a tu briefing con Muse.",
-      f4_title: "Home Assistant nativo",
+        "Alarmas offline con amanecer 20 min antes, switch <code>ON/OFF</code> sin borrarlas, timers rápidos a 1 toque (<code>+1m..+30m</code>) y Modo Focus/Pomodoro con DND.",
+      f4_title: "QuickDrawer 2.0 + Home Assistant",
       f4_desc:
-        "WebSocket persistente con heartbeat cada 30 s, control táctil rápido desde el <em>Quick Drawer</em> y control por voz de tus luces, enchufes y música.",
-      f5_title: "8 esferas y protección anti burn-in",
+        "Sliders de brillo y temperatura de color para luces, termostatos <code>±0.5°</code>, persianas, badges de sensores, carátulas de Spotify/HA, Bluetooth AVRCP y buscador Radio Browser.",
+      f5_title: "17 esferas, 15 skins y Face Studio",
       f5_desc:
-        "<em>Muse Hub</em>, <em>Dashboard</em>, <em>Flip</em>, <em>Analog</em>, <em>Overlap</em>, <em>LCARS Pro</em>, <em>Night Red</em> y <em>Usage Meters</em> con desplazamiento automático y sensor de luz.",
+        "<em>VU Meter Hi-Fi</em>, <em>Nixie</em>, <em>Split-Flap</em>, <em>Solar Horizon</em>, <em>Word Clock</em> ES/EN, <em>Pixel Matrix</em>, <em>Editorial 12h</em>, <em>Photo Frame</em>, <em>Muse Stage</em> y 8 clásicas con selector visual en vivo.",
       f6_title: "Ultra-ligera: hecha para 1 GB de RAM",
       f6_desc:
-        "Kotlin puro sobre Canvas Android sin Compose, AppCompat ni Python embebido. APK release de <strong>2,64 MB</strong> y un consumo típico de ~4 MB de heap JVM.",
+        "Kotlin puro sobre Canvas Android sin Compose, AppCompat ni WebViews locales. Tick adaptativo 0-alloc, brillo hardware nocturno IPS LCD, APK release de <strong>2,83 MB</strong> y ~3,2 MB de heap JVM.",
       videos_tag: "En acción",
       videos_title: "Vídeos y demos en el Echo Show 5",
       videos_sub:
@@ -64,7 +64,7 @@
       s3_title: "Vincula y disfruta",
       s3_desc:
         'Añade el dispositivo desde la app oficial de <strong>Muse</strong> en tu móvil y di <em>"Hey Muse"</em>. Las futuras versiones se actualizan encima sin perder tus datos.',
-      cta_download_now: "Descargar EchoMuse v1.0.0",
+      cta_download_now: "Descargar EchoMuse v2.0.0",
       btn_copy: "Copiar",
       btn_copied: "¡Copiado!",
       credits_title: "Hecho sobre hombros de gigantes",
@@ -78,8 +78,8 @@
       hero_kicker: "Built for Amazon Echo Show 5 · Android 11+",
       hero_title: 'Your Echo Show 5,<br><span class="text-gradient">reborn with Muse AI.</span>',
       hero_lead:
-        'Turn a LineageOS Echo Show 5 into a fast, private, bloat-free smart display: real-time <strong>"Hey Muse"</strong> voice, 8 ambient clock faces, native Home Assistant, Focus/Pomodoro mode, and offline Sunrise alarms.',
-      cta_download: "Download APK v1.0.0",
+        'Turn a LineageOS Echo Show 5 into a fast, private, bloat-free smart display: real-time <strong>"Hey Muse"</strong> voice, 17 clock faces, 15 skins, rich Home Assistant sliders, Bluetooth AVRCP, local Web Companion, and offline Sunrise alarms.',
+      cta_download: "Download APK v2.0.0",
       cta_release: "Release notes",
       spec_screen: "Native display",
       spec_ram: "Real JVM Heap",
@@ -96,24 +96,24 @@
       tab_settings: "Settings",
       features_tag: "Built to live 24/7 on your desk or nightstand",
       features_title: "Everything that matters, zero bloat",
-      f1_title: 'Real-time "Hey Muse" voice',
+      f1_title: "Real-time voice, Quick Actions & true ducking",
       f1_desc:
-        "Prewarmed <code>Noise_XX</code> link with 24 kHz Opus streaming, live captions, multiple <em>Side Chats</em>, and a 3-second far-field wake sensitivity tuner.",
-      f2_title: "Focus / Pomodoro mode",
+        "Prewarmed <code>Noise_XX</code> link with 24 kHz Opus streaming, local voice quick actions (<em>next song, volume up, night mode</em>), instant goodbye hangup, <code>sysfs</code> <code>MicGate</code>, and 35% music ducking for Bluetooth & Radio.",
+      f2_title: "Local Web Companion (:8181)",
       f2_desc:
-        "25/50 min focus blocks and breaks with <strong>automatic Do Not Disturb</strong> for incoming calls. Start it by tap or voice.",
-      f3_title: "Sunrise Alarm + Briefing",
+        "Configure everything from your phone or PC with a <strong>15-min temporary PIN</strong>: Home Assistant entity discovery, Open-Meteo city search, custom radios, 960×480 photo uploads, and JSON backup.",
+      f3_title: "Sunrise Alarm, Quick Timers & Focus",
       f3_desc:
-        "Offline alarms with a 20-minute gradual sunrise. Dismissing opens a <em>Good Morning</em> card with weather, radio, and one-tap Muse briefing.",
-      f4_title: "Native Home Assistant",
+        "Offline alarms with a 20-minute gradual sunrise, <code>ON/OFF</code> switches without deleting, 1-tap quick timers (<code>+1m..+30m</code>), and Focus/Pomodoro mode with DND.",
+      f4_title: "QuickDrawer 2.0 + Home Assistant",
       f4_desc:
-        "Persistent WebSocket with 30 s heartbeat, one-tap <em>Quick Drawer</em> toggles, and voice control for lights, switches, and media.",
-      f5_title: "8 clock faces & burn-in protection",
+        "Light brightness & color-temp sliders, <code>±0.5°</code> climate controls, cover controls, live sensor badges, Spotify/HA cover art, Bluetooth AVRCP, and built-in Radio Browser search.",
+      f5_title: "17 clock faces, 15 skins & Face Studio",
       f5_desc:
-        "<em>Muse Hub</em>, <em>Dashboard</em>, <em>Flip</em>, <em>Analog</em>, <em>Overlap</em>, <em>LCARS Pro</em>, <em>Night Red</em>, and <em>Usage Meters</em> with pixel shift and light sensor.",
+        "<em>Hi-Fi VU Meter</em>, <em>Nixie</em>, <em>Split-Flap</em>, <em>Solar Horizon</em>, bilingual <em>Word Clock</em>, <em>Pixel Matrix</em>, <em>Editorial 12h</em>, <em>Photo Frame</em>, <em>Muse Stage</em>, and 8 classics with a live visual picker.",
       f6_title: "Ultra-light: crafted for 1 GB RAM",
       f6_desc:
-        "Pure Kotlin on Android Canvas with zero Compose, AppCompat, or embedded Python. <strong>2.64 MB</strong> signed release APK and ~4 MB typical JVM heap.",
+        "Pure Kotlin on Android Canvas with zero Compose, AppCompat, or local WebViews. Zero-alloc adaptive ticks, hardware IPS LCD night dimming, <strong>2.83 MB</strong> release APK, and ~3.2 MB JVM heap.",
       videos_tag: "In action",
       videos_title: "Echo Show 5 demos & clips",
       videos_sub:
@@ -134,7 +134,7 @@
       s3_title: "Pair & talk",
       s3_desc:
         'Add the device in the official <strong>Muse</strong> mobile app and say <em>"Hey Muse"</em>. Future updates install cleanly on top without losing pairing.',
-      cta_download_now: "Download EchoMuse v1.0.0",
+      cta_download_now: "Download EchoMuse v2.0.0",
       btn_copy: "Copy",
       btn_copied: "Copied!",
       credits_title: "Standing on the shoulders of giants",

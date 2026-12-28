@@ -1,5 +1,7 @@
 package io.echomuse.app.integrations
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +31,11 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.OffsetDateTime
 import java.util.Base64
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlin.math.roundToInt
 
 data class WeatherSnapshot(
     val entityId: String = "",
@@ -48,12 +52,24 @@ data class HaMediaSnapshot(
     val album: String = "",
     val entityPictureUrl: String = "",
     val volumeLevel: Double? = null,
+    val durationSec: Double? = null,
+    val positionSec: Double? = null,
+    val positionUpdatedAtMs: Long = 0L,
+    val artwork: Bitmap? = null,
 )
 
 data class HaEntityState(
     val entityId: String,
     val friendlyName: String,
     val state: String,
+    val brightness: Int? = null,
+    val colorTempKelvin: Int? = null,
+    val supportsBrightness: Boolean = false,
+    val supportsColorTemp: Boolean = false,
+    val currentTemperature: Double? = null,
+    val targetTemperature: Double? = null,
+    val coverPosition: Int? = null,
+    val unitOfMeasurement: String = "",
 )
 
 class HomeAssistantClient(
@@ -71,8 +87,24 @@ class HomeAssistantClient(
         private const val MAX_HTTP_BODY_BYTES = 4 * 1024 * 1024
         private const val MAX_ERROR_BODY_BYTES = 4 * 1024
         private const val MAX_WS_FRAME_BYTES = 256 * 1024
+        private const val MAX_ARTWORK_BYTES = 2 * 1024 * 1024
+        private const val MAX_ARTWORK_DIM = 256
         private const val MAX_AUTO_QUICK_ENTITIES = 20
+        private const val MAX_DISCOVER_ENTITIES = 250
         private val AUTO_QUICK_DOMAINS = listOf("light", "switch", "scene", "fan", "input_boolean", "script")
+        private val DISCOVER_DOMAINS = setOf(
+            "light",
+            "switch",
+            "climate",
+            "cover",
+            "sensor",
+            "binary_sensor",
+            "scene",
+            "script",
+            "fan",
+            "weather",
+            "media_player",
+        )
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
         private val ENTITY_ID_REGEX = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
@@ -197,6 +229,143 @@ class HomeAssistantClient(
                 else -> throw IllegalArgumentException("Invalid entity_id value in service data")
             }
         }
+
+        internal fun parseEntityState(obj: JSONObject): HaEntityState? {
+            val entityId = obj.optString("entity_id").trim()
+            if (entityId.isEmpty()) return null
+            val state = obj.optString("state")
+            val attrs = obj.optJSONObject("attributes")
+            val friendlyName = attrs?.optString("friendly_name").orEmpty().ifBlank { entityId }
+
+            val brightness = optNullableDouble(attrs, "brightness")
+                ?.roundToInt()
+                ?.coerceIn(0, 255)
+
+            val colorTempKelvin = optNullableDouble(attrs, "color_temp_kelvin")
+                ?.takeIf { it > 0.0 }
+                ?.roundToInt()
+                ?: optNullableDouble(attrs, "color_temp")
+                    ?.takeIf { it > 0.0 }
+                    ?.let { (1_000_000.0 / it).roundToInt() }
+
+            val colorModes = buildSet {
+                val arr = attrs?.optJSONArray("supported_color_modes")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val mode = arr.optString(i).trim().lowercase()
+                        if (mode.isNotEmpty()) add(mode)
+                    }
+                }
+            }
+
+            val supportsBrightness = brightness != null ||
+                colorModes.any { it != "onoff" && it != "unknown" }
+
+            val supportsColorTemp = colorTempKelvin != null ||
+                "color_temp" in colorModes ||
+                optNullableDouble(attrs, "min_color_temp_kelvin") != null ||
+                optNullableDouble(attrs, "min_mireds") != null
+
+            val currentTemperature = optNullableDouble(attrs, "current_temperature")
+            val targetTemperature = optNullableDouble(attrs, "temperature")
+            val coverPosition = optNullableDouble(attrs, "current_position")
+                ?.roundToInt()
+                ?.coerceIn(0, 100)
+            val unitOfMeasurement = attrs?.optString("unit_of_measurement").orEmpty()
+
+            return HaEntityState(
+                entityId = entityId,
+                friendlyName = friendlyName,
+                state = state,
+                brightness = brightness,
+                colorTempKelvin = colorTempKelvin,
+                supportsBrightness = supportsBrightness,
+                supportsColorTemp = supportsColorTemp,
+                currentTemperature = currentTemperature,
+                targetTemperature = targetTemperature,
+                coverPosition = coverPosition,
+                unitOfMeasurement = unitOfMeasurement,
+            )
+        }
+
+        internal fun parseMediaSnapshot(
+            baseUrl: String,
+            obj: JSONObject,
+            existingArtwork: Bitmap? = null,
+        ): HaMediaSnapshot {
+            val entityId = obj.optString("entity_id").trim()
+            val state = obj.optString("state")
+            val attrs = obj.optJSONObject("attributes")
+            val rawPicture = attrs?.optString("entity_picture").orEmpty().trim()
+            val pictureUrl = resolveArtworkRequest(baseUrl, rawPicture)?.first.orEmpty()
+            val volume = optNullableDouble(attrs, "volume_level")
+            val durationSec = optNullableDouble(attrs, "media_duration")?.takeIf { it >= 0.0 }
+            val positionSec = optNullableDouble(attrs, "media_position")?.takeIf { it >= 0.0 }
+            val positionUpdatedAtMs = parseIsoTimestampMs(attrs?.optString("media_position_updated_at").orEmpty())
+            return HaMediaSnapshot(
+                entityId = entityId,
+                state = state,
+                title = attrs?.optString("media_title").orEmpty(),
+                artist = attrs?.optString("media_artist").orEmpty(),
+                album = attrs?.optString("media_album_name").orEmpty(),
+                entityPictureUrl = pictureUrl,
+                volumeLevel = volume,
+                durationSec = durationSec,
+                positionSec = positionSec,
+                positionUpdatedAtMs = positionUpdatedAtMs,
+                artwork = existingArtwork,
+            )
+        }
+
+        /**
+         * Resolves an artwork URL from `entity_picture` and decides whether the HA Bearer token
+         * may be attached. Relative `/api/...` paths and same-origin URLs receive the Bearer
+         * header; external `https://` URLs are allowed WITHOUT the Bearer header; external
+         * `http://`, protocol-relative `//`, and credential-bearing URLs are rejected.
+         */
+        internal fun resolveArtworkRequest(baseUrl: String, rawUrl: String): Pair<String, Boolean>? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return null
+            if (trimmed.startsWith("/")) {
+                if (trimmed.startsWith("//")) return null
+                return (baseUrl.trimEnd('/') + trimmed) to true
+            }
+            val targetUri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+            val scheme = targetUri.scheme?.lowercase() ?: return null
+            if (scheme != "http" && scheme != "https") return null
+            if (targetUri.rawUserInfo != null || targetUri.userInfo != null || targetUri.rawAuthority?.contains('@') == true) {
+                return null
+            }
+            val targetHost = targetUri.host?.takeIf { it.isNotBlank() } ?: return null
+            val baseUri = runCatching { URI(baseUrl) }.getOrNull()
+            val sameOrigin = baseUri != null &&
+                baseUri.scheme.equals(scheme, ignoreCase = true) &&
+                baseUri.host.equals(targetHost, ignoreCase = true) &&
+                effectivePort(baseUri) == effectivePort(targetUri)
+            if (sameOrigin) {
+                return trimmed to true
+            }
+            if (scheme == "https") {
+                return trimmed to false
+            }
+            return null
+        }
+
+        private fun effectivePort(uri: URI): Int =
+            if (uri.port != -1) uri.port else if (uri.scheme.equals("https", ignoreCase = true)) 443 else 80
+
+        private fun optNullableDouble(attrs: JSONObject?, key: String): Double? {
+            if (attrs == null || !attrs.has(key) || attrs.isNull(key)) return null
+            val v = attrs.optDouble(key)
+            return if (v.isNaN() || v.isInfinite()) null else v
+        }
+
+        private fun parseIsoTimestampMs(raw: String): Long {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return 0L
+            return runCatching { OffsetDateTime.parse(trimmed).toInstant().toEpochMilli() }
+                .getOrDefault(0L)
+        }
     }
 
     private val _connectedFlow = MutableStateFlow(false)
@@ -213,6 +382,9 @@ class HomeAssistantClient(
 
     private val quickStatesMap = LinkedHashMap<String, HaEntityState>()
     private val stateLock = Any()
+    private val artworkLock = Any()
+    private var cachedArtworkUrl: String? = null
+    private var cachedArtworkBitmap: Bitmap? = null
     private val wsLock = Any()
     private var wsJob: Job? = null
     @Volatile private var activeSocket: Socket? = null
@@ -276,6 +448,199 @@ class HomeAssistantClient(
         val res = callServiceInternal(domain, service, validId, null)
         runCatching { getStates(validId) }
         return res
+    }
+
+    suspend fun setLightBrightness(entityId: String, brightnessPct: Int): JSONObject {
+        val validId = validateEntityId(entityId)
+        if (!validId.startsWith("light.")) {
+            throw IllegalArgumentException("Entity must be a light entity")
+        }
+        val clamped = brightnessPct.coerceIn(0, 100)
+        val res = if (clamped == 0) {
+            callServiceInternal("light", "turn_off", validId, null)
+        } else {
+            callServiceInternal("light", "turn_on", validId, JSONObject().put("brightness_pct", clamped))
+        }
+        runCatching { getStates(validId) }
+        return res
+    }
+
+    suspend fun setLightColorTemp(entityId: String, kelvin: Int): JSONObject {
+        val validId = validateEntityId(entityId)
+        if (!validId.startsWith("light.")) {
+            throw IllegalArgumentException("Entity must be a light entity")
+        }
+        val clamped = kelvin.coerceIn(1500, 9000)
+        val res = callServiceInternal("light", "turn_on", validId, JSONObject().put("kelvin", clamped))
+        runCatching { getStates(validId) }
+        return res
+    }
+
+    suspend fun setClimateTemperature(entityId: String, temperature: Double): JSONObject {
+        val validId = validateEntityId(entityId)
+        if (!validId.startsWith("climate.")) {
+            throw IllegalArgumentException("Entity must be a climate entity")
+        }
+        if (temperature.isNaN() || temperature.isInfinite() || temperature !in -50.0..150.0) {
+            throw IllegalArgumentException("Invalid climate target temperature")
+        }
+        val res = callServiceInternal(
+            "climate",
+            "set_temperature",
+            validId,
+            JSONObject().put("temperature", temperature),
+        )
+        runCatching { getStates(validId) }
+        return res
+    }
+
+    suspend fun controlCover(entityId: String, action: String): JSONObject {
+        val validId = validateEntityId(entityId)
+        if (!validId.startsWith("cover.")) {
+            throw IllegalArgumentException("Entity must be a cover entity")
+        }
+        val service = when (action.trim().lowercase()) {
+            "open_cover", "open" -> "open_cover"
+            "stop_cover", "stop" -> "stop_cover"
+            "close_cover", "close" -> "close_cover"
+            else -> throw IllegalArgumentException("Unsupported cover action: $action")
+        }
+        val res = callServiceInternal("cover", service, validId, null)
+        runCatching { getStates(validId) }
+        return res
+    }
+
+    suspend fun fetchHomeCoordinates(): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        try {
+            val (baseUrl, token) = requireConfig()
+            val (code, body) = httpRequest(baseUrl, token, "GET", "/api/config", null)
+            if (code !in 200..299) return@withContext null
+            val json = JSONObject(body)
+            val lat = optNullableDouble(json, "latitude") ?: return@withContext null
+            val lon = optNullableDouble(json, "longitude") ?: return@withContext null
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return@withContext null
+            lat to lon
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun discoverEntities(): List<HaEntityState> = withContext(Dispatchers.IO) {
+        val (baseUrl, token) = requireConfig()
+        val (code, body) = httpRequest(baseUrl, token, "GET", "/api/states", null)
+        if (code !in 200..299) {
+            throw IOException("Home Assistant discover entities failed (HTTP $code)")
+        }
+        val array = JSONArray(body)
+        val result = ArrayList<HaEntityState>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val parsed = parseEntityState(obj) ?: continue
+            val domain = parsed.entityId.substringBefore('.')
+            if (domain in DISCOVER_DOMAINS) {
+                result.add(parsed)
+            }
+        }
+        result
+            .sortedWith(compareBy<HaEntityState> { it.entityId.substringBefore('.') }.thenBy { it.friendlyName.lowercase() })
+            .take(MAX_DISCOVER_ENTITIES)
+    }
+
+    suspend fun fetchMediaArtwork(baseUrl: String, token: String, rawUrl: String): Bitmap? = withContext(Dispatchers.IO) {
+        val (resolvedUrl, sendHaAuth) = resolveArtworkRequest(baseUrl, rawUrl) ?: return@withContext null
+        synchronized(artworkLock) {
+            val existing = cachedArtworkBitmap
+            if (resolvedUrl == cachedArtworkUrl && existing != null && !existing.isRecycled) {
+                return@withContext existing
+            }
+        }
+
+        val conn = try {
+            URL(resolvedUrl).openConnection() as HttpURLConnection
+        } catch (_: Exception) {
+            return@withContext null
+        }
+
+        val bytes = try {
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "GET"
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.readTimeout = READ_TIMEOUT_MS
+            conn.useCaches = false
+            if (sendHaAuth && token.isNotEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer $token")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) return@withContext null
+            val contentLength = conn.contentLengthLong
+            if (contentLength > MAX_ARTWORK_BYTES) return@withContext null
+            readBytesCapped(conn.inputStream, MAX_ARTWORK_BYTES) ?: return@withContext null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@withContext null
+        } finally {
+            conn.disconnect()
+        }
+
+        val decoded = decodeArtworkBitmap(bytes) ?: return@withContext null
+        synchronized(artworkLock) {
+            val previous = cachedArtworkBitmap
+            cachedArtworkUrl = resolvedUrl
+            cachedArtworkBitmap = decoded
+            if (previous != null && previous !== decoded && !previous.isRecycled) {
+                previous.recycle()
+            }
+        }
+        decoded
+    }
+
+    private fun readBytesCapped(stream: InputStream, maxBytes: Int): ByteArray? = stream.use { input ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) return null
+            out.write(buf, 0, n)
+        }
+        out.toByteArray()
+    }
+
+    private fun decodeArtworkBitmap(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return null
+
+        var sample = 1
+        while ((w / sample) > MAX_ARTWORK_DIM || (h / sample) > MAX_ARTWORK_DIM) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val sampled = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        if (sampled.width <= MAX_ARTWORK_DIM && sampled.height <= MAX_ARTWORK_DIM) {
+            return sampled
+        }
+        val scale = minOf(
+            MAX_ARTWORK_DIM.toFloat() / sampled.width.toFloat(),
+            MAX_ARTWORK_DIM.toFloat() / sampled.height.toFloat(),
+        )
+        val targetW = (sampled.width * scale).roundToInt().coerceAtLeast(1)
+        val targetH = (sampled.height * scale).roundToInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(sampled, targetW, targetH, true)
+        if (scaled !== sampled) {
+            sampled.recycle()
+        }
+        return scaled
     }
 
     internal suspend fun callMediaServiceForConfiguredEntity(
@@ -367,8 +732,9 @@ class HomeAssistantClient(
                         val domain = eid.substringBefore('.')
                         val rank = AUTO_QUICK_DOMAINS.indexOf(domain)
                         if (rank >= 0 && st != "unavailable" && st != "unknown") {
-                            val fname = obj.optJSONObject("attributes")?.optString("friendly_name").orEmpty().ifBlank { eid }
-                            discovered.add(rank to HaEntityState(eid, fname, st))
+                            parseEntityState(obj)?.let { parsed ->
+                                discovered.add(rank to parsed)
+                            }
                         }
                     }
                     if (!foundWeather && fallbackWeather != null) {
@@ -815,13 +1181,9 @@ class HomeAssistantClient(
         val inExplicitList = entityId in config.haQuickEntities
         val inAutoList = config.haQuickEntities.isEmpty() && synchronized(stateLock) { entityId in quickStatesMap }
         if (inExplicitList || inAutoList) {
-            val friendlyName = attrs?.optString("friendly_name").orEmpty().ifBlank { entityId }
+            val parsed = parseEntityState(obj) ?: return
             synchronized(stateLock) {
-                quickStatesMap[entityId] = HaEntityState(
-                    entityId = entityId,
-                    friendlyName = friendlyName,
-                    state = state,
-                )
+                quickStatesMap[entityId] = parsed
                 val ordered = if (config.haQuickEntities.isNotEmpty()) {
                     config.haQuickEntities.mapNotNull { quickStatesMap[it] }
                 } else {
@@ -847,29 +1209,38 @@ class HomeAssistantClient(
     }
 
     private fun applyMediaObject(baseUrl: String, obj: JSONObject) {
-        val entityId = obj.optString("entity_id").trim()
-        val state = obj.optString("state")
-        val attrs = obj.optJSONObject("attributes")
-        val rawPicture = attrs?.optString("entity_picture").orEmpty()
-        val pictureUrl = when {
-            rawPicture.startsWith("http://") || rawPicture.startsWith("https://") -> rawPicture
-            rawPicture.startsWith("/") -> baseUrl + rawPicture
-            else -> ""
+        val rawPicture = obj.optJSONObject("attributes")?.optString("entity_picture").orEmpty().trim()
+        val resolvedUrl = resolveArtworkRequest(baseUrl, rawPicture)?.first.orEmpty()
+        val existingArtwork = synchronized(artworkLock) {
+            val bmp = cachedArtworkBitmap
+            if (resolvedUrl.isNotEmpty() && resolvedUrl == cachedArtworkUrl && bmp != null && !bmp.isRecycled) {
+                bmp
+            } else {
+                null
+            }
         }
-        val volume = if (attrs != null && attrs.has("volume_level") && !attrs.isNull("volume_level")) {
-            attrs.optDouble("volume_level").takeIf { !it.isNaN() }
-        } else {
-            null
+        val snapshot = parseMediaSnapshot(baseUrl, obj, existingArtwork)
+        _mediaFlow.value = snapshot
+
+        if (resolvedUrl.isEmpty()) {
+            synchronized(artworkLock) {
+                val previous = cachedArtworkBitmap
+                cachedArtworkUrl = null
+                cachedArtworkBitmap = null
+                if (previous != null && !previous.isRecycled) {
+                    previous.recycle()
+                }
+            }
+        } else if (existingArtwork == null) {
+            val token = configProvider().haToken.trim()
+            scope.launch(Dispatchers.IO) {
+                val bmp = fetchMediaArtwork(baseUrl, token, rawPicture) ?: return@launch
+                val current = _mediaFlow.value
+                if (current.entityPictureUrl == resolvedUrl && !bmp.isRecycled) {
+                    _mediaFlow.value = current.copy(artwork = bmp)
+                }
+            }
         }
-        _mediaFlow.value = HaMediaSnapshot(
-            entityId = entityId,
-            state = state,
-            title = attrs?.optString("media_title").orEmpty(),
-            artist = attrs?.optString("media_artist").orEmpty(),
-            album = attrs?.optString("media_album_name").orEmpty(),
-            entityPictureUrl = pictureUrl,
-            volumeLevel = volume,
-        )
     }
 
     private fun sanitizeText(text: String, token: String): String =

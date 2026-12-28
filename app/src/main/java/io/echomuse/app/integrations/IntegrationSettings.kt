@@ -24,6 +24,18 @@ data class EchoMuseConfig(
     val kioskLauncherEnabled: Boolean = false,
     val appLanguage: String = "",
     val morningBriefingEnabled: Boolean = true,
+    val weatherLat: Double = OpenMeteoClient.DEFAULT_LAT,
+    val weatherLon: Double = OpenMeteoClient.DEFAULT_LON,
+    val weatherCityName: String = "Vigo",
+    val weatherUseHaLocation: Boolean = true,
+    val enabledClockStyles: List<String> = emptyList(),
+    val tapAnywhereToTalk: Boolean = false,
+    val analogSweepSeconds: Boolean = true,
+    val quickActionsEnabled: Boolean = true,
+    val customRadioStationsJson: String = "",
+    val phoneGateEnabled: Boolean = false,
+    val phoneGateAddress: String = "",
+    val phoneGateName: String = "",
 )
 
 object IntegrationSettings {
@@ -47,6 +59,18 @@ object IntegrationSettings {
     private const val KEY_KIOSK_LAUNCHER_ENABLED = "kiosk_launcher_enabled"
     private const val KEY_APP_LANGUAGE = "app_language"
     private const val KEY_MORNING_BRIEFING_ENABLED = "morning_briefing_enabled"
+    private const val KEY_WEATHER_LAT_BITS = "weather_lat_bits"
+    private const val KEY_WEATHER_LON_BITS = "weather_lon_bits"
+    private const val KEY_WEATHER_CITY_NAME = "weather_city_name"
+    private const val KEY_WEATHER_USE_HA_LOCATION = "weather_use_ha_location"
+    private const val KEY_ENABLED_CLOCK_STYLES = "enabled_clock_styles"
+    private const val KEY_TAP_ANYWHERE_TO_TALK = "tap_anywhere_to_talk"
+    private const val KEY_ANALOG_SWEEP_SECONDS = "analog_sweep_seconds"
+    private const val KEY_QUICK_ACTIONS_ENABLED = "quick_actions_enabled"
+    private const val KEY_CUSTOM_RADIO_STATIONS_JSON = "custom_radio_stations_json"
+    private const val KEY_PHONE_GATE_ENABLED = "phone_gate_enabled"
+    private const val KEY_PHONE_GATE_ADDRESS = "phone_gate_address"
+    private const val KEY_PHONE_GATE_NAME = "phone_gate_name"
 
     private val lock = Any()
     @Volatile private var cached: EchoMuseConfig? = null
@@ -57,6 +81,20 @@ object IntegrationSettings {
         cached?.let { return it }
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val defaults = EchoMuseConfig()
+        val weatherLat = if (prefs.contains(KEY_WEATHER_LAT_BITS)) {
+            Double.fromBits(prefs.getLong(KEY_WEATHER_LAT_BITS, defaults.weatherLat.toBits()))
+                .takeIf { it.isFinite() && it in -90.0..90.0 }
+                ?: defaults.weatherLat
+        } else {
+            defaults.weatherLat
+        }
+        val weatherLon = if (prefs.contains(KEY_WEATHER_LON_BITS)) {
+            Double.fromBits(prefs.getLong(KEY_WEATHER_LON_BITS, defaults.weatherLon.toBits()))
+                .takeIf { it.isFinite() && it in -180.0..180.0 }
+                ?: defaults.weatherLon
+        } else {
+            defaults.weatherLon
+        }
         val loaded = EchoMuseConfig(
             haUrl = prefs.getString(KEY_HA_URL, defaults.haUrl).orEmpty(),
             haToken = prefs.getString(KEY_HA_TOKEN, defaults.haToken).orEmpty(),
@@ -84,6 +122,23 @@ object IntegrationSettings {
                 prefs.getString(KEY_APP_LANGUAGE, defaults.appLanguage),
             ),
             morningBriefingEnabled = prefs.getBoolean(KEY_MORNING_BRIEFING_ENABLED, defaults.morningBriefingEnabled),
+            weatherLat = weatherLat,
+            weatherLon = weatherLon,
+            weatherCityName = prefs.getString(KEY_WEATHER_CITY_NAME, defaults.weatherCityName)
+                .orEmpty()
+                .ifBlank { defaults.weatherCityName },
+            weatherUseHaLocation = prefs.getBoolean(KEY_WEATHER_USE_HA_LOCATION, defaults.weatherUseHaLocation),
+            enabledClockStyles = parseEntityList(prefs.getString(KEY_ENABLED_CLOCK_STYLES, "")),
+            tapAnywhereToTalk = prefs.getBoolean(KEY_TAP_ANYWHERE_TO_TALK, defaults.tapAnywhereToTalk),
+            analogSweepSeconds = prefs.getBoolean(KEY_ANALOG_SWEEP_SECONDS, defaults.analogSweepSeconds),
+            quickActionsEnabled = prefs.getBoolean(KEY_QUICK_ACTIONS_ENABLED, defaults.quickActionsEnabled),
+            customRadioStationsJson = prefs.getString(
+                KEY_CUSTOM_RADIO_STATIONS_JSON,
+                defaults.customRadioStationsJson,
+            ).orEmpty(),
+            phoneGateEnabled = prefs.getBoolean(KEY_PHONE_GATE_ENABLED, defaults.phoneGateEnabled),
+            phoneGateAddress = prefs.getString(KEY_PHONE_GATE_ADDRESS, defaults.phoneGateAddress).orEmpty(),
+            phoneGateName = prefs.getString(KEY_PHONE_GATE_NAME, defaults.phoneGateName).orEmpty(),
         )
         cached = loaded
         _configFlow.value = loaded
@@ -91,6 +146,7 @@ object IntegrationSettings {
     }
 
     fun save(context: Context, config: EchoMuseConfig) = synchronized(lock) {
+        val defaults = EchoMuseConfig()
         val normalized = config.copy(
             haUrl = config.haUrl.trim(),
             haToken = config.haToken.trim(),
@@ -102,6 +158,13 @@ object IntegrationSettings {
             clockStyle = config.clockStyle.trim().ifBlank { "DASHBOARD" },
             clockSkin = config.clockSkin.trim().ifBlank { "OBSIDIAN" },
             appLanguage = io.echomuse.app.service.AppLocale.normalize(config.appLanguage),
+            weatherLat = config.weatherLat.takeIf { it.isFinite() && it in -90.0..90.0 } ?: defaults.weatherLat,
+            weatherLon = config.weatherLon.takeIf { it.isFinite() && it in -180.0..180.0 } ?: defaults.weatherLon,
+            weatherCityName = config.weatherCityName.trim().ifBlank { defaults.weatherCityName },
+            enabledClockStyles = config.enabledClockStyles.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            customRadioStationsJson = config.customRadioStationsJson.trim(),
+            phoneGateAddress = config.phoneGateAddress.trim(),
+            phoneGateName = config.phoneGateName.trim(),
         )
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -123,6 +186,18 @@ object IntegrationSettings {
             .putBoolean(KEY_KIOSK_LAUNCHER_ENABLED, normalized.kioskLauncherEnabled)
             .putString(KEY_APP_LANGUAGE, normalized.appLanguage)
             .putBoolean(KEY_MORNING_BRIEFING_ENABLED, normalized.morningBriefingEnabled)
+            .putLong(KEY_WEATHER_LAT_BITS, normalized.weatherLat.toBits())
+            .putLong(KEY_WEATHER_LON_BITS, normalized.weatherLon.toBits())
+            .putString(KEY_WEATHER_CITY_NAME, normalized.weatherCityName)
+            .putBoolean(KEY_WEATHER_USE_HA_LOCATION, normalized.weatherUseHaLocation)
+            .putString(KEY_ENABLED_CLOCK_STYLES, normalized.enabledClockStyles.joinToString(","))
+            .putBoolean(KEY_TAP_ANYWHERE_TO_TALK, normalized.tapAnywhereToTalk)
+            .putBoolean(KEY_ANALOG_SWEEP_SECONDS, normalized.analogSweepSeconds)
+            .putBoolean(KEY_QUICK_ACTIONS_ENABLED, normalized.quickActionsEnabled)
+            .putString(KEY_CUSTOM_RADIO_STATIONS_JSON, normalized.customRadioStationsJson)
+            .putBoolean(KEY_PHONE_GATE_ENABLED, normalized.phoneGateEnabled)
+            .putString(KEY_PHONE_GATE_ADDRESS, normalized.phoneGateAddress)
+            .putString(KEY_PHONE_GATE_NAME, normalized.phoneGateName)
             .apply()
         cached = normalized
         _configFlow.value = normalized
