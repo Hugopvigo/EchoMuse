@@ -50,6 +50,7 @@ internal class AudioCaptureLoop(
     private val wakeCalls: WakeCallGuard,
     private val isCallActive: () -> Boolean,
     private val canListen: () -> Boolean,
+    private val micTaken: () -> Boolean = { false },
     private val micGainDbProvider: () -> Int = { MicPreampProcessor.defaultGainDbForDevice() },
     private val onWake: (Long) -> Unit,
     private val onOverflow: () -> Unit,
@@ -58,6 +59,7 @@ internal class AudioCaptureLoop(
         Thread(r, "echomuse-audio-capture").apply { isDaemon = true }
     }.asCoroutineDispatcher()
     @Volatile private var audioLoopJob: Job? = null
+    @Volatile private var captureRate: Int? = null
 
     @Synchronized
     fun ensureAudioLoop() {
@@ -79,7 +81,15 @@ internal class AudioCaptureLoop(
                     var activeSensitivity = sensitivityForThreshold(_state.value.wakeThreshold)
                     var activeDetector = WakeWordDetector(activeSensitivity)
                     detector = activeDetector
-                    record = AndroidMic24kCapture()
+                    // Open at native hardware input rate (16 kHz on Echo Show 5) so the SDK handles
+                    // resampling to 24 kHz cleanly instead of Android's linear interpolation.
+                    val rate = captureRate ?: AndroidMic24kCapture.captureRateFor(
+                        AndroidMic24kCapture.nativeInputRate(),
+                    ).also {
+                        captureRate = it
+                        Log.i("EchoMuse", "Microphone opened at $it Hz")
+                    }
+                    record = AndroidMic24kCapture(deviceRate = rate)
 
                     val frameShorts = ShortArray(VoiceCall.FRAME_SAMPLES)
                     var silentSamples = 0
@@ -98,7 +108,8 @@ internal class AudioCaptureLoop(
                             gainDb = gainDb,
                             mutatePcmInPlace = true,
                         )
-                        silentSamples = if (allZero) {
+                        val takenByOtherApp = micTaken()
+                        silentSamples = if (allZero && !takenByOtherApp) {
                             (silentSamples + (pcmBytes.size ushr 1)).coerceAtMost(muteSamples)
                         } else 0
                         val silent = silentSamples >= muteSamples
@@ -140,7 +151,8 @@ internal class AudioCaptureLoop(
                             curState.suspendedVmId == null &&
                             curState.isPaired &&
                             curState.effectiveStage == ScreenStage.STANDBY &&
-                            !hwMuted
+                            !hwMuted &&
+                            !takenByOtherApp
 
                         var woke = false
                         if (shouldDetect || measurement != null) {

@@ -66,6 +66,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import io.echomuse.app.R
 import io.echomuse.app.audio.EarconPlayer
+import io.echomuse.app.audio.MicSharing
+import io.echomuse.app.audio.VoiceOutput
 import io.echomuse.app.ui.MainActivity
 import io.github.muserooms.muse.audio.AndroidPcm24kTrack
 import io.github.muserooms.muse.audio.AndroidSoundPlayer
@@ -206,6 +208,17 @@ object EchoMuseRuntime {
     private var activeCallJob: Job? = null
     @Volatile
     private var closingCallJob: Job? = null
+    @Volatile
+    private var closingSinceElapsedMs: Long = 0L
+    @Volatile
+    private var micSharing: MicSharing? = null
+
+    private fun isCallClosingBlocking(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Boolean {
+        val job = closingCallJob ?: return false
+        if (job.isCompleted) return false
+        // Never let a stuck close (e.g. hanging DNS) block wake-word listening or new calls past 8s.
+        return nowElapsedMs - closingSinceElapsedMs < 8_000L
+    }
 
     private val pendingEndCalls = PendingEndCalls(
         currentOwner = { store?.let { it.loadPairing()?.pairingId.orEmpty() } },
@@ -295,7 +308,8 @@ object EchoMuseRuntime {
 
     private val capture = AudioCaptureLoop(
         scope, _state, preRollBuffer, wakeCalls, { isCallActive },
-        { closingCallJob?.isCompleted != false && !pendingEndCalls.paused && !AlarmRinger.isRinging && IncomingCallController.ringingFlow.value == null },
+        { !isCallClosingBlocking() && !pendingEndCalls.paused && !AlarmRinger.isRinging && IncomingCallController.ringingFlow.value == null },
+        { micSharing?.taken() == true },
         { cachedMicGainDb },
         { generation -> startVoiceCall(wakeGeneration = generation) },
     ) {
@@ -412,6 +426,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
     private fun initializeIntegrations(ctx: Context) {
         val cfg = IntegrationSettings.load(ctx)
         cachedMicGainDb = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
+        VoiceOutput.choose(ctx)
+        micSharing = MicSharing(ctx)
         CallVolume.recover(ctx)
         LowLatencyEarcons.prepare()
         quickActions = QuickActions(ctx)
@@ -1274,7 +1290,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         val destination = threadId ?: chats?.threadId
         val callGen: Long
         synchronized(callLock) {
-            if (_state.value.wakeTuning || activeCallGen != 0L || closingCallJob?.isCompleted == false) {
+            if (_state.value.wakeTuning || activeCallGen != 0L || isCallClosingBlocking()) {
                 return false
             }
             if (SystemClock.elapsedRealtime() < _state.value.postHangupGuardUntilElapsedMs) {
@@ -1460,7 +1476,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 }
 
                 if (!isCallGenActive(callGen)) return@launch
-                val createdTrack = AndroidPcm24kTrack()
+                val createdTrack = AndroidPcm24kTrack(usage = VoiceOutput.usage)
                 val meteredSink = object : io.github.muserooms.muse.protocol.VoicePcmSink by createdTrack {
                     override fun write(pcm: ByteArray): Int {
                         val ahead = createdTrack.queuedBytes
@@ -1618,6 +1634,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                         endedAsActiveCall = true
                         activeCallGen = 0L
                         activeCallOwnerKey = ""
+                        closingSinceElapsedMs = SystemClock.elapsedRealtime()
                         closingCallJob = activeCallJob
                         activeCallJob = null
                         currentCall = null
@@ -1713,6 +1730,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 activeCallJob = null
                 callToStop = currentCall
                 currentCall = null
+                closingSinceElapsedMs = SystemClock.elapsedRealtime()
                 closingCallJob = jobToCancel
             }
         }
