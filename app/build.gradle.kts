@@ -14,8 +14,8 @@ android {
         applicationId = "io.echomuse.app"
         minSdk = 30
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.2.0"
+        versionCode = 6
+        versionName = "3.0.0"
         resourceConfigurations += listOf("en", "es")
         buildConfigField("String", "MUSE_GADGET_SDK_VERSION", "\"$museGadgetSdkVersion\"")
         buildConfigField("String", "UPDATE_REPOSITORY", "\"Hugopvigo/EchoMuse\"")

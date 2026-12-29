@@ -12,7 +12,7 @@
   <img alt="Android 11+" src="docs/images/badges/android.svg">
   <img alt="Idiomas ES | EN" src="docs/images/badges/languages.svg">
   <img alt="Licencia MIT" src="docs/images/badges/license.svg">
-  <img alt="Versión 2.0.0" src="docs/images/badges/version.svg">
+  <img alt="Versión 3.0.0" src="docs/images/badges/version.svg">
 </p>
 
 ---
