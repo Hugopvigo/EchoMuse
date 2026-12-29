@@ -22,6 +22,11 @@ object CallVolume {
     private const val KEY_DUCKED = "ducked_music_index"
     private const val UNSET = -1
 
+    /** Fine software trim in dB applied to Muse's voice to bridge coarse voice-stream steps. */
+    @Volatile
+    internal var voiceTrimDb: Float = 0f
+        private set
+
     internal interface VolumeBackend {
         val isVolumeFixed: Boolean
         fun minVolume(stream: Int): Int

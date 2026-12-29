@@ -23,6 +23,7 @@ import android.view.Surface
 import io.echomuse.app.alarms.AlarmRinger
 import io.echomuse.app.alarms.AlarmScheduler
 import io.echomuse.app.audio.CallVolume
+import io.echomuse.app.audio.LoudVoice
 import io.echomuse.app.audio.LowLatencyEarcons
 import io.echomuse.app.audio.MicPreampProcessor
 import io.echomuse.app.audio.RadioBrowserClient
@@ -1361,6 +1362,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 acquire(310_000L)
             }
             var track: AndroidPcm24kTrack? = null
+            var loudVoice: LoudVoice? = null
             var voiceLinkStop: CompletableDeferred<Unit>? = null
             val callStartMs = SystemClock.elapsedRealtime()
             appContext?.let {
@@ -1495,10 +1497,12 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
                 if (!isCallGenActive(callGen)) return@launch
                 val createdTrack = AndroidPcm24kTrack(usage = VoiceOutput.usage)
-                val meteredSink = object : io.github.muserooms.muse.protocol.VoicePcmSink by createdTrack {
+                val liftedTrack = LoudVoice(createdTrack)
+                loudVoice = liftedTrack
+                val meteredSink = object : io.github.muserooms.muse.protocol.VoicePcmSink by liftedTrack {
                     override fun write(pcm: ByteArray): Int {
                         val ahead = createdTrack.queuedBytes
-                        val written = createdTrack.write(pcm)
+                        val written = liftedTrack.write(pcm)
                         if (written > 0) {
                             VoiceLevel.recordPcmChunk(pcm, ahead)
                         }
@@ -1507,7 +1511,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
                     override fun flush(): Int {
                         VoiceLevel.clear()
-                        return createdTrack.flush()
+                        return liftedTrack.flush()
                     }
                 }
                 synchronized(callLock) {
@@ -1660,6 +1664,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 }
                 voiceLinkStop?.complete(Unit)
                 VoiceLevel.clear()
+                loudVoice?.ended()
                 try {
                     track?.close()
                 } catch (_: Exception) {
