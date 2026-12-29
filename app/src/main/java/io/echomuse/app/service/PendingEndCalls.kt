@@ -1,7 +1,7 @@
 package io.echomuse.app.service
 
 import android.os.SystemClock
-import jp.nuits.muse.protocol.EndCallResult
+import io.github.muserooms.muse.protocol.EndCallResult
 
 /** Retry only on the original pairing and VM. Nothing here holds a live connection. */
 internal class PendingEndCalls(

@@ -1,7 +1,7 @@
 package io.echomuse.app.service
 
-import jp.nuits.muse.protocol.GadgetStateStore
-import jp.nuits.muse.protocol.SavedPairing
+import io.github.muserooms.muse.protocol.GadgetStateStore
+import io.github.muserooms.muse.protocol.SavedPairing
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.file.Files

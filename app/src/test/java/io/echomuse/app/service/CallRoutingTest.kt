@@ -1,7 +1,7 @@
 package io.echomuse.app.service
 
 import android.content.Intent
-import jp.nuits.muse.wakeword.PreRollFrameBuffer
+import io.github.muserooms.muse.wakeword.PreRollFrameBuffer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

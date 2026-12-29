@@ -1,6 +1,6 @@
 package io.echomuse.app.service
 
-import jp.nuits.muse.protocol.RealtimeVoiceCall
+import io.github.muserooms.muse.protocol.VoiceCall
 
 /** Thresholds use hundredths so that repeated +/- taps never drift. */
 data class WakeTest(
@@ -29,7 +29,7 @@ internal class WakeMeasurement(val request: WakeTest) {
     fun append(mean: Float, woke: Boolean): Boolean {
         means.add(mean)
         detected = detected || woke
-        return means.size * RealtimeVoiceCall.FRAME_SAMPLES >= 3 * RealtimeVoiceCall.SAMPLE_RATE
+        return means.size * VoiceCall.FRAME_SAMPLES >= 3 * VoiceCall.SAMPLE_RATE
     }
 
     fun result(peakScore: Float) = request.copy(

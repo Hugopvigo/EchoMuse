@@ -1,6 +1,6 @@
 package io.echomuse.app.service
 
-import jp.nuits.muse.protocol.AvatarAssets
+import io.github.muserooms.muse.protocol.AvatarAssets
 
 enum class ScreenStage {
     SETUP,

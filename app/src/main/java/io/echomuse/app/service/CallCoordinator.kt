@@ -2,14 +2,16 @@ package io.echomuse.app.service
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import jp.nuits.muse.protocol.CallSilenceTimer
-import jp.nuits.muse.protocol.VoiceCallEvent
-import jp.nuits.muse.rtc.VideoCallEvent
+import io.github.muserooms.muse.protocol.CallSilenceTimer
+import io.github.muserooms.muse.protocol.VoiceCallEvent
+import io.github.muserooms.muse.rtc.VideoCallEvent
 
 internal class CallCoordinator(
     private val _state: MutableStateFlow<EchoMuseUiState>,
     private val active: () -> Boolean,
     private val silenceTimer: CallSilenceTimer,
+    private val onEndWord: () -> Unit = {},
+    private val onQuickAction: (String) -> Boolean = { false },
     private val playReady: () -> Unit,
 ) {
     private val transcript = CallTranscript()
@@ -56,6 +58,20 @@ internal class CallCoordinator(
                     silenceTimer.reply(cleaned)
                     val text = transcript.update(ev.responseId, cleaned, final = true)
                     updateCall { it.copy(transcriptText = text) }
+                }
+            }
+            is VoiceCallEvent.UserTranscript -> {
+                val cleaned = sanitizeDisplayText(ev.text)
+                if (cleaned.isNotBlank()) {
+                    if (onQuickAction(cleaned)) {
+                        CallDiagnostics.record("call", "quick_action")
+                        return
+                    }
+                    if (EndWords.matches(cleaned)) {
+                        CallDiagnostics.record("call", "end_word")
+                        onEndWord()
+                        return
+                    }
                 }
             }
             is VoiceCallEvent.AudioLevel -> audioLevel(ev.micRms, ev.speaking)

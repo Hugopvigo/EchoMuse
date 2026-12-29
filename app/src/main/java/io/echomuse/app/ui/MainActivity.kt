@@ -54,7 +54,7 @@ import android.widget.TextView
 import android.widget.Toast
 import io.echomuse.app.service.ChatAction
 import io.echomuse.app.service.ChatTargets
-import jp.nuits.muse.protocol.CommandFailure
+import io.github.muserooms.muse.protocol.CommandFailure
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,8 +74,8 @@ import io.echomuse.app.service.ErrorSeverity
 import io.echomuse.app.service.MediaAccessService
 import io.echomuse.app.service.ScreenStage
 import io.echomuse.app.service.WakeTest
-import jp.nuits.muse.protocol.AvatarAssets
-import jp.nuits.muse.protocol.GadgetStateStore
+import io.github.muserooms.muse.protocol.AvatarAssets
+import io.github.muserooms.muse.protocol.GadgetStateStore
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -651,7 +651,7 @@ class MainActivity : Activity() {
 
         perimeterView = PerimeterFrameView(this)
         dimScrimView = View(this).apply {
-            setBackgroundColor(0x66000000)
+            setBackgroundColor(0x18000000)
             visibility = View.GONE
             isClickable = false
         }
@@ -1426,7 +1426,7 @@ class MainActivity : Activity() {
         if (lastAppliedDimBrightness != applyLowBrightness) {
             lastAppliedDimBrightness = applyLowBrightness
             window.attributes = window.attributes.apply {
-                screenBrightness = if (applyLowBrightness) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                screenBrightness = if (applyLowBrightness) 0.15f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
         }
 

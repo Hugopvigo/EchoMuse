@@ -14,11 +14,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
-import jp.nuits.muse.audio.AndroidMic24kCapture
-import jp.nuits.muse.protocol.RealtimeVoiceCall
-import jp.nuits.muse.wakeword.PreRollFrameBuffer
-import jp.nuits.muse.wakeword.WakeWordBacklogException
-import jp.nuits.muse.wakeword.WakeWordDetector
+import io.github.muserooms.muse.audio.AndroidMic24kCapture
+import io.github.muserooms.muse.protocol.VoiceCall
+import io.github.muserooms.muse.wakeword.PreRollFrameBuffer
+import io.github.muserooms.muse.wakeword.WakeSensitivity
+import io.github.muserooms.muse.wakeword.WakeWordBacklogException
+import io.github.muserooms.muse.wakeword.WakeWordDetector
 import java.util.concurrent.atomic.AtomicLong
 
 /** Each detector reset also invalidates any detection still waiting to start a call. */
@@ -75,12 +76,14 @@ internal class AudioCaptureLoop(
                 var record: AndroidMic24kCapture? = null
                 var detector: WakeWordDetector? = null
                 try {
-                    detector = WakeWordDetector()
+                    var activeSensitivity = sensitivityForThreshold(_state.value.wakeThreshold)
+                    var activeDetector = WakeWordDetector(activeSensitivity)
+                    detector = activeDetector
                     record = AndroidMic24kCapture()
 
-                    val frameShorts = ShortArray(RealtimeVoiceCall.FRAME_SAMPLES)
+                    val frameShorts = ShortArray(VoiceCall.FRAME_SAMPLES)
                     var silentSamples = 0
-                    val muteSamples = RealtimeVoiceCall.SAMPLE_RATE * 600 / 1000
+                    val muteSamples = VoiceCall.SAMPLE_RATE * 600 / 1000
                     var detectorGeneration = -1L
                     var measurement: WakeMeasurement? = null
 
@@ -115,8 +118,17 @@ internal class AudioCaptureLoop(
                         val curState = _state.value
                         if (generation != wakeCalls.generation) continue
                         val request = curState.wakeTest?.takeIf { it.running }
-                        if (detectorGeneration != generation || measurement?.request !== request) {
-                            detector.resetWithThreshold((request?.threshold ?: curState.wakeThreshold) / 100f)
+                        val targetThreshold = request?.threshold ?: curState.wakeThreshold
+                        val targetSensitivity = sensitivityForThreshold(targetThreshold)
+                        if (targetSensitivity != activeSensitivity) {
+                            runCatching { activeDetector.close() }
+                            activeDetector = WakeWordDetector(targetSensitivity)
+                            detector = activeDetector
+                            activeSensitivity = targetSensitivity
+                            detectorGeneration = generation
+                            measurement = request?.let { WakeMeasurement(it) }
+                        } else if (detectorGeneration != generation || measurement?.request !== request) {
+                            activeDetector.reset()
                             detectorGeneration = generation
                             measurement = request?.let { WakeMeasurement(it) }
                         }
@@ -133,12 +145,13 @@ internal class AudioCaptureLoop(
                         var woke = false
                         if (shouldDetect || measurement != null) {
                             val readTotal = pcmBytes.size ushr 1
-                            val hit = detector.feed24k(frameShorts, readTotal)
+                            val hit = activeDetector.feed(frameShorts, readTotal)
                             val test = measurement
                             if (test != null) {
+                                val peak = activeDetector.takePeakScore()
                                 val result = when {
                                     hwMuted || callActive -> test.request.copy(running = false, failed = true)
-                                    test.append(detector.takePeakWindowMean(), hit) -> test.result(detector.takePeakScore())
+                                    test.append(peak, hit) -> test.result(peak)
                                     else -> null
                                 }
                                 if (result != null) {
@@ -151,7 +164,7 @@ internal class AudioCaptureLoop(
 
                         val cur = _state.value
                         if (woke || cur.wakeListeningActive != shouldDetect || cur.hardwareMicMuted != hwMuted) {
-                            val score = if (woke) detector.takePeakScore() else 0f
+                            val score = if (woke) activeDetector.takePeakScore() else 0f
                             _state.update { s ->
                                 s.copy(
                                     wakeListeningActive = shouldDetect,
@@ -162,7 +175,7 @@ internal class AudioCaptureLoop(
                         }
 
                         if (woke && !isCallActive()) {
-                            detector.reset()
+                            activeDetector.reset()
                             onWake(generation)
                         }
                     }
@@ -190,5 +203,11 @@ internal class AudioCaptureLoop(
                 }
             }
         }
+    }
+
+    private fun sensitivityForThreshold(threshold: Int): WakeSensitivity = when {
+        threshold >= WakeTest.LOW -> WakeSensitivity.LOW
+        threshold <= WakeTest.HIGH -> WakeSensitivity.HIGH
+        else -> WakeSensitivity.DEFAULT
     }
 }

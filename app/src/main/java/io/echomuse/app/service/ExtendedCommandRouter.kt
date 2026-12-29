@@ -15,10 +15,10 @@ import io.echomuse.app.integrations.SceneRunner
 import io.echomuse.app.ui.panels.CardButton
 import io.echomuse.app.ui.panels.DisplayCard
 import io.echomuse.app.ui.panels.LastCardStore
-import jp.nuits.muse.protocol.Command
-import jp.nuits.muse.protocol.CommandFailure
-import jp.nuits.muse.protocol.JsonType
-import jp.nuits.muse.protocol.Parameter
+import io.github.muserooms.muse.protocol.Command
+import io.github.muserooms.muse.protocol.CommandFailure
+import io.github.muserooms.muse.protocol.JsonType
+import io.github.muserooms.muse.protocol.Parameter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

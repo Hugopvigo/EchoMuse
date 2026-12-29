@@ -1,10 +1,10 @@
 package io.echomuse.app.service
 
 import io.echomuse.app.BuildConfig
-import jp.nuits.muse.audio.AndroidSoundPlayer
-import jp.nuits.muse.audio.SoundPlayer
-import jp.nuits.muse.protocol.CommandFailure
-import jp.nuits.muse.protocol.LinkSession
+import io.github.muserooms.muse.audio.AndroidSoundPlayer
+import io.github.muserooms.muse.audio.SoundPlayer
+import io.github.muserooms.muse.protocol.CommandFailure
+import io.github.muserooms.muse.protocol.LinkSession
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

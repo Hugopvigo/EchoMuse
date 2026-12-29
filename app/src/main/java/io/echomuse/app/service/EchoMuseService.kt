@@ -67,36 +67,36 @@ import kotlinx.coroutines.withContext
 import io.echomuse.app.R
 import io.echomuse.app.audio.EarconPlayer
 import io.echomuse.app.ui.MainActivity
-import jp.nuits.muse.audio.AndroidPcm24kTrack
-import jp.nuits.muse.audio.AndroidSoundPlayer
-import jp.nuits.muse.audio.SoundPlayer
-import jp.nuits.muse.audio.soundPlayCommand
-import jp.nuits.muse.ble.AndroidBlePairingServer
-import jp.nuits.muse.protocol.AuthRejectionGate
-import jp.nuits.muse.protocol.AvatarAssets
-import jp.nuits.muse.protocol.AvatarSync
-import jp.nuits.muse.protocol.CallSilenceTimer
-import jp.nuits.muse.protocol.Command
-import jp.nuits.muse.protocol.CommandFailure
-import jp.nuits.muse.protocol.CommandSlots
-import jp.nuits.muse.protocol.DeviceDescription
-import jp.nuits.muse.protocol.GadgetIdentity
-import jp.nuits.muse.protocol.GadgetStateStore
-import jp.nuits.muse.protocol.JsonType
-import jp.nuits.muse.protocol.LinkOutcome
-import jp.nuits.muse.protocol.LinkSession
-import jp.nuits.muse.protocol.MuseApi
-import jp.nuits.muse.protocol.MuseVmEntry
-import jp.nuits.muse.protocol.EndCallResult
-import jp.nuits.muse.protocol.RealtimeCall
-import jp.nuits.muse.protocol.Parameter
-import jp.nuits.muse.protocol.RealtimeVoiceCall
-import jp.nuits.muse.protocol.SavedPairing
-import jp.nuits.muse.protocol.ServerHosts
-import jp.nuits.muse.protocol.sendEndCall
-import jp.nuits.muse.rtc.RealtimeVideoCall
-import jp.nuits.muse.video.AndroidH264SurfaceDecoder
-import jp.nuits.muse.wakeword.PreRollFrameBuffer
+import io.github.muserooms.muse.audio.AndroidPcm24kTrack
+import io.github.muserooms.muse.audio.AndroidSoundPlayer
+import io.github.muserooms.muse.audio.SoundPlayer
+import io.github.muserooms.muse.audio.soundPlayCommand
+import io.github.muserooms.muse.ble.AndroidBlePairingServer
+import io.github.muserooms.muse.protocol.AuthRejectionGate
+import io.github.muserooms.muse.protocol.AvatarAssets
+import io.github.muserooms.muse.protocol.AvatarSync
+import io.github.muserooms.muse.protocol.CallSilenceTimer
+import io.github.muserooms.muse.protocol.Command
+import io.github.muserooms.muse.protocol.CommandFailure
+import io.github.muserooms.muse.protocol.CommandSlots
+import io.github.muserooms.muse.protocol.DeviceDescription
+import io.github.muserooms.muse.protocol.GadgetIdentity
+import io.github.muserooms.muse.protocol.GadgetStateStore
+import io.github.muserooms.muse.protocol.JsonType
+import io.github.muserooms.muse.protocol.LinkOutcome
+import io.github.muserooms.muse.protocol.LinkSession
+import io.github.muserooms.muse.protocol.MuseApi
+import io.github.muserooms.muse.protocol.MuseVmEntry
+import io.github.muserooms.muse.protocol.EndCallResult
+import io.github.muserooms.muse.protocol.RealtimeCall
+import io.github.muserooms.muse.protocol.Parameter
+import io.github.muserooms.muse.protocol.VoiceCall
+import io.github.muserooms.muse.protocol.SavedPairing
+import io.github.muserooms.muse.protocol.ServerHosts
+import io.github.muserooms.muse.protocol.sendEndCall
+import io.github.muserooms.muse.rtc.VideoCall
+import io.github.muserooms.muse.video.AndroidH264SurfaceDecoder
+import io.github.muserooms.muse.wakeword.PreRollFrameBuffer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
@@ -817,7 +817,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
     fun attachVideoSurface(surface: Surface?) {
         h264Decoder.attachSurface(surface)
         if (surface != null) {
-            (currentCall as? RealtimeVideoCall)?.requestKeyframe()
+            (currentCall as? VideoCall)?.requestKeyframe()
         }
     }
 
@@ -1454,19 +1454,19 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
                 if (!isCallGenActive(callGen)) return@launch
                 val createdTrack = AndroidPcm24kTrack()
-                val meteredSink = object : jp.nuits.muse.protocol.VoicePcmSink by createdTrack {
-                    override fun writePcm(pcm: ByteArray): Int {
+                val meteredSink = object : io.github.muserooms.muse.protocol.VoicePcmSink by createdTrack {
+                    override fun write(pcm: ByteArray): Int {
                         val ahead = createdTrack.queuedBytes
-                        val written = createdTrack.writePcm(pcm)
+                        val written = createdTrack.write(pcm)
                         if (written > 0) {
                             VoiceLevel.recordPcmChunk(pcm, ahead)
                         }
                         return written
                     }
 
-                    override fun flushPcm(): Int {
+                    override fun flush(): Int {
                         VoiceLevel.clear()
-                        return createdTrack.flushPcm()
+                        return createdTrack.flush()
                     }
                 }
                 synchronized(callLock) {
@@ -1507,7 +1507,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                         check(chats?.vmId == session.vmId) { "Call aborted because chat destination Muse changed" }
                     }
                     val call: RealtimeCall = if (useVideoCall) {
-                        RealtimeVideoCall(
+                        VideoCall(
                             session = session,
                             deviceId = pairing.nodeId,
                             videoSink = h264Decoder,
@@ -1519,7 +1519,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                             onEvent = events::onVideo,
                         )
                     } else {
-                        RealtimeVoiceCall(
+                        VoiceCall(
                             session = session,
                             deviceId = pairing.nodeId,
                             threadId = destination,

@@ -1,8 +1,8 @@
 package io.echomuse.app.service
 
-import jp.nuits.muse.protocol.CallSilenceTimer
-import jp.nuits.muse.protocol.VoiceCallEvent
-import jp.nuits.muse.rtc.VideoCallEvent
+import io.github.muserooms.muse.protocol.CallSilenceTimer
+import io.github.muserooms.muse.protocol.VoiceCallEvent
+import io.github.muserooms.muse.rtc.VideoCallEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Test

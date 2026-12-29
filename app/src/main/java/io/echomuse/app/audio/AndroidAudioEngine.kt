@@ -3,7 +3,7 @@ package io.echomuse.app.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import jp.nuits.muse.protocol.RealtimeVoiceCall
+import io.github.muserooms.muse.protocol.VoiceCall
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 object EarconPlayer {
-    private const val SAMPLE_RATE = RealtimeVoiceCall.SAMPLE_RATE
+    private const val SAMPLE_RATE = VoiceCall.SAMPLE_RATE
 
     private data class ToneSpec(
         val freqHz: Double,

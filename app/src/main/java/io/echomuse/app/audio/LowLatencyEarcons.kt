@@ -3,7 +3,7 @@ package io.echomuse.app.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import jp.nuits.muse.protocol.RealtimeVoiceCall
+import io.github.muserooms.muse.protocol.VoiceCall
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 object LowLatencyEarcons {
-    private const val SAMPLE_RATE = RealtimeVoiceCall.SAMPLE_RATE
+    private const val SAMPLE_RATE = VoiceCall.SAMPLE_RATE
 
     const val WAKE_MUTE_WINDOW_MS = 140L
     const val READY_MUTE_WINDOW_MS = 110L

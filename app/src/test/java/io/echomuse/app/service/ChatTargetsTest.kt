@@ -1,6 +1,6 @@
 package io.echomuse.app.service
 
-import jp.nuits.muse.protocol.CommandFailure
+import io.github.muserooms.muse.protocol.CommandFailure
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule

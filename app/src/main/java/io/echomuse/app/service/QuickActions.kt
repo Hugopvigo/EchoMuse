@@ -1,10 +1,10 @@
 package io.echomuse.app.service
 
 import android.content.Context
-import jp.nuits.muse.protocol.Command
-import jp.nuits.muse.protocol.CommandFailure
-import jp.nuits.muse.protocol.JsonType
-import jp.nuits.muse.protocol.Parameter
+import io.github.muserooms.muse.protocol.Command
+import io.github.muserooms.muse.protocol.CommandFailure
+import io.github.muserooms.muse.protocol.JsonType
+import io.github.muserooms.muse.protocol.Parameter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

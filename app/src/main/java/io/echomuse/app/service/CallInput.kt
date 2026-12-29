@@ -1,7 +1,7 @@
 package io.echomuse.app.service
 
-import jp.nuits.muse.protocol.VoicePcmSource
-import jp.nuits.muse.wakeword.PreRollFrameBuffer
+import io.github.muserooms.muse.protocol.VoicePcmSource
+import io.github.muserooms.muse.wakeword.PreRollFrameBuffer
 import kotlinx.coroutines.delay
 
 internal class CallInput(

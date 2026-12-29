@@ -2,7 +2,7 @@ package io.echomuse.app.service
 
 import android.content.Context
 import io.echomuse.app.R
-import jp.nuits.muse.protocol.CommandFailure
+import io.github.muserooms.muse.protocol.CommandFailure
 import org.json.JSONObject
 
 // Only the resumed activity can open Settings. Only the main thread changes the pending command.
