@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guía de instalación en Echo Show 5 — EchoMuse</title>
+  <meta name="description" content="Guía paso a paso para comprobar si tu Echo Show 5 (1ª gen) es vulnerable, desbloquearlo con amonet/fastbrick, instalar LineageOS + Kiosk Satellite y dejar EchoMuse funcionando con Muse y Home Assistant.">
+  <meta property="og:title" content="Guía de instalación de EchoMuse en Echo Show 5">
+  <meta property="og:description" content="Desde comprobar el puerto USB y la versión del bootloader hasta dejar EchoMuse hablando con Muse AI y Home Assistant.">
+  <meta property="og:image" content="https://hugopvigo.github.io/EchoMuse/images/echomuse-hero.webp">
+  <meta property="og:type" content="article">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <div class="ambient-glow ambient-glow-teal" aria-hidden="true"></div>
+  <div class="ambient-glow ambient-glow-amber" aria-hidden="true"></div>
+
+  <!-- Navigation -->
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-dot"></span>
+        <span>EchoMuse</span>
+        <span class="brand-version">v3.5.1</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html#preview">Galería</a>
+        <a href="index.html#features">Funciones</a>
+        <a href="guia-instalacion.html" style="color: var(--teal); font-weight: 700;">Guía de instalación</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-sm btn-ghost" href="index.html">← Inicio</a>
+        <a class="btn btn-sm btn-ghost" href="https://github.com/Hugopvigo/EchoMuse" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Guide Hero -->
+    <section class="guide-hero">
+      <div class="container guide-hero-inner">
+        <div class="kicker">
+          <span class="pulse-dot"></span>
+          <span>Echo Show 5 (1ª gen · checkers) · Windows PowerShell</span>
+        </div>
+        <h1>Cómo instalar EchoMuse<br><span class="text-gradient">en un Echo Show 5, paso a paso.</span></h1>
+        <p class="hero-lead">
+          Aquí tienes todo el proceso de principio a fin, sin paja ni tecnicismos innecesarios: desde mirar si tu Echo Show 5 se puede desbloquear hasta dejarlo con <strong>LineageOS</strong>, <strong>EchoMuse</strong>, tu token de <strong>Muse</strong> y <strong>Home Assistant</strong> funcionando.
+        </p>
+
+        <div class="guide-meta">
+          <span class="meta-pill">⏱ Tiempo estimado: <strong>20–30 min</strong></span>
+          <span class="meta-pill">💻 Requisitos: <strong>PC con Windows + PowerShell</strong></span>
+          <span class="meta-pill">🔌 Cable: <strong>Micro-USB de datos</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Guide Body -->
+    <div class="container guide-layout">
+      <!-- Sticky TOC -->
+      <aside class="guide-toc" aria-label="Índice de la guía">
+        <div class="toc-title">Pasos de la guía</div>
+        <ul class="toc-list">
+          <li><a href="#requisitos" class="active"><span class="toc-num">00</span>Antes de empezar</a></li>
+          <li><a href="#paso-0"><span class="toc-num">01</span>Comprobar si es vulnerable</a></li>
+          <li><a href="#paso-1"><span class="toc-num">02</span>Desbloquear con amonet</a></li>
+          <li><a href="#paso-2"><span class="toc-num">03</span>Entrar en TWRP y backup</a></li>
+          <li><a href="#paso-3"><span class="toc-num">04</span>Instalar LineageOS</a></li>
+          <li><a href="#paso-4"><span class="toc-num">05</span>Instalar EchoMuse</a></li>
+          <li><a href="#paso-5"><span class="toc-num">06</span>Configurar Muse y HA</a></li>
+          <li><a href="#problemas"><span class="toc-num">?</span>Si algo se atasca</a></li>
+        </ul>
+        <div class="toc-divider"></div>
+        <a class="toc-back" href="index.html">← Volver a la portada</a>
+      </aside>
+
+      <!-- Main steps -->
+      <article class="guide-content">
+
+        <!-- Requisitos -->
+        <section id="requisitos" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge step-badge-amber">ANTES DE EMPEZAR</span>
+            <h2>¿Tu Echo Show 5 sirve? Mira la parte de atrás</h2>
+          </div>
+
+          <p>
+            Antes de bajar nada, dale la vuelta al Echo Show 5 y mira los conectores traseros. Para poder hacer este proceso necesitas un <strong>Echo Show 5 de 1ª generación</strong> (nombre en clave <code>checkers</code>), que lleva un puerto <strong>Micro-USB</strong> junto al conector de corriente y la salida de auriculares.
+          </p>
+
+          <div class="callout callout-danger">
+            <div class="callout-title">⛔ El Echo Show 5 de 3ª generación NO sirve</div>
+            <p>
+              El <strong>Gen 3 directamente no tiene puerto USB</strong>, así que no hay forma de conectarlo al PC ni de flashearlo por cable. Si tu Echo Show 5 no tiene puerto Micro-USB detrás, no pierdas el tiempo: esta guía es solo para el <strong>1ª generación</strong>.
+            </p>
+          </div>
+
+          <h3>Qué necesitas tener listo en tu PC</h3>
+          <div class="prereq-grid">
+            <div class="prereq-item">
+              <h4>1. Cable Micro-USB de datos</h4>
+              <p>Ojo con esto: muchos cables viejos de cargador solo llevan corriente y no pasan datos. Si el PC ni se entera al enchufarlo, prueba otro cable.</p>
+            </div>
+            <div class="prereq-item">
+              <h4>2. amonet-checkers-v2.0.2.zip</h4>
+              <p>El paquete de desbloqueo (<code>fastbrick.ps1</code>) que instala TWRP. Basado en la <a href="https://github.com/jxlarrea/lineageos-echo-kiosk-satellite/blob/main/docs/echo-show-5-1st-gen.md" target="_blank" rel="noopener">guía oficial de Kiosk Satellite</a>.</p>
+            </div>
+            <div class="prereq-item">
+              <h4>3. ROM LineageOS + Kiosk Satellite</h4>
+              <p>Descarga el ZIP con la versión más alta titulada <strong>Echo Show 5 (1st gen)</strong> desde <a href="https://github.com/jxlarrea/lineageos-echo-kiosk-satellite/releases?q=checkers" target="_blank" rel="noopener">releases de checkers</a> (ej. <code>checkers-2026.12.7</code>).</p>
+            </div>
+            <div class="prereq-item">
+              <h4>4. Android Platform Tools + EchoMuse</h4>
+              <p>Necesitas <code>adb</code> (las <a href="https://developer.android.com/tools/releases/platform-tools" target="_blank" rel="noopener">Platform Tools de Google</a>) y la última <a href="https://github.com/Hugopvigo/EchoMuse/releases/latest" target="_blank" rel="noopener">APK de EchoMuse</a> junto a los scripts del repo.</p>
+            </div>
+          </div>
+
+          <p>
+            Guarda todo en tu carpeta de <strong>Descargas</strong> (<code>C:\Users\&lt;tu_usuario&gt;\Downloads\</code>) para poder copiar y pegar los comandos tal cual usando <code>$env:USERPROFILE\Downloads</code>.
+          </p>
+        </section>
+
+        <!-- Paso 0 -->
+        <section id="paso-0" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge">PASO 0</span>
+            <h2>Comprobar si es vulnerable (solo lectura, cero riesgo)</h2>
+          </div>
+
+          <p>
+            Aquí no vamos a tocar ni borrar nada todavía. Solo vamos a preguntarle al Echo qué versión de bootloader lleva para saber si se puede desbloquear o si Amazon ya le cerró la puerta en una actualización.
+          </p>
+
+          <h3>1. Pon el Echo Show 5 en modo Fastboot</h3>
+          <ol class="guide-list">
+            <li><strong>Desenchufa</strong> el cable de corriente del Echo Show 5 para que quede apagado del todo.</li>
+            <li>Mantén pulsados a la vez los tres botones de arriba: <span class="kbd-combo"><kbd>Vol−</kbd> + <kbd>Vol+</kbd> + <kbd>Mute</kbd></span>.</li>
+            <li>Sin soltarlos, <strong>enchufa la corriente</strong>.</li>
+            <li>Cuando veas abajo a la izquierda el texto <code>=&gt; FASTBOOT mode...</code>, ya puedes soltar los botones y conectar el cable <strong>Micro-USB al PC</strong>.</li>
+          </ol>
+
+          <h3>2. Lanza la comprobación en PowerShell</h3>
+          <p>
+            Descomprime <code>amonet-checkers-v2.0.2.zip</code> en tu carpeta de Descargas, abre <strong>PowerShell</strong> y ejecuta esto:
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Comprobación</span>
+              <button class="copy-btn" type="button" data-copy='cd "$env:USERPROFILE\Downloads\amonet-checkers-v2.0.2\amonet"
+Get-FileHash "$env:USERPROFILE\Downloads\amonet-checkers-v2.0.2.zip" -Algorithm SHA256
+.\bin\fastboot.exe devices
+.\bin\fastboot.exe getvar product
+.\bin\fastboot.exe getvar lk_build_desc'>Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">cd</span> <span class="tok-str">"</span><span class="tok-var">$env:USERPROFILE</span><span class="tok-str">\Downloads\amonet-checkers-v2.0.2\amonet"</span>
+
+<span class="tok-comment"># Comprueba que el ZIP no esté corrupto (debe dar 4D047F4045FB6C9954076A3721A7A48E9A37A7D679BAC97E326D7BF987BF0CC9)</span>
+<span class="tok-cmd">Get-FileHash</span> <span class="tok-str">"</span><span class="tok-var">$env:USERPROFILE</span><span class="tok-str">\Downloads\amonet-checkers-v2.0.2.zip"</span> <span class="tok-flag">-Algorithm</span> SHA256
+
+<span class="tok-comment"># Comprueba que el PC ve el Echo y qué modelo/bootloader lleva</span>
+<span class="tok-cmd">.\bin\fastboot.exe</span> devices
+<span class="tok-cmd">.\bin\fastboot.exe</span> getvar product          <span class="tok-comment"># Debe devolver: CHECKERS o AEOCH</span>
+<span class="tok-cmd">.\bin\fastboot.exe</span> getvar lk_build_desc    <span class="tok-comment"># Este es el dato clave</span></code></pre>
+          </div>
+
+          <h3>3. Mira lo que ha devuelto <code>lk_build_desc</code></h3>
+          <div class="verdict-grid">
+            <div class="verdict-card verdict-ok">
+              <span class="verdict-label">✅ Vulnerable — Puedes seguir</span>
+              <div class="verdict-build">44072a3-20240709_170103</div>
+              <p>Este bootloader es vulnerable. Puedes pasar al Paso 1 y ejecutar <code>fastbrick</code> sin problema.</p>
+            </div>
+
+            <div class="verdict-card verdict-stop">
+              <span class="verdict-label">🛑 Parcheado — Para aquí</span>
+              <div class="verdict-build">fbacd25-20260415_104418</div>
+              <p>Es el build 8848 parcheado por Amazon. <strong>Por USB no hay explotación conocida</strong>; no insistas porque no va a colar.</p>
+            </div>
+          </div>
+
+          <div class="callout callout-info">
+            <div class="callout-title">💡 ¿Te sale otro hash o <code>fastboot devices</code> sale vacío?</div>
+            <p>
+              Si <code>fastboot devices</code> no imprime nada, revisa el cable Micro-USB o el Administrador de dispositivos de Windows por si falta el driver Android Bootloader. Y si el <code>Get-FileHash</code> del ZIP no coincide con <code>4D047F4045FB6C9954076A3721A7A48E9A37A7D679BAC97E326D7BF987BF0CC9</code>, vuelve a descargarlo antes de tocar el dispositivo.
+            </p>
+          </div>
+        </section>
+
+        <!-- Paso 1 -->
+        <section id="paso-1" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge">PASO 1</span>
+            <h2>Desbloquear el bootloader con amonet (fastbrick)</h2>
+          </div>
+
+          <p>
+            Si el Paso 0 confirmó que tu Echo es <code>CHECKERS</code> / <code>AEOCH</code> y lleva el bootloader vulnerable, ahora toca ejecutar el script de <code>amonet</code>. Desde la misma ventana de PowerShell (dentro de la carpeta <code>amonet</code>) y con el Echo todavía en <code>FASTBOOT mode</code>:
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · fastbrick</span>
+              <button class="copy-btn" type="button" data-copy="powershell -NoProfile -ExecutionPolicy Bypass -File .\fastbrick.ps1">Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">powershell</span> <span class="tok-flag">-NoProfile -ExecutionPolicy</span> Bypass <span class="tok-flag">-File</span> .\fastbrick.ps1</code></pre>
+          </div>
+
+          <p>
+            El script irá haciendo todo el trabajo de desbloqueo e instalará el recovery <strong>TWRP</strong>. Lee con calma lo que vaya pidiendo en pantalla y no desconectes el cable hasta que te lo diga. Cuando termine, el Echo arrancará directamente en <strong>TWRP</strong>.
+          </p>
+        </section>
+
+        <!-- Paso 2 -->
+        <section id="paso-2" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge">PASO 2</span>
+            <h2>Entrar en TWRP, comprobar ADB y hacer backup</h2>
+          </div>
+
+          <p>
+            En cuanto aparezca la pantalla de <strong>TWRP</strong> en el Echo Show 5, desliza abajo en <strong>«Swipe to allow modifications»</strong> para que podamos instalar la ROM.
+          </p>
+
+          <p>
+            Ahora, en tu PowerShell, añade <code>platform-tools</code> al <code>PATH</code> de esa sesión (si ya tienes <code>adb</code> global puedes saltarte la primera línea) y comprueba que el Echo responde en modo <code>recovery</code>:
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Verificar TWRP</span>
+              <button class="copy-btn" type="button" data-copy='$env:PATH = "$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:PATH"
+adb devices
+adb shell getprop ro.twrp.version'>Copiar</button>
+            </div>
+            <pre><code><span class="tok-comment"># Añade adb al PATH de esta sesión (ajusta la ruta si lo pusiste en C:\echo-unlock\platform-tools)</span>
+<span class="tok-var">$env:PATH</span> = <span class="tok-str">"</span><span class="tok-var">$env:LOCALAPPDATA</span><span class="tok-str">\Android\Sdk\platform-tools;</span><span class="tok-var">$env:PATH</span><span class="tok-str">"</span>
+
+<span class="tok-cmd">adb</span> devices                         <span class="tok-comment"># Debe salir algo como: G0911B...   recovery</span>
+<span class="tok-cmd">adb</span> shell getprop ro.twrp.version   <span class="tok-comment"># Debe salir: 3.7.0_9-0</span></code></pre>
+          </div>
+
+          <div class="callout callout-warn">
+            <div class="callout-title">💾 Consejo: haz copia de seguridad antes de borrar nada</div>
+            <p>
+              Antes de pasar al wipe del paso siguiente, es buena idea entrar en el menú <strong>Backup</strong> de TWRP si quieres guardarte una copia del sistema original de fábrica. Tarda un par de minutos y te da tranquilidad por si algún día quisieras volver atrás.
+            </p>
+          </div>
+        </section>
+
+        <!-- Paso 3 -->
+        <section id="paso-3" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge">PASO 3</span>
+            <h2>Instalar LineageOS 18.1 + Kiosk Satellite</h2>
+          </div>
+
+          <p>
+            Esta es la ROM recomendada para EchoMuse porque ya trae afinados el audio, los micrófonos y la pantalla del Echo Show 5 1ª gen.
+          </p>
+          <p>
+            Descarga el ZIP con la versión más alta titulada <strong>Echo Show 5 (1st gen)</strong> de <a href="https://github.com/jxlarrea/lineageos-echo-kiosk-satellite/releases?q=checkers" target="_blank" rel="noopener">jxlarrea/lineageos-echo-kiosk-satellite/releases</a> (por ejemplo <code>checkers-2026.12.7</code>), déjalo en tu carpeta de <strong>Descargas</strong> y, todavía en TWRP, ejecuta esto (sustituyendo <code>2026xxxx</code> por el nombre exacto de tu ZIP):
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Flashear LineageOS</span>
+              <button class="copy-btn" type="button" data-copy='cd "$env:USERPROFILE\Downloads"
+adb shell twrp wipe cache
+adb shell twrp wipe data
+adb push .\lineage-18.1-2026xxxx-UNOFFICIAL-checkers-kiosk-satellite.zip /sdcard/update.zip
+adb shell twrp install /sdcard/update.zip'>Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">cd</span> <span class="tok-str">"</span><span class="tok-var">$env:USERPROFILE</span><span class="tok-str">\Downloads"</span>
+
+<span class="tok-comment"># Limpieza de caché y datos antes de instalar</span>
+<span class="tok-cmd">adb</span> shell twrp wipe cache
+<span class="tok-cmd">adb</span> shell twrp wipe data
+
+<span class="tok-comment"># Copiar el ZIP al Echo e instalarlo (cambia 2026xxxx por tu archivo real)</span>
+<span class="tok-cmd">adb</span> push .\lineage-18.1-2026xxxx-UNOFFICIAL-checkers-kiosk-satellite.zip /sdcard/update.zip
+<span class="tok-cmd">adb</span> shell twrp install /sdcard/update.zip</code></pre>
+          </div>
+
+          <div class="callout callout-danger">
+            <div class="callout-title">⚠️ Si ves un error o <code>assert failed</code>, PARA AQUÍ</div>
+            <p>
+              <strong>No reinicies todavía</strong> si <code>twrp install</code> da error o saca <code>assert failed</code>. Normalmente significa que bajaste el ZIP de otro modelo o que el archivo se copió mal. Comprueba que sea el de <code>checkers</code> (Echo Show 5 1st gen) y repite el <code>adb push</code> y el <code>twrp install</code>.
+            </p>
+          </div>
+
+          <p>
+            Si la instalación terminó limpia y sin errores, borra el ZIP temporal y reinicia:
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Limpiar y reiniciar</span>
+              <button class="copy-btn" type="button" data-copy="adb shell rm /sdcard/update.zip
+adb reboot">Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">adb</span> shell rm /sdcard/update.zip
+<span class="tok-cmd">adb</span> reboot</code></pre>
+          </div>
+
+          <p>
+            El primer arranque de LineageOS tarda unos <strong>2–4 minutos</strong>; es totalmente normal, no lo desenchufes. Cuando termine, conéctalo a tu Wi-Fi y asegúrate de tener activada la <strong>Depuración USB</strong> en Ajustes → Sistema → Opciones para desarrolladores (en Android, toca 7 veces sobre el número de compilación si no aparece).
+          </p>
+        </section>
+
+        <!-- Paso 4 -->
+        <section id="paso-4" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge">PASO 4</span>
+            <h2>Instalar EchoMuse en el Echo Show 5</h2>
+          </div>
+
+          <p>
+            Ya tienes Android limpio corriendo en el Echo. Ahora vamos a meter <strong>EchoMuse</strong> y darle los permisos que necesita (superposición de pantalla, brillo/ajustes del sistema y lectura de notificaciones multimedia para el reproductor).
+          </p>
+
+          <h3>Opción A — Instalar la APK ya compilada (lo más rápido)</h3>
+          <p>
+            Descarga <code>EchoMuse-v3.5.1.apk</code> desde <a href="https://github.com/Hugopvigo/EchoMuse/releases/download/v3.5.1/EchoMuse-v3.5.1.apk">Releases</a> en tu carpeta de Descargas y lanza:
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Instalar APK y permisos</span>
+              <button class="copy-btn" type="button" data-copy='cd "$env:USERPROFILE\Downloads"
+adb install -r -g .\EchoMuse-v3.5.1.apk
+adb shell appops set io.echomuse.app SYSTEM_ALERT_WINDOW allow
+adb shell appops set io.echomuse.app WRITE_SETTINGS allow
+adb shell cmd notification allow_listener io.echomuse.app/io.echomuse.app.service.MediaAccessService
+adb shell am start -n io.echomuse.app/io.echomuse.app.ui.MainActivity'>Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">cd</span> <span class="tok-str">"</span><span class="tok-var">$env:USERPROFILE</span><span class="tok-str">\Downloads"</span>
+
+<span class="tok-comment"># Instalar APK concediendo permisos de ejecución (-g)</span>
+<span class="tok-cmd">adb</span> install <span class="tok-flag">-r -g</span> .\EchoMuse-v3.5.1.apk
+
+<span class="tok-comment"># Permisos extra para overlay, brillo/ajustes y carátulas Bluetooth/Spotify</span>
+<span class="tok-cmd">adb</span> shell appops set io.echomuse.app SYSTEM_ALERT_WINDOW allow
+<span class="tok-cmd">adb</span> shell appops set io.echomuse.app WRITE_SETTINGS allow
+<span class="tok-cmd">adb</span> shell cmd notification allow_listener io.echomuse.app/io.echomuse.app.service.MediaAccessService
+
+<span class="tok-comment"># Abrir EchoMuse</span>
+<span class="tok-cmd">adb</span> shell am start <span class="tok-flag">-n</span> io.echomuse.app/io.echomuse.app.ui.MainActivity</code></pre>
+          </div>
+
+          <h3>Opción B — Si clonaste el repositorio</h3>
+          <p>
+            Si prefieres compilar desde el código fuente, el script de despliegue hace todo lo anterior del tirón:
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Clonar y desplegar</span>
+              <button class="copy-btn" type="button" data-copy="git clone https://github.com/Hugopvigo/EchoMuse.git
+cd EchoMuse
+.\scripts\deploy-echomuse.ps1">Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">git</span> clone https://github.com/Hugopvigo/EchoMuse.git
+<span class="tok-cmd">cd</span> EchoMuse
+<span class="tok-cmd">.\scripts\deploy-echomuse.ps1</span></code></pre>
+          </div>
+        </section>
+
+        <!-- Paso 5 -->
+        <section id="paso-5" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge">PASO 5</span>
+            <h2>Puesta en marcha: Muse Token, Home Assistant y emparejamiento</h2>
+          </div>
+
+          <p>
+            Teclear un token de 100 caracteres en la pantallita táctil del Echo Show 5 es un suplicio. Para eso tenemos el script <code>set-config.ps1</code>: te lo pregunta todo por PowerShell, lo manda directo al Echo por ADB y abre automáticamente la ventana de emparejamiento de <strong>Muse</strong>.
+          </p>
+
+          <p>
+            Si solo bajaste la APK y no clonaste el repo, puedes descargarte solo el script desde <a href="https://raw.githubusercontent.com/Hugopvigo/EchoMuse/master/scripts/set-config.ps1" target="_blank" rel="noopener">scripts/set-config.ps1</a>. Luego ejecútalo así:
+          </p>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Asistente de configuración</span>
+              <button class="copy-btn" type="button" data-copy=".\scripts\set-config.ps1 -Interactive -OpenPairing">Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">.\scripts\set-config.ps1</span> <span class="tok-flag">-Interactive -OpenPairing</span></code></pre>
+          </div>
+
+          <h3>Qué te va a preguntar el asistente</h3>
+          <p>Cualquier campo que dejes en blanco (pulsando <kbd>Enter</kbd>) no se toca, así que puedes configurar solo lo que uses:</p>
+
+          <table class="prompt-table">
+            <thead>
+              <tr>
+                <th>Campo</th>
+                <th>Qué poner</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Muse SDK Token</td>
+                <td>Tu token <code>mgst_...</code> de Muse. Al escribirlo no se ve en pantalla por seguridad, pero sí se está escribiendo.</td>
+              </tr>
+              <tr>
+                <td>Home Assistant URL</td>
+                <td>La dirección local de tu Home Assistant, por ejemplo <code>http://192.168.1.50:8123</code> (opcional).</td>
+              </tr>
+              <tr>
+                <td>HA Long-Lived Token</td>
+                <td>El token de acceso de larga duración creado desde tu perfil de Home Assistant (opcional).</td>
+              </tr>
+              <tr>
+                <td>Entidades (Clima / Media / Rápidas)</td>
+                <td>Si pulsas <kbd>Enter</kbd>, EchoMuse autodetecta tus luces, interruptores y clima. Si quieres fijar Spotify, pon por ejemplo <code>media_player.spotify</code>.</td>
+              </tr>
+              <tr>
+                <td>Control por voz + WebSocket</td>
+                <td>Responde <code>s</code> si quieres controlar luces/dispositivos diciéndoselo a Muse y ver estados en tiempo real.</td>
+              </tr>
+              <tr>
+                <td>Clave Bearer (:8181/meters)</td>
+                <td>Opcional. Déjalo vacío salvo que vayas a empujar métricas externas al endpoint <code>/meters</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="callout callout-info">
+            <div class="callout-title">📱 Último toque: vincula en la app de Muse</div>
+            <p>
+              Al terminar el script con <code>-OpenPairing</code>, el Echo abre una ventana de emparejamiento Bluetooth (<strong>10 minutos</strong>). Abre la app de <strong>Muse</strong> en tu móvil, añade el dispositivo y di <strong>«Hey Muse»</strong>. ¡Ya lo tienes!
+            </p>
+          </div>
+
+          <h3>Dos extras que merecen mucho la pena</h3>
+          <ul class="guide-list">
+            <li>
+              <strong>Web Companion local (<code>http://&lt;IP-del-Echo&gt;:8181</code>):</strong> una vez funcionando, puedes abrir esa dirección desde el navegador de tu móvil o PC (te pedirá un PIN temporal de 15 min que ves en <strong>⚙ Ajustes</strong>) para elegir ciudad del tiempo, emisoras de radio, subir fotos <code>960×480</code> al marco o sacar un backup JSON.
+            </li>
+            <li>
+              <strong>Botón superior de silencio como botón de reposo (opcional):</strong> si quieres que una pulsación corta del botón de Mute apague/duerma la pantalla de EchoMuse (manteniendo la pulsación larga para silenciar el micro por hardware), ejecuta:
+            </li>
+          </ul>
+
+          <div class="code-block">
+            <div class="code-block-head">
+              <span class="code-lang"><span class="code-dots"><span></span><span></span><span></span></span>PowerShell · Remapear botón superior (opcional)</span>
+              <button class="copy-btn" type="button" data-copy=".\scripts\setup-top-button.ps1
+adb reboot">Copiar</button>
+            </div>
+            <pre><code><span class="tok-cmd">.\scripts\setup-top-button.ps1</span>
+<span class="tok-cmd">adb</span> reboot</code></pre>
+          </div>
+        </section>
+
+        <!-- Troubleshooting -->
+        <section id="problemas" class="guide-step">
+          <div class="step-header">
+            <span class="step-badge step-badge-amber">SI ALGO SE ATASCA</span>
+            <h2>Los 4 tropiezos típicos y cómo salir de ellos</h2>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary><code>fastboot devices</code> no muestra nada</summary>
+              <p>Casi siempre es el cable Micro-USB (muchos son solo de carga) o el driver USB en Windows. Prueba otro cable que sepas que pasa datos, conecta directo a un USB de la placa base (sin hub) y mira en el <strong>Administrador de dispositivos</strong> si aparece un dispositivo Android con triángulo amarillo.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary><code>lk_build_desc</code> devuelve <code>fbacd25-20260415_104418</code></summary>
+              <p>Ese Echo Show 5 recibió la actualización 8848 de Amazon que parchea el exploit USB. A día de hoy no existe método por USB para desbloquearlo, así que mejor no insistir con <code>fastbrick</code>.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary>PowerShell dice que «adb» no se reconoce como comando</summary>
+              <p>Te falta añadir la carpeta <code>platform-tools</code> al <code>PATH</code> de esa ventana. Ejecuta <code>$env:PATH = "C:\ruta\a\platform-tools;$env:PATH"</code> (cambiando la ruta por donde descomprimiste las Platform Tools) y vuelve a probar <code>adb devices</code>.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary>PowerShell bloquea la ejecución de <code>set-config.ps1</code></summary>
+              <p>Windows a veces bloquea scripts descargados de internet. Lánzalo con bypass para esa ejecución: <code>powershell -ExecutionPolicy Bypass -File .\scripts\set-config.ps1 -Interactive -OpenPairing</code>.</p>
+            </details>
+          </div>
+        </section>
+
+      </article>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>EchoMuse · MIT License</span>
+      <div class="footer-links">
+        <a href="index.html">Inicio</a>
+        <a href="https://github.com/Hugopvigo/EchoMuse" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Hugopvigo/EchoMuse/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/Hugopvigo/EchoMuse/issues" target="_blank" rel="noopener">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      // Copy buttons
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const text = btn.getAttribute("data-copy") || "";
+          try {
+            await navigator.clipboard.writeText(text);
+            const prev = btn.textContent;
+            btn.textContent = "¡Copiado!";
+            setTimeout(() => {
+              btn.textContent = prev;
+            }, 1600);
+          } catch (_) {}
+        });
+      });
+
+      // Active TOC highlight on scroll
+      const links = Array.from(document.querySelectorAll(".toc-list a"));
+      const sections = links
+        .map((a) => document.querySelector(a.getAttribute("href")))
+        .filter(Boolean);
+
+      if ("IntersectionObserver" in window && sections.length) {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                const id = "#" + entry.target.id;
+                links.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === id));
+              }
+            });
+          },
+          { rootMargin: "-20% 0px -65% 0px" }
+        );
+        sections.forEach((s) => observer.observe(s));
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -5,11 +5,12 @@
       nav_features: "Funciones",
       nav_videos: "Vídeos",
       nav_install: "Instalar",
+      nav_guide: "Guía Echo Show 5",
       hero_kicker: "Diseñada para Amazon Echo Show 5 · Android 11+",
       hero_title: 'Tu Echo Show 5,<br><span class="text-gradient">renacido con Muse AI.</span>',
       hero_lead:
         'Convierte un Echo Show 5 con LineageOS en una pantalla inteligente rápida, privada y sin bloatware: voz en directo con <strong>"Hey Muse"</strong>, 17 esferas, 15 skins, Home Assistant con sliders, Bluetooth AVRCP, Web Companion local y despertador Sunrise offline.',
-      cta_download: "Descargar APK v3.5.0",
+      cta_download: "Descargar APK v3.5.1",
       cta_release: "Ver notas de versión",
       spec_screen: "Pantalla nativa",
       spec_ram: "JVM Heap real",
@@ -58,6 +59,8 @@
       vid2_desc: "Deslizamiento lateral entre relojes, Quick Drawer, Pomodoro y despertador Sunrise.",
       install_tag: "En marcha en 2 minutos",
       install_title: "Instalación rápida por ADB",
+      install_guide_hint:
+        '¿Partes de un Echo Show 5 de fábrica? Sigue la <a href="guia-instalacion.html" style="color: var(--teal); text-decoration: underline; text-underline-offset: 3px;">guía completa paso a paso (desbloqueo + LineageOS + EchoMuse) →</a>',
       s1_title: "Descarga e instala la APK",
       s1_desc:
         "Conecta tu Echo Show 5 con LineageOS 18.1+ (Android 11+) por USB o ADB Wi-Fi e instala la última release firmada:",
@@ -67,7 +70,7 @@
       s3_title: "Vincula y disfruta",
       s3_desc:
         'Añade el dispositivo desde la app oficial de <strong>Muse</strong> en tu móvil y di <em>"Hey Muse"</em>. Las futuras versiones se actualizan encima sin perder tus datos.',
-      cta_download_now: "Descargar EchoMuse v3.5.0",
+      cta_download_now: "Descargar EchoMuse v3.5.1",
       btn_copy: "Copiar",
       btn_copied: "¡Copiado!",
       credits_title: "Hecho sobre hombros de gigantes",
@@ -78,11 +81,12 @@
       nav_features: "Features",
       nav_videos: "Videos",
       nav_install: "Install",
+      nav_guide: "Echo Show 5 Guide",
       hero_kicker: "Built for Amazon Echo Show 5 · Android 11+",
       hero_title: 'Your Echo Show 5,<br><span class="text-gradient">reborn with Muse AI.</span>',
       hero_lead:
         'Turn a LineageOS Echo Show 5 into a fast, private, bloat-free smart display: real-time <strong>"Hey Muse"</strong> voice, 17 clock faces, 15 skins, rich Home Assistant sliders, Bluetooth AVRCP, local Web Companion, and offline Sunrise alarms.',
-      cta_download: "Download APK v3.5.0",
+      cta_download: "Download APK v3.5.1",
       cta_release: "Release notes",
       spec_screen: "Native display",
       spec_ram: "Real JVM Heap",
@@ -131,6 +135,8 @@
       vid2_desc: "Swiping between clock faces, Quick Drawer, Pomodoro timer, and Sunrise alarm.",
       install_tag: "Up and running in 2 minutes",
       install_title: "Quick ADB install",
+      install_guide_hint:
+        'Starting from a stock Echo Show 5? Follow the <a href="guia-instalacion.html" style="color: var(--teal); text-decoration: underline; text-underline-offset: 3px;">full step-by-step guide (unlock + LineageOS + EchoMuse) →</a>',
       s1_title: "Download & install the APK",
       s1_desc:
         "Connect your LineageOS 18.1+ (Android 11+) Echo Show 5 via USB or wireless ADB and install the signed release:",
@@ -140,7 +146,7 @@
       s3_title: "Pair & talk",
       s3_desc:
         'Add the device in the official <strong>Muse</strong> mobile app and say <em>"Hey Muse"</em>. Future updates install cleanly on top without losing pairing.',
-      cta_download_now: "Download EchoMuse v3.5.0",
+      cta_download_now: "Download EchoMuse v3.5.1",
       btn_copy: "Copy",
       btn_copied: "Copied!",
       credits_title: "Standing on the shoulders of giants",
