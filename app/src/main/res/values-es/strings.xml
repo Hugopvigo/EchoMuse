@@ -400,6 +400,10 @@
     <string name="settings_toggle_tap_anywhere">Tocar en cualquier punto para hablar</string>
     <string name="settings_toggle_analog_sweep">Segundero analógico fluido</string>
     <string name="settings_toggle_quick_actions">Acciones rápidas por voz</string>
+    <string name="settings_row_silence_hangup">Colgar tras silencio</string>
+    <string name="settings_silence_fast">10 s</string>
+    <string name="settings_silence_normal">15 s</string>
+    <string name="settings_silence_relaxed">25 s</string>
     <string name="settings_toggle_phone_gate">Bluetooth Phone Gate</string>
     <string name="settings_toggle_phone_gate_named">Bluetooth Phone Gate (%1$s)</string>
 

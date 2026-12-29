@@ -290,6 +290,23 @@ class SettingsSheetView(
         wakeCard.addView(toggleRow(context.getString(R.string.settings_toggle_quick_actions), cfg.quickActionsEnabled) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(quickActionsEnabled = checked))
         })
+
+        val silenceRow = row(context.getString(R.string.settings_row_silence_hangup))
+        val silenceOptions = listOf(
+            0 to context.getString(R.string.settings_silence_fast),
+            1 to context.getString(R.string.settings_silence_normal),
+            2 to context.getString(R.string.settings_silence_relaxed),
+        )
+        for ((presetIdx, label) in silenceOptions) {
+            silenceRow.addView(
+                chipButton(label, active = cfg.callSilencePreset == presetIdx) {
+                    saveAndNotify(IntegrationSettings.load(context).copy(callSilencePreset = presetIdx))
+                    rebuildContent()
+                },
+            )
+            if (presetIdx < silenceOptions.lastIndex) silenceRow.addView(spacer(6))
+        }
+        wakeCard.addView(silenceRow)
         val phoneGateLabel = if (cfg.phoneGateName.isNotBlank()) {
             context.getString(R.string.settings_toggle_phone_gate_named, cfg.phoneGateName)
         } else {

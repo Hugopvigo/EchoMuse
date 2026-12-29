@@ -36,6 +36,8 @@ data class EchoMuseConfig(
     val phoneGateEnabled: Boolean = false,
     val phoneGateAddress: String = "",
     val phoneGateName: String = "",
+    /** 0 = Fast (10s), 1 = Normal (15s), 2 = Relaxed (25s) after Muse finishes speaking. */
+    val callSilencePreset: Int = 0,
 )
 
 object IntegrationSettings {
@@ -71,6 +73,7 @@ object IntegrationSettings {
     private const val KEY_PHONE_GATE_ENABLED = "phone_gate_enabled"
     private const val KEY_PHONE_GATE_ADDRESS = "phone_gate_address"
     private const val KEY_PHONE_GATE_NAME = "phone_gate_name"
+    private const val KEY_CALL_SILENCE_PRESET = "call_silence_preset"
 
     private val lock = Any()
     @Volatile private var cached: EchoMuseConfig? = null
@@ -139,6 +142,7 @@ object IntegrationSettings {
             phoneGateEnabled = prefs.getBoolean(KEY_PHONE_GATE_ENABLED, defaults.phoneGateEnabled),
             phoneGateAddress = prefs.getString(KEY_PHONE_GATE_ADDRESS, defaults.phoneGateAddress).orEmpty(),
             phoneGateName = prefs.getString(KEY_PHONE_GATE_NAME, defaults.phoneGateName).orEmpty(),
+            callSilencePreset = prefs.getInt(KEY_CALL_SILENCE_PRESET, defaults.callSilencePreset).coerceIn(0, 2),
         )
         cached = loaded
         _configFlow.value = loaded
@@ -165,6 +169,7 @@ object IntegrationSettings {
             customRadioStationsJson = config.customRadioStationsJson.trim(),
             phoneGateAddress = config.phoneGateAddress.trim(),
             phoneGateName = config.phoneGateName.trim(),
+            callSilencePreset = config.callSilencePreset.coerceIn(0, 2),
         )
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -198,6 +203,7 @@ object IntegrationSettings {
             .putBoolean(KEY_PHONE_GATE_ENABLED, normalized.phoneGateEnabled)
             .putString(KEY_PHONE_GATE_ADDRESS, normalized.phoneGateAddress)
             .putString(KEY_PHONE_GATE_NAME, normalized.phoneGateName)
+            .putInt(KEY_CALL_SILENCE_PRESET, normalized.callSilencePreset)
             .apply()
         cached = normalized
         _configFlow.value = normalized

@@ -401,6 +401,10 @@
     <string name="settings_toggle_tap_anywhere">Tap anywhere to talk</string>
     <string name="settings_toggle_analog_sweep">Smooth analog second hand</string>
     <string name="settings_toggle_quick_actions">Quick voice actions</string>
+    <string name="settings_row_silence_hangup">Auto-hangup on silence</string>
+    <string name="settings_silence_fast">10s</string>
+    <string name="settings_silence_normal">15s</string>
+    <string name="settings_silence_relaxed">25s</string>
     <string name="settings_toggle_phone_gate">Bluetooth Phone Gate</string>
     <string name="settings_toggle_phone_gate_named">Bluetooth Phone Gate (%1$s)</string>
 

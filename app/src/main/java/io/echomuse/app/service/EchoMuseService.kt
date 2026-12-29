@@ -223,6 +223,13 @@ object EchoMuseRuntime {
     private const val WAKE_CHIME_MUTE_MS = LowLatencyEarcons.WAKE_MUTE_WINDOW_MS
     private const val READY_CHIME_MUTE_MS = LowLatencyEarcons.READY_MUTE_WINDOW_MS
     private const val AVATAR_SYNC_INTERVAL_MS = 10_000L
+    private const val CALL_LIMIT_SEC = 300.0
+    internal val SILENCE_WAITS = listOf(
+        // (initialWaitMs, afterStatementMs, afterQuestionMs)
+        Triple(7_000L, 10_000L, 18_000L), // 0: Fast (10s)
+        Triple(7_000L, 15_000L, 25_000L), // 1: Normal (15s)
+        Triple(8_000L, 25_000L, 40_000L), // 2: Relaxed (25s)
+    )
     private const val CALL_AVATAR_SYNC_INTERVAL_MS = 2_000L
 
     val eventStore = EventStore()
@@ -1479,13 +1486,25 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
                 val pcmSource = CallInput(preRollBuffer) { isCallGenActive(callGen) }
 
-                val silenceTimer = CallSilenceTimer { seconds ->
+                val silencePreset = appContext?.let { IntegrationSettings.load(it).callSilencePreset } ?: 0
+                val (firstMs, talkMs, questionMs) = SILENCE_WAITS[silencePreset.coerceIn(0, SILENCE_WAITS.lastIndex)]
+                val silenceTimer = CallSilenceTimer(firstMs, talkMs, questionMs) { seconds ->
                     if (isCallGenActive(callGen)) {
                         _state.update { if (isCallGenActive(callGen)) it.copy(hangupSeconds = seconds) else it }
                         Log.i(TAG, "Silence countdown: $seconds")
                     }
                 }
-                val events = CallCoordinator(_state, { isCallGenActive(callGen) }, silenceTimer) {
+                val events = CallCoordinator(
+                    _state = _state,
+                    active = { isCallGenActive(callGen) },
+                    silenceTimer = silenceTimer,
+                    onEndWord = { hangupCall("end_word", expectedCall = callGen) },
+                    onQuickAction = { said ->
+                        val handled = handleVoiceUtterance(said, firstUtterance = true)
+                        if (handled) hangupCall("quick_action", expectedCall = callGen)
+                        handled
+                    },
+                ) {
                     preRollBuffer.muteUntil(SystemClock.elapsedRealtime() + READY_CHIME_MUTE_MS)
                     LowLatencyEarcons.playReady()
                 }
@@ -1514,7 +1533,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                             threadId = destination,
                             halfDuplex = true,
                             silenceTimer = silenceTimer,
-                            overallTimeoutSec = 300.0,
+                            overallTimeoutSec = CALL_LIMIT_SEC,
                             onRemoteCleanupFailed = cleanupFailure(session),
                             onEvent = events::onVideo,
                         )
@@ -1526,7 +1545,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                             screen = true,
                             halfDuplex = true,
                             silenceTimer = silenceTimer,
-                            overallTimeoutSec = 300.0,
+                            overallTimeoutSec = CALL_LIMIT_SEC,
                             onRemoteCleanupFailed = cleanupFailure(session),
                             onEvent = events::onVoice,
                         )
