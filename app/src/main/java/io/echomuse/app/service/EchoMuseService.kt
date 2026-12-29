@@ -428,6 +428,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         cachedMicGainDb = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
         VoiceOutput.choose(ctx)
         micSharing = MicSharing(ctx)
+        RoomControls.load(ctx)
         AppUpdater.load(ctx)
         AppUpdater.start(scope) { isCallActive }
         CallVolume.recover(ctx)
@@ -2335,6 +2336,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 throw CommandFailure("unpaired", "unpaired")
             }
             extendedCommands.execute(cmdName, params)
+        } + RoomControls.commands(session) {
+            if (store?.matchesPairing(ownerKey) != true) throw CommandFailure("unpaired", "unpaired")
         } + (quickActions?.buildMuseCommands { cmdName, params ->
             if (store?.matchesPairing(ownerKey) != true) {
                 throw CommandFailure("unpaired", "unpaired")
