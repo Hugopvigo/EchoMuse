@@ -756,7 +756,7 @@ internal class EchoMuseOverlayHost(
         clockView.translationX = burnInOffsetX + slidePx
         renderStandby()
         clockView.animate()
-            .alpha(if (burnInScreensaverActive) 0.52f else 1f)
+            .alpha(targetStandbyAlpha())
             .translationX(burnInOffsetX)
             .setDuration(180L)
             .start()
@@ -1318,6 +1318,7 @@ internal class EchoMuseOverlayHost(
                 durationMs = bt.durationMs,
                 positionMs = bt.positionMs,
                 positionUpdatedAtElapsedMs = bt.positionUpdatedAtElapsedMs,
+                playbackSpeed = bt.playbackSpeed,
                 volumePercent = sysVol,
             )
             ha != null && ha.state == "playing" -> {
@@ -1512,19 +1513,21 @@ internal class EchoMuseOverlayHost(
      * AMOLED & IPS anti burn-in protection:
      * 1) Auto-hides Standby HUD pill when entering screensaver mode.
      * 2) After 3 min idle, automatically enters Burn-In Standby Screensaver: cycles safe minimalist clock faces
-     *    (OVERLAP -> ANALOG -> FLIP -> NIGHT_RED) every 2 min with NO bright static avatar, at 52% luminance (35% night).
+     *    (OVERLAP -> ANALOG -> FLIP -> NIGHT_RED) every 2 min with NO bright static avatar, at 68% luminance (85% night).
      * 3) Smoothly shifts clock/meters every 60s along a non-repeating coprime path (11m X / 7m Y, ±14dp X, ±10dp Y).
      */
+    private fun targetStandbyAlpha(): Float = when {
+        !burnInScreensaverActive -> 1f
+        lastState.nightDimEnabled -> 0.85f
+        else -> 0.68f
+    }
+
     private fun applyAntiBurnInMotion() {
         if (burnInScreensaverActive && hudBar.isHudVisible()) {
             hudBar.hideNow()
         }
 
-        val targetClockAlpha = when {
-            !burnInScreensaverActive -> 1f
-            lastState.nightDimEnabled -> 0.35f
-            else -> 0.52f
-        }
+        val targetClockAlpha = targetStandbyAlpha()
         if (abs(clockView.alpha - targetClockAlpha) > 0.05f) {
             clockView.animate().alpha(targetClockAlpha).setDuration(1_200L).start()
         }

@@ -35,6 +35,7 @@ data class BtMusicState(
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val positionUpdatedAtElapsedMs: Long = 0L,
+    val playbackSpeed: Float = 1f,
     val queue: List<BtQueueEntry> = emptyList(),
 )
 
@@ -70,6 +71,7 @@ class BluetoothMusic {
     private var discoveredDeviceName: String = ""
     private var lastArtworkKey: String = ""
     private var started = false
+    private val playClock = PlayClock()
 
     private val doublePreviousRunnable = Runnable {
         runCatching { controller?.transportControls?.skipToPrevious() }
@@ -268,6 +270,7 @@ class BluetoothMusic {
 
     private fun clearStateAndArtwork() {
         lastArtworkKey = ""
+        playClock.reset()
         _state.value = BtMusicState()
         replaceArtwork(null)
     }
@@ -288,10 +291,17 @@ class BluetoothMusic {
         val durationMs = (metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).coerceAtLeast(0L)
 
         val pbState = playback?.state ?: PlaybackState.STATE_NONE
-        val isPlaying = pbState == PlaybackState.STATE_PLAYING
-        val positionMs = (playback?.position ?: 0L).coerceAtLeast(0L)
+        val isFast = pbState == PlaybackState.STATE_FAST_FORWARDING
+        val isPlaying = pbState == PlaybackState.STATE_PLAYING || isFast
+        val rawPositionMs = (playback?.position ?: 0L).coerceAtLeast(0L)
         val rawUpdatedAt = playback?.lastPositionUpdateTime ?: 0L
         val updatedAtElapsedMs = if (rawUpdatedAt > 0L) rawUpdatedAt else SystemClock.elapsedRealtime()
+        val rawSpeed = (playback?.playbackSpeed ?: 1f).takeIf { it > 0f } ?: 1f
+        val reading = if (isPlaying) {
+            playClock.report(rawPositionMs, updatedAtElapsedMs, rawSpeed, isFast)
+        } else {
+            PlayClock.Reading(rawPositionMs, updatedAtElapsedMs, 0f)
+        }
 
         val queueEntries = rawQueue.map { item ->
             val desc = item.description
@@ -316,8 +326,9 @@ class BluetoothMusic {
             artist = artist,
             album = album,
             durationMs = durationMs,
-            positionMs = positionMs,
-            positionUpdatedAtElapsedMs = updatedAtElapsedMs,
+            positionMs = reading.positionMs,
+            positionUpdatedAtElapsedMs = reading.at,
+            playbackSpeed = reading.speed,
             queue = queueEntries,
         )
 

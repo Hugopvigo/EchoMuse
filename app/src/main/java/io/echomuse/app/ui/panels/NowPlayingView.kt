@@ -36,6 +36,7 @@ data class NowPlayingUi(
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val positionUpdatedAtElapsedMs: Long = 0L,
+    val playbackSpeed: Float = 1f,
     val volumePercent: Int? = null,
 )
 
@@ -381,7 +382,8 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
         val base = data.positionMs.coerceAtLeast(0L)
         val raw = if (data.playing && data.positionUpdatedAtElapsedMs > 0L) {
             val elapsed = (SystemClock.elapsedRealtime() - data.positionUpdatedAtElapsedMs).coerceAtLeast(0L)
-            base + elapsed
+            val speed = data.playbackSpeed.takeIf { it > 0f } ?: 1f
+            base + (elapsed * speed).toLong()
         } else {
             base
         }
