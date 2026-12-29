@@ -57,6 +57,7 @@ data class EchoMuseUiState(
     val hangupSeconds: Int = 0,
     val pinnedNotice: String = "",
     val nightDimEnabled: Boolean = false,
+    val resting: Boolean = false,
     val videoCallEnabled: Boolean = false,
     val avatarAssets: AvatarAssets = AvatarAssets(),
     val liveVideoActive: Boolean = false,

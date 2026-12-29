@@ -148,6 +148,7 @@ internal class AudioCaptureLoop(
                         val shouldDetect = !curState.wakeTuning && !callActive && canListen() &&
                             !inCooldown &&
                             curState.wakeWordEnabled &&
+                            !curState.resting &&
                             curState.suspendedVmId == null &&
                             curState.isPaired &&
                             curState.effectiveStage == ScreenStage.STANDBY &&

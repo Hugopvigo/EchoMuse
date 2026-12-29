@@ -283,6 +283,9 @@ class MainActivity : Activity() {
     private var commandBanner: TextView? = null
     private lateinit var perimeterView: PerimeterFrameView
     private lateinit var dimScrimView: View
+    private lateinit var restScrimView: View
+    private var restKeyDownMs: Long = 0L
+    private var lastAppliedResting: Boolean? = null
 
     private lateinit var standbyContainer: FrameLayout
     private lateinit var suspendedPanel: FrameLayout
@@ -503,6 +506,23 @@ class MainActivity : Activity() {
         if (hasFocus) applyImmersiveFullscreen()
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_F12) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                restKeyDownMs = event.eventTime
+            } else if (event.action == android.view.KeyEvent.ACTION_UP && restKeyDownMs != 0L) {
+                val heldMs = event.eventTime - restKeyDownMs
+                restKeyDownMs = 0L
+                android.util.Log.i("EchoMuse", "Top button held ${heldMs}ms")
+                if (TopButtonPolicy.isShortPress(heldMs)) {
+                    EchoMuseRuntime.toggleResting()
+                }
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
         if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
             if (io.echomuse.app.alarms.AlarmRinger.isRinging) {
@@ -655,6 +675,13 @@ class MainActivity : Activity() {
             visibility = View.GONE
             isClickable = false
         }
+        restScrimView = View(this).apply {
+            setBackgroundColor(0xF5000000.toInt())
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { EchoMuseRuntime.setResting(false) }
+        }
 
         val scaledStageHost = FrameLayout(this).apply {
             addView(standbyContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -679,6 +706,7 @@ class MainActivity : Activity() {
         rootFrame.addView(settingsOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(perimeterView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(dimScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        rootFrame.addView(restScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         overlayHost.attachUrgentOverlays(rootFrame)
 
         setContentView(rootFrame)
@@ -1421,12 +1449,23 @@ class MainActivity : Activity() {
         }
         val urgentRinging = io.echomuse.app.alarms.AlarmRinger.isRinging ||
             io.echomuse.app.calls.IncomingCallController.ringingFlow.value != null
+        val isResting = st.resting && stage != ScreenStage.CALL && !urgentRinging
+        if (urgentRinging && st.resting) {
+            EchoMuseRuntime.setResting(false)
+        }
+        restScrimView.visibility = if (isResting) View.VISIBLE else View.GONE
+
         val applyLowBrightness = st.nightDimEnabled && stage != ScreenStage.CALL && !urgentRinging
-        dimScrimView.visibility = if (applyLowBrightness) View.VISIBLE else View.GONE
-        if (lastAppliedDimBrightness != applyLowBrightness) {
+        dimScrimView.visibility = if (applyLowBrightness && !isResting) View.VISIBLE else View.GONE
+        if (lastAppliedDimBrightness != applyLowBrightness || lastAppliedResting != isResting) {
             lastAppliedDimBrightness = applyLowBrightness
+            lastAppliedResting = isResting
             window.attributes = window.attributes.apply {
-                screenBrightness = if (applyLowBrightness) 0.15f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                screenBrightness = when {
+                    isResting -> 0.01f
+                    applyLowBrightness -> 0.15f
+                    else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
             }
         }
 
