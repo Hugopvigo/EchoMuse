@@ -107,6 +107,14 @@
             tools:ignore="ProtectedPermissions" />
 
         <receiver
+            android:name=".service.AppUpdater$StatusReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.echomuse.app.UPDATE_STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".service.BootReceiver"
             android:exported="false">
             <intent-filter>

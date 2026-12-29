@@ -428,6 +428,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         cachedMicGainDb = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
         VoiceOutput.choose(ctx)
         micSharing = MicSharing(ctx)
+        AppUpdater.load(ctx)
+        AppUpdater.start(scope) { isCallActive }
         CallVolume.recover(ctx)
         LowLatencyEarcons.prepare()
         quickActions = QuickActions(ctx)

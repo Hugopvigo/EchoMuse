@@ -18,6 +18,21 @@ android {
         versionName = "2.0.0"
         resourceConfigurations += listOf("en", "es")
         buildConfigField("String", "MUSE_GADGET_SDK_VERSION", "\"$museGadgetSdkVersion\"")
+        buildConfigField("String", "UPDATE_REPOSITORY", "\"Hugopvigo/EchoMuse\"")
+    }
+
+    androidResources {
+        generateLocaleConfig = true
+    }
+
+    lint {
+        error += listOf(
+            "MissingTranslation",
+            "ExtraTranslation",
+            "StringFormatInvalid",
+            "StringFormatMatches",
+            "StringFormatCount",
+        )
     }
 
     buildFeatures {
