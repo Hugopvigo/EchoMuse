@@ -2,6 +2,7 @@ package io.echomuse.app.ui.panels
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -11,6 +12,7 @@ import android.text.TextUtils
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -34,12 +36,17 @@ import io.echomuse.app.service.OwnerPin
 import io.echomuse.app.service.WakeTest
 import io.echomuse.app.ui.clocks.ClockSkin
 import io.echomuse.app.ui.clocks.ClockStyle
+import io.echomuse.app.ui.clocks.ClockThemeEngine
+import io.echomuse.app.ui.clocks.StandbyClockData
+import io.echomuse.app.ui.clocks.StandbyClockView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 
 enum class SettingsCategory(val titleRes: Int, val iconRes: Int) {
@@ -84,6 +91,7 @@ class SettingsSheetView(
     private val tabHolders = LinkedHashMap<SettingsCategory, TabHolder>()
 
     private var activeCategory = SettingsCategory.MUSE_VOICE
+    private var displayPickerShowingPalettes = false
     private var latestState = EchoMuseUiState()
     private var latestAlarms: List<Alarm> = emptyList()
 
@@ -427,10 +435,134 @@ class SettingsSheetView(
 
     private fun buildDisplayTab() {
         val cfg = IntegrationSettings.load(context)
-        val currentStyle = runCatching { ClockStyle.valueOf(cfg.clockStyle) }.getOrDefault(ClockStyle.DASHBOARD)
-        val currentSkin = runCatching { ClockSkin.valueOf(cfg.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
+        var selectedStyle = runCatching { ClockStyle.valueOf(cfg.clockStyle) }.getOrDefault(ClockStyle.DASHBOARD)
+        var selectedSkin = runCatching { ClockSkin.valueOf(cfg.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
         val currentLang = AppLocale.normalize(cfg.appLanguage)
 
+        // Live 2:1 clock mini-preview on top + Style/Palette segmented switcher
+        contentBox.addView(hairlineDivider())
+        val previewRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+
+        val previewFrame = FrameLayout(context).apply {
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, 12f * density)
+                }
+            }
+        }
+        val previewClock = StandbyClockView(context)
+        val previewBorder = View(context).apply {
+            background = rounded(0x00000000, 12f, COLOR_BORDER_SUBTLE)
+        }
+        previewFrame.addView(previewClock, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        previewFrame.addView(previewBorder, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        val previewSummary = TextView(context).apply {
+            textSize = 16.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(COLOR_TEXT_PRIMARY)
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        fun updateLivePreview() {
+            val latestCfg = IntegrationSettings.load(context)
+            previewClock.update(selectedStyle, selectedSkin, buildPreviewClockData(latestCfg))
+            previewSummary.text = "${clockStyleLabel(selectedStyle)} · ${clockSkinLabel(selectedSkin)}"
+        }
+
+        val pickerGridContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(8))
+        }
+
+        fun renderPickerGrid() {
+            pickerGridContainer.removeAllViews()
+            if (!displayPickerShowingPalettes) {
+                val styles = ClockStyle.values().toList()
+                addPillGrid(
+                    container = pickerGridContainer,
+                    items = styles.map { clockStyleLabel(it) to (it == selectedStyle) },
+                    columns = 4,
+                ) { index ->
+                    val next = styles[index]
+                    if (next != selectedStyle) {
+                        selectedStyle = next
+                        saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = next.name))
+                        updateLivePreview()
+                        renderPickerGrid()
+                    }
+                }
+            } else {
+                val skins = ClockSkin.values().toList()
+                addPalettePillGrid(
+                    container = pickerGridContainer,
+                    skins = skins,
+                    selected = selectedSkin,
+                    columns = 4,
+                ) { next ->
+                    if (next != selectedSkin) {
+                        selectedSkin = next
+                        saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = next.name))
+                        updateLivePreview()
+                        renderPickerGrid()
+                    }
+                }
+            }
+        }
+
+        val previewMetaCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        previewMetaCol.addView(
+            TextView(context).apply {
+                text = context.getString(R.string.settings_preview_live).uppercase(Locale.getDefault())
+                textSize = 11f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                letterSpacing = 0.1f
+                setTextColor(COLOR_ACCENT_MUTED)
+            },
+        )
+        previewMetaCol.addView(
+            previewSummary,
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(10)
+            },
+        )
+        previewMetaCol.addView(
+            SegmentedPillView(
+                context = context,
+                labels = listOf(
+                    context.getString(R.string.settings_picker_style),
+                    context.getString(R.string.settings_picker_palette),
+                ),
+                initialIndex = if (displayPickerShowingPalettes) 1 else 0,
+            ) { idx ->
+                displayPickerShowingPalettes = idx == 1
+                renderPickerGrid()
+            },
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+        )
+
+        previewRow.addView(previewFrame, LinearLayout.LayoutParams(dp(228), dp(114)))
+        previewRow.addView(
+            previewMetaCol,
+            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(16) },
+        )
+        contentBox.addView(previewRow)
+        contentBox.addView(hairlineDivider())
+        contentBox.addView(pickerGridContainer)
+
+        updateLivePreview()
+        renderPickerGrid()
+
+        // Language row
         val langOptions = listOf(
             AppLocale.SYSTEM to context.getString(R.string.settings_lang_system),
             AppLocale.SPANISH to context.getString(R.string.settings_lang_es),
@@ -451,28 +583,6 @@ class SettingsSheetView(
                 }
             },
         )
-
-        addSectionKicker(context.getString(R.string.settings_card_clock_style))
-        val styles = ClockStyle.values().toList()
-        addPillGrid(
-            container = contentBox,
-            items = styles.map { clockStyleLabel(it) to (it == currentStyle) },
-            columns = 4,
-        ) { index ->
-            saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = styles[index].name))
-            rebuildContent()
-        }
-
-        addSectionKicker(context.getString(R.string.settings_card_clock_skin))
-        val skins = ClockSkin.values().toList()
-        addPillGrid(
-            container = contentBox,
-            items = skins.map { clockSkinLabel(it) to (it == currentSkin) },
-            columns = 4,
-        ) { index ->
-            saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = skins[index].name))
-            rebuildContent()
-        }
 
         addSectionKicker(context.getString(R.string.settings_card_screen_behavior))
         addToggleRow(context.getString(R.string.settings_toggle_tap_anywhere), cfg.tapAnywhereToTalk) { checked ->
@@ -1020,6 +1130,113 @@ class SettingsSheetView(
         else -> formatEnumDisplayName(skin.name)
     }
 
+    private fun buildPreviewClockData(cfg: EchoMuseConfig): StandbyClockData {
+        val cal = Calendar.getInstance()
+        val timeText = String.format(
+            Locale.ROOT,
+            "%02d:%02d",
+            cal.get(Calendar.HOUR_OF_DAY),
+            cal.get(Calendar.MINUTE),
+        )
+        val secText = String.format(Locale.ROOT, "%02d", cal.get(Calendar.SECOND))
+        val dateText = runCatching {
+            SimpleDateFormat(context.getString(R.string.standby_date_pattern), Locale.getDefault()).format(cal.time)
+        }.getOrDefault("")
+        val city = cfg.weatherCityName.ifBlank { "EchoMuse" }
+        return StandbyClockData(
+            timeText = timeText,
+            secondsText = secText,
+            dateText = dateText,
+            weatherTemp = "14°",
+            weatherCondition = city,
+            currentTempInt = 14,
+            currentIconKind = "PARTLY_CLOUDY",
+            todayMaxMin = context.getString(R.string.standby_high_low, 18, 10),
+            micMuted = latestState.hardwareMicMuted,
+            wakeListening = latestState.wakeWordEnabled,
+            weatherLat = cfg.weatherLat,
+            analogSweepSeconds = cfg.analogSweepSeconds,
+            hour24 = cal.get(Calendar.HOUR_OF_DAY),
+            dayOfYear = cal.get(Calendar.DAY_OF_YEAR),
+        )
+    }
+
+    private fun addPalettePillGrid(
+        container: LinearLayout,
+        skins: List<ClockSkin>,
+        selected: ClockSkin,
+        columns: Int = 4,
+        onTap: (ClockSkin) -> Unit,
+    ) {
+        val total = skins.size
+        var rowStart = 0
+        while (rowStart < total) {
+            val rowLayout = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT,
+                    LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (rowStart + columns < total) bottomMargin = dp(8)
+                }
+            }
+            for (col in 0 until columns) {
+                val idx = rowStart + col
+                if (idx < total) {
+                    val skin = skins[idx]
+                    val active = skin == selected
+                    val pal = ClockThemeEngine.palette(skin)
+                    val pill = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        minimumHeight = dp(46)
+                        setPadding(dp(10), dp(10), dp(10), dp(10))
+                        isClickable = true
+                        isFocusable = true
+                        background = rippleRounded(
+                            if (active) COLOR_ACCENT else COLOR_SURFACE_PILL,
+                            999f,
+                            if (active) COLOR_ACCENT else COLOR_BORDER_SUBTLE,
+                        )
+                        setOnClickListener { onTap(skin) }
+                    }
+                    pill.addView(
+                        ColorSwatchDotView(context, pal.bgTop, pal.accent),
+                        LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(7) },
+                    )
+                    pill.addView(
+                        TextView(context).apply {
+                            text = clockSkinLabel(skin)
+                            textSize = 13f
+                            typeface = Typeface.create(
+                                Typeface.DEFAULT,
+                                if (active) Typeface.BOLD else Typeface.NORMAL,
+                            )
+                            setTextColor(if (active) COLOR_ON_ACCENT else COLOR_TEXT_SECONDARY_LIGHT)
+                            setSingleLine(true)
+                            ellipsize = TextUtils.TruncateAt.END
+                        },
+                    )
+                    rowLayout.addView(
+                        pill,
+                        LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (col < columns - 1) marginEnd = dp(8)
+                        },
+                    )
+                } else {
+                    rowLayout.addView(
+                        View(context),
+                        LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (col < columns - 1) marginEnd = dp(8)
+                        },
+                    )
+                }
+            }
+            container.addView(rowLayout)
+            rowStart += columns
+        }
+    }
+
     private fun addPillGrid(
         container: LinearLayout,
         items: List<Pair<String, Boolean>>,
@@ -1044,7 +1261,7 @@ class SettingsSheetView(
                     val (label, active) = items[idx]
                     val chip = pillButton(label, primary = active) { onTap(idx) }.apply {
                         textSize = 13f
-                        minHeight = dp(44)
+                        minHeight = dp(46)
                         setSingleLine(true)
                         ellipsize = TextUtils.TruncateAt.END
                         setPadding(dp(10), dp(10), dp(10), dp(10))

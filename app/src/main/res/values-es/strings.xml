@@ -435,4 +435,8 @@
     <string name="settings_owner_pin_invalid">El PIN debe tener entre 4 y 8 dígitos</string>
     <string name="settings_owner_pin_saved">PIN de propietario guardado</string>
     <string name="settings_owner_pin_cleared">PIN de propietario eliminado</string>
+
+    <string name="settings_preview_live">Vista previa en vivo</string>
+    <string name="settings_picker_style">Estilo</string>
+    <string name="settings_picker_palette">Paleta</string>
 </resources>

@@ -436,4 +436,8 @@
     <string name="settings_owner_pin_invalid">PIN must be 4 to 8 digits</string>
     <string name="settings_owner_pin_saved">Owner PIN saved</string>
     <string name="settings_owner_pin_cleared">Owner PIN cleared</string>
+
+    <string name="settings_preview_live">Live preview</string>
+    <string name="settings_picker_style">Style</string>
+    <string name="settings_picker_palette">Palette</string>
 </resources>
