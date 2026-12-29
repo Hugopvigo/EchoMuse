@@ -290,6 +290,10 @@ class MainActivity : Activity() {
     private lateinit var standbyContainer: FrameLayout
     private lateinit var suspendedPanel: FrameLayout
     private lateinit var callContainer: FrameLayout
+    private lateinit var callBodyFrameView: FrameLayout
+    private lateinit var callGlassCard: FrameLayout
+    private lateinit var roomView: MuseRoomView
+    private lateinit var frostedGlass: FrostedGlassController
     private lateinit var setupContainer: FrameLayout
     private lateinit var settingsOverlay: FrameLayout
     private lateinit var settingsList: FrameLayout
@@ -410,9 +414,26 @@ class MainActivity : Activity() {
                 renderState(EchoMuseRuntime.state.value)
             }
         }
+        uiScope.launch {
+            io.echomuse.app.service.RoomControls.background.collect { bg ->
+                roomView.setScene(bg)
+                renderState(EchoMuseRuntime.state.value)
+            }
+        }
+        uiScope.launch {
+            io.echomuse.app.service.RoomControls.cues.collect { cue ->
+                when (cue) {
+                    is io.echomuse.app.service.RoomCue.Act -> roomView.playAction(cue.file)
+                }
+            }
+        }
         clockJob = uiScope.launch {
             while (isActive) {
                 updateClockText()
+                io.echomuse.app.service.RoomControls.refreshTime()
+                if (::frostedGlass.isInitialized && roomView.isShown) {
+                    frostedGlass.refresh()
+                }
                 walk.tick(standbyContainer.isShown && hasWindowFocus() && settingsOverlay.visibility != View.VISIBLE,
                     EchoMuseRuntime.state.value.nightDimEnabled)
                 delay(1000L)
@@ -626,6 +647,15 @@ class MainActivity : Activity() {
         }
 
         standbyContainer = buildStandbyLayout()
+        roomView = MuseRoomView(this).apply {
+            visibility = View.GONE
+            setActive(false)
+        }
+        frostedGlass = FrostedGlassController(
+            sceneView = { roomView },
+            snapshotProvider = { w, h -> roomView.snapshot(w, h) },
+            lookKeyProvider = { roomView.lookKey },
+        )
         callContainer = buildCallLayout()
         setupContainer = buildSetupLayout()
         suspendedPanel = buildSuspendedLayout()
@@ -684,6 +714,7 @@ class MainActivity : Activity() {
         }
 
         val scaledStageHost = FrameLayout(this).apply {
+            addView(roomView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(standbyContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(callContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(setupContainer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -868,6 +899,12 @@ class MainActivity : Activity() {
     private fun buildCallLayout() = FrameLayout(this).apply {
         visibility = View.GONE
         setBackgroundColor(0xFF11172E.toInt())
+        callGlassCard = frostedGlass.attach(
+            FrameLayout(context).apply { visibility = View.GONE },
+            radiusPx = 28f,
+            tintColor = 0x8C10162A.toInt(),
+        )
+        place(callGlassCard, 464, 16, 478, 448)
         callName = label("", 24, true).apply {
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -893,6 +930,7 @@ class MainActivity : Activity() {
             outlineProvider = roundedOutline(210f)
             clipToOutline = true
         }
+        callBodyFrameView = callBodyFrame
         place(callBodyFrame, 30, 30, 420, 420)
         callLiveVideoView = TextureView(context).apply {
             visibility = View.GONE
@@ -1483,6 +1521,36 @@ class MainActivity : Activity() {
         perimeterView.setCountdown(if (sig == PerimeterFrameView.SignalMode.LISTENING) st.hangupSeconds else 0)
 
         val showSuspended = stage == ScreenStage.STANDBY && st.suspendedVmId != null
+        val roomActive = ::roomView.isInitialized && roomView.hasScene
+        val showRoom = roomActive && (stage == ScreenStage.CALL || isResting || showSuspended)
+        if (::roomView.isInitialized) {
+            roomView.visibility = if (showRoom) View.VISIBLE else View.GONE
+            roomView.setActive(showRoom)
+            if (showRoom) {
+                val loopName = when {
+                    isResting || showSuspended -> "sleep"
+                    st.callPhase == CallPhase.CONNECTING || st.callPhase == CallPhase.WAKING_VM -> "connect"
+                    st.callPhase == CallPhase.LISTENING -> "listen"
+                    st.callPhase == CallPhase.THINKING -> "think"
+                    st.callPhase == CallPhase.SPEAKING -> "speak"
+                    else -> null
+                }
+                roomView.setStateLoop(loopName?.let { io.echomuse.app.service.RoomControls.actionFile(it) })
+            }
+        }
+        if (isResting) {
+            val hasSleepClip = roomActive && io.echomuse.app.service.RoomControls.actionFile("sleep") != null
+            restScrimView.setBackgroundColor(if (hasSleepClip) 0x59000000 else 0xF5000000.toInt())
+        }
+        if (::callGlassCard.isInitialized) {
+            val useFrostedCall = stage == ScreenStage.CALL && roomActive
+            callContainer.setBackgroundColor(if (useFrostedCall) Color.TRANSPARENT else 0xFF11172E.toInt())
+            callBodyFrameView.visibility = if (useFrostedCall && !st.liveVideoActive) View.GONE else View.VISIBLE
+            callGlassCard.visibility = if (useFrostedCall) View.VISIBLE else View.GONE
+            if (useFrostedCall) {
+                callGlassCard.post { frostedGlass.refresh(force = true) }
+            }
+        }
         suspendedPanel.visibility = if (showSuspended) View.VISIBLE else View.GONE
         // EchoMuseOverlayHost renders the active TECHO5 Standby; keep legacy standbyContainer GONE to prevent double clocks and save RAM/GPU.
         standbyContainer.visibility = View.GONE
