@@ -561,8 +561,29 @@ class MainActivity : Activity() {
                 io.echomuse.app.calls.IncomingCallController.decline()
                 return true
             }
+            if (EchoMuseRuntime.state.value.callPhase != CallPhase.IDLE &&
+                io.echomuse.app.audio.VoiceOutput.apart
+            ) {
+                val level = io.echomuse.app.audio.CallVolume.step(
+                    this,
+                    up = keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP,
+                )
+                showCallVolumeHud(level)
+                return true
+            }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if ((keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+                keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            EchoMuseRuntime.state.value.callPhase != CallPhase.IDLE &&
+            io.echomuse.app.audio.VoiceOutput.apart
+        ) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     @Deprecated("Deprecated in Java")
@@ -746,9 +767,48 @@ class MainActivity : Activity() {
         rootFrame.addView(dimScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         rootFrame.addView(restScrimView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         overlayHost.attachUrgentOverlays(rootFrame)
+        callVolumeHud = TextView(this).apply {
+            visibility = View.GONE
+            textSize = 15f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                setColor(0xCC11172E.toInt())
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0x44FFFFFF)
+            }
+        }
+        rootFrame.addView(
+            callVolumeHud,
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = dp(18)
+            },
+        )
 
         setContentView(rootFrame)
         updateClockText()
+    }
+
+    private lateinit var callVolumeHud: TextView
+    private val hideCallVolumeHud = Runnable {
+        if (::callVolumeHud.isInitialized) {
+            callVolumeHud.animate().alpha(0f).setDuration(220L).withEndAction {
+                callVolumeHud.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private fun showCallVolumeHud(level: Int) {
+        if (!::callVolumeHud.isInitialized) return
+        val audio = getSystemService(android.media.AudioManager::class.java) ?: return
+        val max = io.echomuse.app.audio.CallVolume.top(audio).coerceAtLeast(1)
+        val pct = ((level.toFloat() / max.toFloat()) * 100f).toInt().coerceIn(0, 100)
+        callVolumeHud.text = "🔊 $pct%"
+        callVolumeHud.animate().cancel()
+        callVolumeHud.alpha = 1f
+        callVolumeHud.visibility = View.VISIBLE
+        callVolumeHud.removeCallbacks(hideCallVolumeHud)
+        callVolumeHud.postDelayed(hideCallVolumeHud, 1400L)
     }
 
     private val mint = 0xFF9AF4E3.toInt()

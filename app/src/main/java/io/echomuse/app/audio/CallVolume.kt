@@ -70,6 +70,15 @@ object CallVolume {
     fun musicIndex(audio: AudioManager): Int = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
 
     /**
+     * Current logical volume level: returns the saved pre-duck level while a call is ducking
+     * music, or the current `STREAM_MUSIC` index otherwise.
+     */
+    fun currentLevel(ctx: Context): Int {
+        val audio = ctx.getSystemService(AudioManager::class.java) ?: return 0
+        return currentLevel(prefs(ctx), AndroidVolumeBackend(audio))
+    }
+
+    /**
      * Highest usable music volume level: reserves [VoiceSteps.ABOVE_MUSIC] step above music
      * for Muse's voice whenever voice plays on its own stream ([VoiceOutput.apart]).
      */
@@ -228,6 +237,11 @@ object CallVolume {
         runCatching { syncVoice(prefs, backend, voiceApart, steps, scheduleRaise) }
     }
 
+    internal fun currentLevel(prefs: SharedPreferences, backend: VolumeBackend): Int {
+        val saved = prefs.getInt(KEY_SAVED, UNSET)
+        return if (saved != UNSET) saved else backend.getVolume(AudioManager.STREAM_MUSIC)
+    }
+
     internal fun step(
         prefs: SharedPreferences,
         backend: VolumeBackend,
@@ -238,7 +252,7 @@ object CallVolume {
         scheduleRaise: ((Runnable) -> Unit)? = null,
     ): Int {
         val delta = amount.coerceAtLeast(1)
-        val current = backend.getVolume(AudioManager.STREAM_MUSIC)
+        val current = currentLevel(prefs, backend)
         val target = if (up) current + delta else current - delta
         return setMusicIndex(prefs, backend, target, voiceApart, steps, scheduleRaise)
     }
@@ -254,9 +268,19 @@ object CallVolume {
         val min = backend.minVolume(AudioManager.STREAM_MUSIC)
         val max = top(backend, voiceApart)
         if (backend.isVolumeFixed || max <= 0) {
-            return backend.getVolume(AudioManager.STREAM_MUSIC)
+            return currentLevel(prefs, backend)
         }
         val clamped = index.coerceIn(min, max)
+        if (voiceApart && prefs.getInt(KEY_SAVED, UNSET) != UNSET) {
+            val ducked = duckTarget(clamped, steps.voiceLoudness(clamped), steps.musicDb)
+            prefs.edit()
+                .putInt(KEY_SAVED, clamped)
+                .putInt(KEY_DUCKED, ducked)
+                .apply()
+            backend.setVolume(AudioManager.STREAM_MUSIC, ducked)
+            runCatching { syncVoice(prefs, backend, voiceApart, steps, scheduleRaise) }
+            return clamped
+        }
         if (prefs.getInt(KEY_SAVED, UNSET) != UNSET) {
             prefs.edit()
                 .remove(KEY_SAVED)

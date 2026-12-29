@@ -158,15 +158,30 @@ internal class EchoMuseOverlayHost(
         QuickRadioStation("RNE Radio Nacional", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r1_main.m3u8"),
         QuickRadioStation("RNE Radio 3", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r3_main.m3u8"),
         QuickRadioStation("RNE Radio Clásica", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r2_main.m3u8"),
-        QuickRadioStation("LOS40", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40.mp3"),
         QuickRadioStation("Cadena SER", "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENASER.mp3"),
+        QuickRadioStation("COPE", "https://net1-cope-rrcast.flumotion.com/cope/net1-low.mp3"),
+        QuickRadioStation("Onda Cero", "https://atres-live.ondacero.es/live/ondacero/master.m3u8"),
+        QuickRadioStation("RAC1", "https://playerservices.streamtheworld.com/api/livestream-redirect/RAC_1.mp3"),
+        QuickRadioStation("Radio Marca", "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIOMARCA_NACIONAL.mp3"),
+        QuickRadioStation("LOS40", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40.mp3"),
+        QuickRadioStation("LOS40 Classic", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_CLASSIC.mp3"),
+        QuickRadioStation("LOS40 Urban", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_URBAN.mp3"),
+        QuickRadioStation("LOS40 Dance", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_DANCE.mp3"),
+        QuickRadioStation("Cadena 100", "https://cadena100-cope-rrcast.flumotion.com/cope/cadena100.mp3"),
+        QuickRadioStation("Cadena Dial", "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3"),
         QuickRadioStation("Europa FM", "https://atres-live.ondacero.es/live/europafm/master.m3u8"),
         QuickRadioStation("Rock FM", "https://rockfm-cope-rrcast.flumotion.com/cope/rockfm.mp3"),
         QuickRadioStation("Kiss FM", "https://kissfm.kissfmradio.cires21.com/kissfm.mp3"),
+        QuickRadioStation("MegaStar FM", "https://megastar-cope-rrcast.flumotion.com/cope/megastar.mp3"),
         QuickRadioStation("SomaFM Groove Salad", "https://ice2.somafm.com/groovesalad-128-mp3"),
         QuickRadioStation("SomaFM Drone Zone", "https://ice2.somafm.com/dronezone-128-mp3"),
+        QuickRadioStation("SomaFM Lush", "https://ice2.somafm.com/lush-128-mp3"),
+        QuickRadioStation("SomaFM Deep Space One", "https://ice2.somafm.com/deepspaceone-128-mp3"),
         QuickRadioStation("Lofi Girl Radio", "https://play.streamafrica.net/lofiradio"),
         QuickRadioStation("Jazz24", "https://live.wostreaming.net/direct/ppm-jazz24aac-ibc1"),
+        QuickRadioStation("Radio Swiss Jazz", "https://stream.srg-ssr.ch/m/rsj/mp3_128"),
+        QuickRadioStation("FIP (Radio France)", "https://icecast.radiofrance.fr/fip-midfi.mp3"),
+        QuickRadioStation("Classic FM", "https://media-ice.musicradio.com/ClassicFMMP3"),
     )
     private var radioStations: List<QuickRadioStation> = defaultRadios
 
@@ -719,18 +734,24 @@ internal class EchoMuseOverlayHost(
 
     private fun adjustSystemVolume(up: Boolean) {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val dir = if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
         runCatching {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
-            io.echomuse.app.audio.CallVolume.syncVoice(context)
+            if (EchoMuseRuntime.state.value.callPhase != CallPhase.IDLE &&
+                io.echomuse.app.audio.VoiceOutput.apart
+            ) {
+                io.echomuse.app.audio.CallVolume.step(context, up)
+            } else {
+                val dir = if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+                io.echomuse.app.audio.CallVolume.syncVoice(context)
+            }
         }
     }
 
     private fun currentSystemVolumePercent(): Int? {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
-        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val max = io.echomuse.app.audio.CallVolume.top(am)
         if (max <= 0) return null
-        val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val cur = io.echomuse.app.audio.CallVolume.currentLevel(context)
         return ((cur.toFloat() / max.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
     }
 

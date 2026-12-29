@@ -111,6 +111,50 @@ class CallVolumeAndVoiceLevelTest {
     }
 
     @Test
+    fun callVolumeStepAndSetMusicIndexWhileDuckedAdjustVoiceAndKeepMusicDucked() {
+        val prefs = InMemoryPrefs()
+        val backend = FakeVolumeBackend(
+            musicVolume = 10,
+            musicMax = 15,
+            voiceVolume = 3,
+            voiceMin = 1,
+            voiceMax = 5,
+        )
+
+        CallVolume.duck(prefs, backend)
+        val duckedMusic = backend.getVolume(AudioManager.STREAM_MUSIC)
+        assertEquals(4, duckedMusic)
+        assertEquals(10, CallVolume.currentLevel(prefs, backend))
+
+        // Stepping up during a call must step from the saved level (10 -> 11), NOT from ducked (4 -> 5).
+        assertEquals(11, CallVolume.step(prefs, backend, up = true))
+        assertEquals(11, CallVolume.currentLevel(prefs, backend))
+        assertTrue(
+            "Background music must remain ducked during call",
+            backend.getVolume(AudioManager.STREAM_MUSIC) <= 4,
+        )
+
+        // Stepping down lowers logical volume and updates voice immediately.
+        val voiceBeforeDrop = backend.getVolume(AudioManager.STREAM_VOICE_CALL)
+        val trimBeforeDrop = CallVolume.voiceTrimDb
+        assertEquals(3, CallVolume.setMusicIndex(prefs, backend, 3))
+        assertEquals(3, CallVolume.currentLevel(prefs, backend))
+        assertTrue(
+            "Background music must remain ducked for the lower target",
+            backend.getVolume(AudioManager.STREAM_MUSIC) <= 2,
+        )
+        assertTrue(
+            "Voice stream or trim must decrease when volume drops from 11 to 3",
+            backend.getVolume(AudioManager.STREAM_VOICE_CALL) < voiceBeforeDrop ||
+                CallVolume.voiceTrimDb < trimBeforeDrop,
+        )
+
+        // Ending the call restores music to the user's new logical volume (3), not the old pre-call 10.
+        CallVolume.restore(prefs, backend)
+        assertEquals(3, backend.getVolume(AudioManager.STREAM_MUSIC))
+    }
+
+    @Test
     fun callVolumeStepAndSetMusicIndexSyncVoiceAndClamp() {
         val prefs = InMemoryPrefs()
         val backend = FakeVolumeBackend(
