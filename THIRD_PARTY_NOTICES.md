@@ -1,22 +1,31 @@
 # Third-Party Notices
 
-`echo-muse` is licensed under the [MIT License](LICENSE).
-`echo-muse` links third-party open-source components via Gradle (including [`nuitsjp/muse-gadget-android`](https://github.com/nuitsjp/muse-gadget-android) AARs that bundle `arm64-v8a` and `armeabi-v7a` native binaries `libmuse_opus.so` and `libmuse_wakeword.so`) governed by the licenses below.
+`EchoMuse` is licensed under the [MIT License](LICENSE).
+`EchoMuse` links third-party open-source components via Gradle (including [`muserooms/muse-gadget-android`](https://github.com/muserooms/muse-gadget-android) AARs that bundle `arm64-v8a` and `armeabi-v7a` native binaries `libmuse_opus.so` and `libmuse_wakeword.so`) and builds on ideas and adapted components from community MIT-licensed projects governed by the licenses below.
 
 ---
 
-## 1. `nuitsjp/muse-gadget-android`
+## 1. `muserooms/muse-gadget-android` (originally `nuitsjp/muse-gadget-android`)
 
-- **Repository**: <https://github.com/nuitsjp/muse-gadget-android> (`com.github.nuitsjp.muse-gadget-android:media-rtc`, `wakeword`, and transitive `core`)
+- **Repository**: <https://github.com/muserooms/muse-gadget-android> (`com.github.muserooms.muse-gadget-android:media-rtc`, `wakeword`, and transitive `core`; originally created at <https://github.com/nuitsjp/muse-gadget-android>)
 - **Used for**: Muse Gadget BLE pairing, Noise XX / Device API / Link protocol, Realtime voice & RTC video call, `sound.play` playback, `libmuse_opus.so`, and `libmuse_wakeword.so` (`arm64-v8a` and `armeabi-v7a`)
 - **License**: MIT License
 
 ---
 
-## 2. Meta `muse-gadget-sdk`
+## 2. `nuitsjp/echo-muse` & `muserooms/android`
+
+- **Repositories**:
+  - <https://github.com/nuitsjp/echo-muse> — Original Echo Show 5 Muse client architecture
+  - <https://github.com/muserooms/android> — Community Android client inspiration and adapted patterns (`MicGate`, `VoiceLevel`, `CallVolume`, `BluetoothMusic`, `TextScroller`, `EndWords`, `QuickActions`, `OwnerPin`, `PhoneGate`, and `DeviceOwner` kiosk integration)
+- **License**: MIT License
+
+---
+
+## 3. Meta `muse-gadget-sdk`
 
 - **Repository**: <https://github.com/meta/muse-gadget-sdk>
-- **Used in** (via `com.github.nuitsjp.muse-gadget-android`):
+- **Used in** (via `com.github.muserooms.muse-gadget-android`):
   - `libmuse_wakeword.so` (`muse_wakeword` C/C++ runner, resampler, and embedded `hey_muse.pte` wake-word model)
   - Protocol interoperability implementation in `muse-gadget-android` (`core` and `media-rtc`)
 - **License**: Apache License 2.0
@@ -39,10 +48,10 @@ limitations under the License.
 
 ---
 
-## 3. Xiph.Org `libopus` (1.5.2)
+## 4. Xiph.Org `libopus` (1.5.2)
 
 - **Repository**: <https://opus-codec.org/> (`https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz`)
-- **Used in**: `libmuse_opus.so` (bundled in `com.github.nuitsjp.muse-gadget-android:media-rtc`)
+- **Used in**: `libmuse_opus.so` (bundled in `com.github.muserooms.muse-gadget-android:media-rtc`)
 - **License**: BSD 3-Clause License
 
 ```text
@@ -94,10 +103,10 @@ https://datatracker.ietf.org/ipr/1526/
 
 ---
 
-## 4. PyTorch `ExecuTorch`
+## 5. PyTorch `ExecuTorch`
 
 - **Repository**: <https://github.com/pytorch/executorch> (via ESP Component Registry `pytorch/executorch`)
-- **Used in**: `libmuse_wakeword.so` (bundled in `com.github.nuitsjp.muse-gadget-android:wakeword`, including FlatBuffers headers under Apache License 2.0)
+- **Used in**: `libmuse_wakeword.so` (bundled in `com.github.muserooms.muse-gadget-android:wakeword`, including FlatBuffers headers under Apache License 2.0)
 - **License**: BSD 3-Clause License
 
 ```text
@@ -142,17 +151,17 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 5. Espressif `esp-nn` (1.5.0) & ESPHome `esp-micro-speech-features` (1.2.3)
+## 6. Espressif `esp-nn` (1.5.0) & ESPHome `esp-micro-speech-features` (1.2.3)
 
 - **Repositories**:
   - <https://github.com/espressif/esp-nn> (Copyright 2020-2024 Espressif Systems (Shanghai) CO LTD)
   - <https://github.com/esphome/esp-micro-speech-features> (Copyright The TensorFlow Authors / ESPHome)
-- **Used in**: `libmuse_wakeword.so` (bundled in `com.github.nuitsjp.muse-gadget-android:wakeword`)
+- **Used in**: `libmuse_wakeword.so` (bundled in `com.github.muserooms.muse-gadget-android:wakeword`)
 - **License**: Apache License 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>)
 
 ---
 
-## 6. Runtime Maven Dependencies (Fetched via Gradle)
+## 7. Runtime Maven Dependencies (Fetched via Gradle)
 
 - **Kotlin Coroutines** (`org.jetbrains.kotlinx:kotlinx-coroutines-*`) — Apache License 2.0
 - **Gson** (`com.google.code.gson:gson`, transitive via `muse-gadget-android:core`) — Apache License 2.0
