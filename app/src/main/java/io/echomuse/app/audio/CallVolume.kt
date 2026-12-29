@@ -4,28 +4,47 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Android 11 music ducking and voice-call volume sync helper.
+ * Android 11 music ducking and fine-grained voice-call volume sync helper.
  *
  * Android 11 AAudio Bluetooth ignores standard audio focus ducking, so we explicitly lower
- * [AudioManager.STREAM_MUSIC] to [DUCK_PERCENT] during Muse calls and persist the saved
- * and ducked indices in `SharedPreferences("call_volume")` so [recover] can restore volume
- * after a crash or process restart.
+ * [AudioManager.STREAM_MUSIC] during Muse calls (ensuring at least [UNDER_VOICE_DB] separation
+ * under Muse's voice and at most [DUCK_PERCENT] of its index) and persist the saved and ducked
+ * indices in `SharedPreferences("call_volume")` so [recover] can restore volume after a crash.
+ *
+ * Because `STREAM_VOICE_CALL` has far fewer hardware steps (e.g. 5 on Echo Show 5) than
+ * `STREAM_MUSIC` (15), [syncVoice] uses [VoiceSteps] to pick a voice step with headroom and
+ * updates [voiceTrimDb] so [LoudVoice] smoothly tracks every single music volume step.
  */
 object CallVolume {
     const val DUCK_PERCENT = 35
+    const val UNDER_VOICE_DB = 18f
+    private const val PLAYED_MS = 300L
     private const val PREFS_NAME = "call_volume"
     private const val KEY_SAVED = "saved_music_index"
     private const val KEY_DUCKED = "ducked_music_index"
+    private const val KEY_ROOM = "voice_above_music"
     private const val UNSET = -1
 
     /** Fine software trim in dB applied to Muse's voice to bridge coarse voice-stream steps. */
     @Volatile
     internal var voiceTrimDb: Float = 0f
         private set
+
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private var pendingRaise: Runnable? = null
+
+    /**
+     * Cached once from the real [AudioManager] at startup: while audio plays on the voice stream,
+     * Android's `getStreamVolumeDb(STREAM_MUSIC, ...)` can mirror the voice stream's curve.
+     */
+    @Volatile
+    private var cachedSteps: VoiceSteps? = null
 
     internal interface VolumeBackend {
         val isVolumeFixed: Boolean
@@ -50,14 +69,38 @@ object CallVolume {
 
     fun musicIndex(audio: AudioManager): Int = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
 
+    /**
+     * Highest usable music volume level: reserves [VoiceSteps.ABOVE_MUSIC] step above music
+     * for Muse's voice whenever voice plays on its own stream ([VoiceOutput.apart]).
+     */
+    fun top(audio: AudioManager): Int =
+        top(AndroidVolumeBackend(audio), VoiceOutput.apart)
+
+    /**
+     * One-time migration when upgrading to voice-above-music headroom: lowers music by
+     * [VoiceSteps.ABOVE_MUSIC] once so music stays balanced while Muse's voice remains unchanged.
+     */
+    fun makeRoom(ctx: Context) {
+        val audio = ctx.getSystemService(AudioManager::class.java) ?: return
+        makeRoom(prefs(ctx), AndroidVolumeBackend(audio), VoiceOutput.apart)
+    }
+
     fun duck(ctx: Context) {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
-        duck(prefs(ctx), AndroidVolumeBackend(audio))
+        val backend = AndroidVolumeBackend(audio)
+        val steps = stepsFor(backend, cache = true)
+        duck(prefs(ctx), backend, VoiceOutput.apart, steps) { r ->
+            scheduleMainRaise(r)
+        }
     }
 
     fun restore(ctx: Context) {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
-        restore(prefs(ctx), AndroidVolumeBackend(audio))
+        val backend = AndroidVolumeBackend(audio)
+        val steps = stepsFor(backend, cache = true)
+        restore(prefs(ctx), backend, VoiceOutput.apart, steps) { r ->
+            scheduleMainRaise(r)
+        }
     }
 
     fun recover(ctx: Context) {
@@ -66,33 +109,92 @@ object CallVolume {
 
     fun syncVoice(ctx: Context) {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
-        syncVoice(AndroidVolumeBackend(audio))
+        val backend = AndroidVolumeBackend(audio)
+        val steps = stepsFor(backend, cache = true)
+        syncVoice(prefs(ctx), backend, VoiceOutput.apart, steps) { r ->
+            scheduleMainRaise(r)
+        }
     }
 
     fun step(ctx: Context, up: Boolean): Int = step(ctx, up, amount = 1)
 
     fun step(ctx: Context, up: Boolean, amount: Int): Int {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return 0
-        return step(prefs(ctx), AndroidVolumeBackend(audio), up, amount)
+        val backend = AndroidVolumeBackend(audio)
+        val steps = stepsFor(backend, cache = true)
+        return step(prefs(ctx), backend, up, amount, VoiceOutput.apart, steps) { r ->
+            scheduleMainRaise(r)
+        }
     }
 
     fun setMusicIndex(ctx: Context, index: Int): Int {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return 0
-        return setMusicIndex(prefs(ctx), AndroidVolumeBackend(audio), index)
+        val backend = AndroidVolumeBackend(audio)
+        val steps = stepsFor(backend, cache = true)
+        return setMusicIndex(prefs(ctx), backend, index, VoiceOutput.apart, steps) { r ->
+            scheduleMainRaise(r)
+        }
     }
 
-    internal fun duckTarget(saved: Int): Int {
+    @Synchronized
+    private fun scheduleMainRaise(action: Runnable) {
+        pendingRaise?.let(mainHandler::removeCallbacks)
+        pendingRaise = action
+        mainHandler.postDelayed(action, PLAYED_MS)
+    }
+
+    @Synchronized
+    private fun cancelMainRaise() {
+        pendingRaise?.let(mainHandler::removeCallbacks)
+        pendingRaise = null
+    }
+
+    internal fun top(backend: VolumeBackend, voiceApart: Boolean = true): Int {
+        val max = backend.maxVolume(AudioManager.STREAM_MUSIC)
+        return if (voiceApart) maxOf(1, max - VoiceSteps.ABOVE_MUSIC) else max
+    }
+
+    internal fun makeRoom(
+        prefs: SharedPreferences,
+        backend: VolumeBackend,
+        voiceApart: Boolean = true,
+    ) {
+        if (!voiceApart || backend.isVolumeFixed || prefs.getBoolean(KEY_ROOM, false)) return
+        prefs.edit().putBoolean(KEY_ROOM, true).apply()
+        val level = backend.getVolume(AudioManager.STREAM_MUSIC)
+        if (level <= VoiceSteps.ABOVE_MUSIC) return
+        backend.setVolume(AudioManager.STREAM_MUSIC, level - VoiceSteps.ABOVE_MUSIC)
+    }
+
+    internal fun duckTarget(
+        saved: Int,
+        voiceDb: Float? = null,
+        musicDb: List<Float?> = emptyList(),
+    ): Int {
         if (saved <= 0) return 0
-        return (saved * DUCK_PERCENT / 100.0).roundToInt().coerceIn(0, saved)
+        if (saved == 1) return 1
+        val share = (saved * DUCK_PERCENT / 100.0).roundToInt().coerceIn(1, saved)
+        if (voiceDb == null || musicDb.size <= share) return share
+        return (share downTo 1).firstOrNull { i ->
+            val db = musicDb[i]
+            db == null || db <= voiceDb - UNDER_VOICE_DB
+        } ?: 1
     }
 
-    internal fun duck(prefs: SharedPreferences, backend: VolumeBackend) {
-        if (backend.isVolumeFixed) return
+    internal fun duck(
+        prefs: SharedPreferences,
+        backend: VolumeBackend,
+        voiceApart: Boolean = true,
+        steps: VoiceSteps = buildSteps(backend),
+        scheduleRaise: ((Runnable) -> Unit)? = null,
+    ) {
+        if (!voiceApart || backend.isVolumeFixed) return
         if (prefs.getInt(KEY_SAVED, UNSET) != UNSET) return
         val max = backend.maxVolume(AudioManager.STREAM_MUSIC)
         if (max <= 0) return
+        syncVoice(prefs, backend, voiceApart, steps, scheduleRaise)
         val saved = backend.getVolume(AudioManager.STREAM_MUSIC).coerceIn(0, max)
-        val target = duckTarget(saved)
+        val target = duckTarget(saved, steps.voiceLoudness(saved), steps.musicDb)
         if (target >= saved) return
         prefs.edit()
             .putInt(KEY_SAVED, saved)
@@ -101,7 +203,13 @@ object CallVolume {
         backend.setVolume(AudioManager.STREAM_MUSIC, target)
     }
 
-    internal fun restore(prefs: SharedPreferences, backend: VolumeBackend) {
+    internal fun restore(
+        prefs: SharedPreferences,
+        backend: VolumeBackend,
+        voiceApart: Boolean = true,
+        steps: VoiceSteps = buildSteps(backend),
+        scheduleRaise: ((Runnable) -> Unit)? = null,
+    ) {
         val saved = prefs.getInt(KEY_SAVED, UNSET)
         val ducked = prefs.getInt(KEY_DUCKED, UNSET)
         if (saved == UNSET && ducked == UNSET) return
@@ -111,12 +219,13 @@ object CallVolume {
             .apply()
         if (saved == UNSET || backend.isVolumeFixed) return
         val min = backend.minVolume(AudioManager.STREAM_MUSIC)
-        val max = backend.maxVolume(AudioManager.STREAM_MUSIC)
+        val max = top(backend, voiceApart)
         if (max <= 0) return
         val current = backend.getVolume(AudioManager.STREAM_MUSIC)
         if (ducked == UNSET || current == ducked) {
             backend.setVolume(AudioManager.STREAM_MUSIC, saved.coerceIn(min, max))
         }
+        runCatching { syncVoice(prefs, backend, voiceApart, steps, scheduleRaise) }
     }
 
     internal fun step(
@@ -124,20 +233,26 @@ object CallVolume {
         backend: VolumeBackend,
         up: Boolean,
         amount: Int = 1,
+        voiceApart: Boolean = true,
+        steps: VoiceSteps = buildSteps(backend),
+        scheduleRaise: ((Runnable) -> Unit)? = null,
     ): Int {
         val delta = amount.coerceAtLeast(1)
         val current = backend.getVolume(AudioManager.STREAM_MUSIC)
         val target = if (up) current + delta else current - delta
-        return setMusicIndex(prefs, backend, target)
+        return setMusicIndex(prefs, backend, target, voiceApart, steps, scheduleRaise)
     }
 
     internal fun setMusicIndex(
         prefs: SharedPreferences,
         backend: VolumeBackend,
         index: Int,
+        voiceApart: Boolean = true,
+        steps: VoiceSteps = buildSteps(backend),
+        scheduleRaise: ((Runnable) -> Unit)? = null,
     ): Int {
         val min = backend.minVolume(AudioManager.STREAM_MUSIC)
-        val max = backend.maxVolume(AudioManager.STREAM_MUSIC)
+        val max = top(backend, voiceApart)
         if (backend.isVolumeFixed || max <= 0) {
             return backend.getVolume(AudioManager.STREAM_MUSIC)
         }
@@ -149,33 +264,66 @@ object CallVolume {
                 .apply()
         }
         backend.setVolume(AudioManager.STREAM_MUSIC, clamped)
-        runCatching { syncVoice(backend) }
+        runCatching { syncVoice(prefs, backend, voiceApart, steps, scheduleRaise) }
         return backend.getVolume(AudioManager.STREAM_MUSIC)
     }
 
-    internal fun syncVoice(backend: VolumeBackend) {
-        if (backend.isVolumeFixed) return
+    internal fun syncVoice(
+        prefs: SharedPreferences? = null,
+        backend: VolumeBackend,
+        voiceApart: Boolean = true,
+        steps: VoiceSteps = buildSteps(backend),
+        scheduleRaise: ((Runnable) -> Unit)? = null,
+    ) {
+        if (!voiceApart || backend.isVolumeFixed) {
+            voiceTrimDb = 0f
+            return
+        }
         val musicMax = backend.maxVolume(AudioManager.STREAM_MUSIC)
         val voiceMin = backend.minVolume(AudioManager.STREAM_VOICE_CALL)
         val voiceMax = backend.maxVolume(AudioManager.STREAM_VOICE_CALL)
         if (musicMax <= 0 || voiceMax < voiceMin) return
-        val musicIdx = backend.getVolume(AudioManager.STREAM_MUSIC).coerceIn(0, musicMax)
 
-        val targetVoice = matchVoiceIndexForDb(
-            musicIdx = musicIdx,
-            musicMax = musicMax,
-            voiceMin = voiceMin,
-            voiceMax = voiceMax,
-            musicDb = runCatching {
-                backend.getVolumeDb(AudioManager.STREAM_MUSIC, musicIdx, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-            }.getOrDefault(Float.NaN),
-            voiceDbAt = { idx ->
-                runCatching {
-                    backend.getVolumeDb(AudioManager.STREAM_VOICE_CALL, idx, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                }.getOrDefault(Float.NaN)
-            },
-        )
-        backend.setVolume(AudioManager.STREAM_VOICE_CALL, targetVoice)
+        val savedMusic = prefs?.getInt(KEY_SAVED, UNSET)?.takeIf { it != UNSET }
+        val musicTop = top(backend, voiceApart = true)
+        if (savedMusic == null && backend.getVolume(AudioManager.STREAM_MUSIC) > musicTop) {
+            backend.setVolume(AudioManager.STREAM_MUSIC, musicTop)
+        }
+        val musicIdx = (savedMusic ?: backend.getVolume(AudioManager.STREAM_MUSIC)).coerceIn(0, musicMax)
+
+        val step = steps.of(musicIdx)
+        val currentVoice = backend.getVolume(AudioManager.STREAM_VOICE_CALL)
+        voiceTrimDb = step.trimDb
+
+        if (step.index > currentVoice && scheduleRaise != null) {
+            // Delay raising the hardware voice step until audio already trimmed for the lower step has played.
+            scheduleRaise(Runnable {
+                runCatching { backend.setVolume(AudioManager.STREAM_VOICE_CALL, step.index) }
+            })
+        } else {
+            if (scheduleRaise != null) cancelMainRaise()
+            if (step.index != currentVoice) {
+                backend.setVolume(AudioManager.STREAM_VOICE_CALL, step.index)
+            }
+        }
+    }
+
+    private fun stepsFor(backend: VolumeBackend, cache: Boolean): VoiceSteps {
+        if (cache) cachedSteps?.let { return it }
+        return buildSteps(backend).also { if (cache) cachedSteps = it }
+    }
+
+    internal fun buildSteps(backend: VolumeBackend): VoiceSteps {
+        fun db(stream: Int, index: Int): Float? = runCatching {
+            backend.getVolumeDb(stream, index, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        }.getOrNull()?.takeIf { it.isFinite() }
+
+        val musicMax = backend.maxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(0)
+        val voiceMin = backend.minVolume(AudioManager.STREAM_VOICE_CALL)
+        val voiceMax = backend.maxVolume(AudioManager.STREAM_VOICE_CALL).coerceAtLeast(voiceMin)
+        val musicDb = (0..musicMax).map { db(AudioManager.STREAM_MUSIC, it) }
+        val voiceDb = (voiceMin..voiceMax).map { db(AudioManager.STREAM_VOICE_CALL, it) }
+        return VoiceSteps(musicDb, voiceDb, voiceMin)
     }
 
     internal fun matchVoiceIndexForDb(

@@ -433,6 +433,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         AppUpdater.load(ctx)
         AppUpdater.start(scope) { isCallActive }
         CallVolume.recover(ctx)
+        CallVolume.makeRoom(ctx)
         CallVolume.syncVoice(ctx)
         LowLatencyEarcons.prepare()
         quickActions = QuickActions(ctx)

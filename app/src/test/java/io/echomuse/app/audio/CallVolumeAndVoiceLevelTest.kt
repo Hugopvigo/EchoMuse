@@ -123,10 +123,68 @@ class CallVolumeAndVoiceLevelTest {
 
         assertEquals(11, CallVolume.step(prefs, backend, up = true))
         assertEquals(9, CallVolume.step(prefs, backend, up = false, amount = 2))
-        assertEquals(15, CallVolume.setMusicIndex(prefs, backend, 99))
+        // Top music index reserves VoiceSteps.ABOVE_MUSIC (1) step for voice when voiceApart=true.
+        assertEquals(14, CallVolume.setMusicIndex(prefs, backend, 99))
         assertEquals(7, backend.getVolume(AudioManager.STREAM_VOICE_CALL))
         assertEquals(0, CallVolume.setMusicIndex(prefs, backend, -5))
+        assertEquals(3, backend.getVolume(AudioManager.STREAM_VOICE_CALL))
+        assertTrue("Expected negative voiceTrimDb at low music volume", CallVolume.voiceTrimDb < 0f)
+    }
+
+    @Test
+    fun callVolumeMakeRoomRunsOnceAndTopRespectsVoiceApart() {
+        val prefs = InMemoryPrefs()
+        val backend = FakeVolumeBackend(musicVolume = 10, musicMax = 15)
+
+        assertEquals(14, CallVolume.top(backend, voiceApart = true))
+        assertEquals(15, CallVolume.top(backend, voiceApart = false))
+
+        CallVolume.makeRoom(prefs, backend, voiceApart = true)
+        assertEquals(9, backend.getVolume(AudioManager.STREAM_MUSIC))
+
+        // Second call is a no-op once persisted.
+        CallVolume.makeRoom(prefs, backend, voiceApart = true)
+        assertEquals(9, backend.getVolume(AudioManager.STREAM_MUSIC))
+    }
+
+    @Test
+    fun callVolumeDuckTargetRespectsUnderVoiceDbSeparation() {
+        val musicDb = listOf(
+            -96f, -42f, -38f, -34f, -30f, -26f, -23f, -20f,
+            -17f, -14f, -11f, -8f, -6f, -4f, -2f, 0f,
+        )
+        // Saved=6 (-23 dB), voiceDb=-20 dB -> need <= -38 dB (index <= 2).
+        // 35% of 6 is 2 (-38 dB <= -38 dB) -> 2.
+        assertEquals(2, CallVolume.duckTarget(saved = 6, voiceDb = -20f, musicDb = musicDb))
+        // Saved=10 (-11 dB), voiceDb=-8 dB -> need <= -26 dB (index <= 5), 35% of 10 is 4 (-30 dB) -> 4.
+        assertEquals(4, CallVolume.duckTarget(saved = 10, voiceDb = -8f, musicDb = musicDb))
+        // Saved=3 (-34 dB), voiceDb=-30 dB -> need <= -48 dB -> clamps to 1 (never mutes to 0).
+        assertEquals(1, CallVolume.duckTarget(saved = 3, voiceDb = -30f, musicDb = musicDb))
+    }
+
+    @Test
+    fun callVolumeSyncVoiceDelaysHardwareRaiseWhenSchedulerProvided() {
+        val prefs = InMemoryPrefs()
+        val backend = FakeVolumeBackend(
+            musicVolume = 12,
+            musicMax = 15,
+            voiceVolume = 1,
+            voiceMin = 1,
+            voiceMax = 5,
+        )
+        var scheduled: Runnable? = null
+        CallVolume.syncVoice(
+            prefs = prefs,
+            backend = backend,
+            voiceApart = true,
+            scheduleRaise = { r -> scheduled = r },
+        )
+        // Hardware step has not jumped yet; trimDb is already updated.
         assertEquals(1, backend.getVolume(AudioManager.STREAM_VOICE_CALL))
+        assertTrue(scheduled != null)
+
+        scheduled!!.run()
+        assertEquals(5, backend.getVolume(AudioManager.STREAM_VOICE_CALL))
     }
 
     @Test
