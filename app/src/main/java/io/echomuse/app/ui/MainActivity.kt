@@ -541,6 +541,13 @@ class MainActivity : Activity() {
             }
             return true
         }
+        if ((event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            event.action == android.view.KeyEvent.ACTION_UP &&
+            EchoMuseRuntime.state.value.callPhase == CallPhase.IDLE
+        ) {
+            window.decorView.post { io.echomuse.app.audio.CallVolume.syncVoice(this) }
+        }
         return super.dispatchKeyEvent(event)
     }
 

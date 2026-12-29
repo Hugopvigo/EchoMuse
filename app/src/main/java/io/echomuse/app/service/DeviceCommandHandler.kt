@@ -52,6 +52,7 @@ internal class DeviceCommandHandler(
                     val stream = AudioManager.STREAM_MUSIC
                     val max = audio.getStreamMaxVolume(stream)
                     audio.setStreamVolume(stream, EchoMuseRuntime.levelForPercent(value.toInt(), max), 0)
+                    io.echomuse.app.audio.CallVolume.syncVoice(ctx)
                     val actual = audio.getStreamVolume(stream)
                     if (actual == 0) closeSoundPlayer()
                     payload.put("percent", (actual * 100.0 / max).roundToInt())

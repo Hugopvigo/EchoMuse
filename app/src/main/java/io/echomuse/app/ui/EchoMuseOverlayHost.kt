@@ -722,6 +722,7 @@ internal class EchoMuseOverlayHost(
         val dir = if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
         runCatching {
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+            io.echomuse.app.audio.CallVolume.syncVoice(context)
         }
     }
 

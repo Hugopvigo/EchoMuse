@@ -432,6 +432,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         AppUpdater.load(ctx)
         AppUpdater.start(scope) { isCallActive }
         CallVolume.recover(ctx)
+        CallVolume.syncVoice(ctx)
         LowLatencyEarcons.prepare()
         quickActions = QuickActions(ctx)
         AlarmScheduler.onAlarmMissed = { alarm ->
@@ -1362,7 +1363,10 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             var track: AndroidPcm24kTrack? = null
             var voiceLinkStop: CompletableDeferred<Unit>? = null
             val callStartMs = SystemClock.elapsedRealtime()
-            appContext?.let { CallVolume.duck(it) }
+            appContext?.let {
+                CallVolume.syncVoice(it)
+                CallVolume.duck(it)
+            }
             try {
                 val ownerKey = pairing.pairingId
                 val apiRoot = ServerHosts.apiRoot(pairing.apiUrlV2)
