@@ -12,7 +12,7 @@
   <img alt="Android 11+" src="docs/images/badges/android.svg">
   <img alt="Idiomas ES | EN" src="docs/images/badges/languages.svg">
   <img alt="Licencia MIT" src="docs/images/badges/license.svg">
-  <img alt="Versión 3.0.0" src="docs/images/badges/version.svg">
+  <img alt="Versión 3.5.0" src="docs/images/badges/version.svg">
 </p>
 
 ---
@@ -49,11 +49,17 @@ Está diseñada desde cero para hardware modesto (**1 GB de RAM** y pantalla pan
 
 | | |
 |---|---|
-| ![Ajustes de pantalla](docs/images/screenshots/settings-display.webp) | ![Ajustes de alarmas](docs/images/screenshots/settings-alarms.webp) |
-| **Personalizable:** elige idioma (ES/EN), esfera, tema de color y modo Kiosk. | **Alarmas y temporizadores:** despertador offline con amanecer progresivo (*Sunrise*). |
+| ![Ajustes de pantalla con vista previa en vivo](docs/images/screenshots/settings-display.webp) | ![Ajustes de Muse y Voz](docs/images/screenshots/settings-muse-voice.webp) |
+| **Ajustes modernos con vista previa en vivo:** prueba las 17 esferas y 15 paletas al instante sin salir del menú. | **Muse y Voz:** controles táctiles limpios para *"Hey Muse"*, modo voz/vídeo y colgado automático. |
 
-- **Voz en directo con Muse + Acciones Rápidas** — activación manos libres con *"Hey Muse"* o tocando el avatar, subtítulos en directo, múltiples chats (*Side Chats*), frases rápidas en local (*"Hey Muse, siguiente canción / sube el volumen / modo noche"*), despedida instantánea (*"Adiós / Cuelga"*), `MicGate` por `sysfs` y ducking real de música al 35%.
-- **17 esferas de reloj, 15 skins y *Face & Skin Studio*** — *Muse Hub*, *Dashboard*, *Overlap*, *Flip 3D*, *Analog* (con barrido suave), *LCARS Pro*, *Night Red*, *Usage Meters*, *VU Meter Hi-Fi*, *Nixie*, *Split-Flap*, *Solar Horizon*, *Word Clock* (ES/EN), *Pixel Matrix 64×32*, *Editorial E-Ink*, *Photo Frame* y *Muse Stage* (con 10 expresiones emocionales). Mantén pulsado o desliza hacia arriba para elegir esferas y skins en vivo.
+| | |
+|---|---|
+| ![Modo Focus y Pomodoro](docs/images/screenshots/focus-pomodoro.webp) | ![Ajustes de alarmas](docs/images/screenshots/settings-alarms.webp) |
+| **Modo Focus / Pomodoro:** bloques de 25 y 50 min con No Molestar integrado. | **Alarmas y temporizadores:** despertador offline con amanecer progresivo (*Sunrise*) y accesos rápidos. |
+
+- **Voz en directo con Muse + Acciones Rápidas** — activación manos libres con *"Hey Muse"* o tocando el avatar, subtítulos en directo con efecto cristal (*FrostedGlass*), `MuseRoomView`, múltiples chats (*Side Chats*), frases rápidas en local (*"Hey Muse, siguiente canción / sube el volumen / modo noche"*), despedida instantánea (*"Adiós / Cuelga"*), `MicGate` por `sysfs` y ducking real de música al 35%.
+- **17 esferas de reloj, 15 skins y vista previa en vivo** — *Muse Hub*, *Dashboard*, *Overlap*, *Flip 3D*, *Analog* (con barrido suave), *LCARS Pro*, *Night Red* (con desplazamiento anti burn-in), *Usage Meters*, *VU Meter Hi-Fi*, *Nixie*, *Split-Flap*, *Solar Horizon*, *Word Clock* (ES/EN), *Pixel Matrix 64×32*, *Editorial E-Ink*, *Photo Frame* y *Muse Stage* (con 10 expresiones emocionales). Previsualízalas al instante en **Ajustes → Pantalla** o deslizando hacia arriba (*Face & Skin Studio*).
+- **Menú de Ajustes rediseñado (v3.5)** — navegación lateral limpia con iconos lineales, controles tipo píldora (switches animados y selectores segmentados), cuadrículas táctiles sin scroll horizontal y vista previa del reloj 2:1 en tiempo real.
 - **UX táctil limpia con zonas semánticas y HUD auto-ocultable** — pantalla despejada sin botones fijos: toca el avatar para hablar, el clima para abrir la curva horaria de 12 h + 7 días, la música para *Now Playing* o cualquier zona libre para desplegar el HUD de 6 segundos.
 - **Home Assistant avanzado (`QuickDrawer 2.0`)** — sliders de brillo y temperatura de color para luces, control `±0.5°` de termostatos, botones de persianas, badges de sensores en directo y acciones por voz con Muse.
 - **Despertador Sunrise offline, Switch ON/OFF y Timers rápidos** — alarmas locales con amanecer progresivo 20 min antes, interruptor `ON/OFF` sin borrarlas y temporizadores rápidos a 1 toque (`+1m`..`+30m`).

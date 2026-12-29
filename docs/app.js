@@ -9,7 +9,7 @@
       hero_title: 'Tu Echo Show 5,<br><span class="text-gradient">renacido con Muse AI.</span>',
       hero_lead:
         'Convierte un Echo Show 5 con LineageOS en una pantalla inteligente rápida, privada y sin bloatware: voz en directo con <strong>"Hey Muse"</strong>, 17 esferas, 15 skins, Home Assistant con sliders, Bluetooth AVRCP, Web Companion local y despertador Sunrise offline.',
-      cta_download: "Descargar APK v2.0.0",
+      cta_download: "Descargar APK v3.5.0",
       cta_release: "Ver notas de versión",
       spec_screen: "Pantalla nativa",
       spec_ram: "JVM Heap real",
@@ -22,8 +22,11 @@
       tab_voice: "Voz + HA",
       tab_confirm: "Confirmación",
       tab_analog: "Analógico",
+      tab_focus: "Focus",
       tab_tuner: "Calibración",
-      tab_settings: "Ajustes",
+      tab_settings_display: "Ajustes · Pantalla",
+      tab_settings_voice: "Ajustes · Voz",
+      tab_settings_alarms: "Alarmas",
       features_tag: "Pensada para vivir 24/7 en tu mesa o mesilla",
       features_title: "Todo lo que importa, sin peso extra",
       f1_title: "Voz en directo, Acciones Rápidas y Ducking real",
@@ -41,9 +44,9 @@
       f5_title: "17 esferas, 15 skins y Face Studio",
       f5_desc:
         "<em>VU Meter Hi-Fi</em>, <em>Nixie</em>, <em>Split-Flap</em>, <em>Solar Horizon</em>, <em>Word Clock</em> ES/EN, <em>Pixel Matrix</em>, <em>Editorial 12h</em>, <em>Photo Frame</em>, <em>Muse Stage</em> y 8 clásicas con selector visual en vivo.",
-      f6_title: "Ultra-ligera: hecha para 1 GB de RAM",
+      f6_title: "Ultra-ligera y UI v3.5 hecha para 1 GB de RAM",
       f6_desc:
-        "Kotlin puro sobre Canvas Android sin Compose, AppCompat ni WebViews locales. Tick adaptativo 0-alloc, brillo hardware nocturno IPS LCD, APK release de <strong>2,83 MB</strong> y ~3,2 MB de heap JVM.",
+        "Kotlin puro sobre Canvas Android sin Compose, AppCompat ni WebViews locales. Ajustes rediseñados con vista previa en vivo, efecto cristal <code>FrostedGlass</code>, APK release de <strong>2,22 MB</strong> y ~4 MB de heap JVM.",
       videos_tag: "En acción",
       videos_title: "Vídeos y demos en el Echo Show 5",
       videos_sub:
@@ -64,7 +67,7 @@
       s3_title: "Vincula y disfruta",
       s3_desc:
         'Añade el dispositivo desde la app oficial de <strong>Muse</strong> en tu móvil y di <em>"Hey Muse"</em>. Las futuras versiones se actualizan encima sin perder tus datos.',
-      cta_download_now: "Descargar EchoMuse v2.0.0",
+      cta_download_now: "Descargar EchoMuse v3.5.0",
       btn_copy: "Copiar",
       btn_copied: "¡Copiado!",
       credits_title: "Hecho sobre hombros de gigantes",
@@ -79,7 +82,7 @@
       hero_title: 'Your Echo Show 5,<br><span class="text-gradient">reborn with Muse AI.</span>',
       hero_lead:
         'Turn a LineageOS Echo Show 5 into a fast, private, bloat-free smart display: real-time <strong>"Hey Muse"</strong> voice, 17 clock faces, 15 skins, rich Home Assistant sliders, Bluetooth AVRCP, local Web Companion, and offline Sunrise alarms.',
-      cta_download: "Download APK v2.0.0",
+      cta_download: "Download APK v3.5.0",
       cta_release: "Release notes",
       spec_screen: "Native display",
       spec_ram: "Real JVM Heap",
@@ -92,8 +95,11 @@
       tab_voice: "Voice + HA",
       tab_confirm: "Confirm",
       tab_analog: "Analog",
+      tab_focus: "Focus",
       tab_tuner: "Wake Tuner",
-      tab_settings: "Settings",
+      tab_settings_display: "Settings · Display",
+      tab_settings_voice: "Settings · Voice",
+      tab_settings_alarms: "Alarms",
       features_tag: "Built to live 24/7 on your desk or nightstand",
       features_title: "Everything that matters, zero bloat",
       f1_title: "Real-time voice, Quick Actions & true ducking",
@@ -111,9 +117,9 @@
       f5_title: "17 clock faces, 15 skins & Face Studio",
       f5_desc:
         "<em>Hi-Fi VU Meter</em>, <em>Nixie</em>, <em>Split-Flap</em>, <em>Solar Horizon</em>, bilingual <em>Word Clock</em>, <em>Pixel Matrix</em>, <em>Editorial 12h</em>, <em>Photo Frame</em>, <em>Muse Stage</em>, and 8 classics with a live visual picker.",
-      f6_title: "Ultra-light: crafted for 1 GB RAM",
+      f6_title: "Ultra-light & v3.5 UI crafted for 1 GB RAM",
       f6_desc:
-        "Pure Kotlin on Android Canvas with zero Compose, AppCompat, or local WebViews. Zero-alloc adaptive ticks, hardware IPS LCD night dimming, <strong>2.83 MB</strong> release APK, and ~3.2 MB JVM heap.",
+        "Pure Kotlin on Android Canvas with zero Compose, AppCompat, or local WebViews. Redesigned Settings with live clock preview, <code>FrostedGlass</code> blur, <strong>2.22 MB</strong> release APK, and ~4 MB JVM heap.",
       videos_tag: "In action",
       videos_title: "Echo Show 5 demos & clips",
       videos_sub:
@@ -134,7 +140,7 @@
       s3_title: "Pair & talk",
       s3_desc:
         'Add the device in the official <strong>Muse</strong> mobile app and say <em>"Hey Muse"</em>. Future updates install cleanly on top without losing pairing.',
-      cta_download_now: "Download EchoMuse v2.0.0",
+      cta_download_now: "Download EchoMuse v3.5.0",
       btn_copy: "Copy",
       btn_copied: "Copied!",
       credits_title: "Standing on the shoulders of giants",
