@@ -13,9 +13,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import io.echomuse.app.BuildConfig
@@ -42,17 +42,17 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Locale
 
-enum class SettingsCategory(val titleRes: Int) {
-    MUSE_VOICE(R.string.settings_cat_muse_voice),
-    DISPLAY(R.string.settings_cat_display),
-    HOME_ASSISTANT(R.string.settings_cat_ha),
-    ALARMS(R.string.settings_cat_alarms),
-    SYSTEM(R.string.settings_cat_system),
+enum class SettingsCategory(val titleRes: Int, val iconRes: Int) {
+    MUSE_VOICE(R.string.settings_cat_muse_voice, R.drawable.ic_mic),
+    DISPLAY(R.string.settings_cat_display, R.drawable.ic_display),
+    HOME_ASSISTANT(R.string.settings_cat_ha, R.drawable.ic_home),
+    ALARMS(R.string.settings_cat_alarms, R.drawable.ic_alarm),
+    SYSTEM(R.string.settings_cat_system, R.drawable.ic_gear),
 }
 
 /**
- * Full-screen responsive TECHO5-style Settings panel using density-independent dp/sp units
- * so it scales cleanly from Echo Show 5 (960x480, 160dpi) to phones/tablets (2400x1080, 440dpi).
+ * Full-screen responsive Settings panel using density-independent dp/sp units
+ * so it scales cleanly from Echo Show 5 (960x480, 160dpi) to phones/tablets.
  */
 class SettingsSheetView(
     context: Context,
@@ -72,91 +72,126 @@ class SettingsSheetView(
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
 
+    private class TabHolder(
+        val container: LinearLayout,
+        val icon: ImageView,
+        val label: TextView,
+    )
+
     private val sidebar = LinearLayout(context)
     private val contentScroll = ScrollView(context)
     private val contentBox = LinearLayout(context)
-    private val tabButtons = LinkedHashMap<SettingsCategory, TextView>()
+    private val tabHolders = LinkedHashMap<SettingsCategory, TabHolder>()
 
     private var activeCategory = SettingsCategory.MUSE_VOICE
     private var latestState = EchoMuseUiState()
     private var latestAlarms: List<Alarm> = emptyList()
 
-    // Cached dynamic labels for Muse & Voice tab so live state updates don't rebuild EditTexts
+    // Cached dynamic views for Muse & Voice tab so live state updates don't rebuild EditTexts
     private var chatValueView: TextView? = null
-    private var wakeSwitchView: Switch? = null
+    private var wakeSwitchView: PillSwitchView? = null
     private var sensitivityValueView: TextView? = null
     private var pairStatusView: TextView? = null
     private var tokenStatusView: TextView? = null
-    private var voiceBtnView: TextView? = null
-    private var videoBtnView: TextView? = null
+    private var callModeSegmentView: SegmentedPillView? = null
     private var micGainLabelView: TextView? = null
 
     init {
-        setBackgroundColor(0xFF0B1120.toInt())
+        setBackgroundColor(COLOR_BG)
         isClickable = true
         isFocusable = true
 
-        val outer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        // Top header bar
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-            setBackgroundColor(0xFF11192C.toInt())
-        }
-        val title = TextView(context).apply {
-            text = context.getString(R.string.settings_sheet_title)
-            textSize = 20f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFFF4F7FC.toInt())
-        }
-        header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        val closeBtn = chipButton(context.getString(R.string.settings_sheet_close), active = false) { onClose() }
-        header.addView(closeBtn)
-        outer.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-
-        // Main split: left sidebar + right scrollable content
+        // Main split: frameless left sidebar + right scrollable flat-row content
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
         }
 
         sidebar.apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0F1627.toInt())
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(14), dp(18), dp(8), dp(16))
         }
+        val title = TextView(context).apply {
+            text = context.getString(R.string.settings_title)
+            textSize = 20f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(COLOR_TEXT_PRIMARY)
+            setPadding(dp(12), 0, dp(12), dp(16))
+        }
+        sidebar.addView(title, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
         for (cat in SettingsCategory.values()) {
-            val btn = TextView(context).apply {
-                text = context.getString(cat.titleRes)
-                textSize = 15f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setPadding(dp(14), dp(12), dp(14), dp(12))
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(44)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { selectCategory(cat) }
             }
-            tabButtons[cat] = btn
+            val icon = ImageView(context).apply {
+                setImageResource(cat.iconRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            val label = TextView(context).apply {
+                text = context.getString(cat.titleRes)
+                textSize = 14.5f
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            item.addView(
+                icon,
+                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(11) },
+            )
+            item.addView(label, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            tabHolders[cat] = TabHolder(item, icon, label)
             sidebar.addView(
-                btn,
+                item,
                 LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
+                    bottomMargin = dp(4)
                 },
             )
         }
-        val sidebarScroll = ScrollView(context).apply { addView(sidebar) }
-        body.addView(sidebarScroll, LinearLayout.LayoutParams(dp(188), LayoutParams.MATCH_PARENT))
+        val sidebarScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(sidebar)
+        }
+        body.addView(sidebarScroll, LinearLayout.LayoutParams(dp(208), LayoutParams.MATCH_PARENT))
 
         contentBox.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), dp(28))
+            setPadding(dp(14), dp(54), dp(22), dp(28))
         }
-        contentScroll.addView(contentBox, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        contentScroll.apply {
+            isVerticalScrollBarEnabled = false
+            addView(contentBox, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
         body.addView(contentScroll, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        outer.addView(body, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(outer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        // Floating circular close button (top-right)
+        val closeBtn = FrameLayout(context).apply {
+            contentDescription = context.getString(R.string.cd_close)
+            isClickable = true
+            isFocusable = true
+            background = rippleCircle(COLOR_SURFACE_PILL, COLOR_BORDER_SUBTLE)
+            setOnClickListener { onClose() }
+            addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.ic_close)
+                    imageTintList = ColorStateList.valueOf(COLOR_TEXT_SECONDARY_LIGHT)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                },
+                LayoutParams(dp(18), dp(18), Gravity.CENTER),
+            )
+        }
+        addView(
+            closeBtn,
+            LayoutParams(dp(42), dp(42), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(12)
+                marginEnd = dp(18)
+            },
+        )
 
         selectCategory(SettingsCategory.MUSE_VOICE)
     }
@@ -180,14 +215,21 @@ class SettingsSheetView(
 
     fun selectCategory(category: SettingsCategory) {
         activeCategory = category
-        for ((cat, btn) in tabButtons) {
+        for ((cat, holder) in tabHolders) {
             val selected = cat == category
-            btn.setTextColor(if (selected) 0xFF081217.toInt() else 0xFFCBD5E1.toInt())
-            btn.background = rounded(
-                if (selected) 0xFF58E4D3.toInt() else 0xFF182238.toInt(),
-                12f,
-                if (selected) 0xFF58E4D3.toInt() else 0xFF283552.toInt(),
+            holder.label.setTextColor(if (selected) COLOR_TEXT_PRIMARY else COLOR_TEXT_MUTED)
+            holder.label.typeface = Typeface.create(
+                Typeface.DEFAULT,
+                if (selected) Typeface.BOLD else Typeface.NORMAL,
             )
+            holder.icon.imageTintList = ColorStateList.valueOf(
+                if (selected) COLOR_ACCENT else COLOR_TEXT_MUTED,
+            )
+            holder.container.background = if (selected) {
+                rippleRounded(COLOR_TAB_ACTIVE, 12f, 0x00000000)
+            } else {
+                rippleRounded(0x00000000, 12f, 0x00000000)
+            }
         }
         rebuildContent()
     }
@@ -199,8 +241,7 @@ class SettingsSheetView(
         sensitivityValueView = null
         pairStatusView = null
         tokenStatusView = null
-        voiceBtnView = null
-        videoBtnView = null
+        callModeSegmentView = null
         micGainLabelView = null
 
         when (activeCategory) {
@@ -216,35 +257,11 @@ class SettingsSheetView(
     private fun buildMuseVoiceTab() {
         val cfg = IntegrationSettings.load(context)
 
-        // Conversation card
-        val convCard = card(context.getString(R.string.settings_group_chat))
-        val chatRow = row(context.getString(R.string.settings_row_chat))
-        val chatBtn = chipButton("${context.getString(R.string.chat_main)} ▾", active = false) { onOpenChatPicker() }
-        chatValueView = chatBtn
-        chatRow.addView(chatBtn)
-        convCard.addView(chatRow)
-
-        val modeRow = row(context.getString(R.string.settings_row_call_mode))
-        val voiceBtn = chipButton(context.getString(R.string.settings_mode_voice), active = !latestState.videoCallEnabled) {
-            if (latestState.videoCallEnabled) EchoMuseRuntime.toggleVideoCallMode()
-        }
-        val videoBtn = chipButton(context.getString(R.string.settings_mode_video), active = latestState.videoCallEnabled) {
-            if (!latestState.videoCallEnabled) EchoMuseRuntime.toggleVideoCallMode()
-        }
-        voiceBtnView = voiceBtn
-        videoBtnView = videoBtn
-        modeRow.addView(voiceBtn)
-        modeRow.addView(spacer(8))
-        modeRow.addView(videoBtn)
-        convCard.addView(modeRow)
-        contentBox.addView(convCard)
-
-        // Hey Muse & Mic Preamp card
-        val wakeCard = card(context.getString(R.string.settings_card_wake_mic))
-        val wakeRow = row(context.getString(R.string.settings_row_wake_voice))
-        val sw = Switch(context).apply {
+        // Wake word toggle
+        val wakeRow = addSettingRow(context.getString(R.string.settings_row_wake_voice))
+        val sw = PillSwitchView(context).apply {
             isChecked = latestState.wakeWordEnabled
-            setOnCheckedChangeListener { _, checked ->
+            onCheckedChange = { checked ->
                 if (checked != latestState.wakeWordEnabled) {
                     EchoMuseRuntime.setWakeWordEnabled(checked)
                 }
@@ -252,17 +269,62 @@ class SettingsSheetView(
         }
         wakeSwitchView = sw
         wakeRow.addView(sw)
-        wakeCard.addView(wakeRow)
 
-        val sensRow = row(context.getString(R.string.settings_row_calibrate_3s))
-        val sensBtn = chipButton("${context.getString(R.string.settings_sensitivity_default)} ›", active = true) { onOpenWakeTuning() }
+        // Chat target picker
+        val chatRow = addSettingRow(context.getString(R.string.settings_row_chat))
+        val chatBtn = pillButton("${context.getString(R.string.chat_main)} ▾", primary = false) { onOpenChatPicker() }
+        chatValueView = chatBtn
+        chatRow.addView(chatBtn)
+
+        // Call mode unified segmented pill
+        val modeRow = addSettingRow(context.getString(R.string.settings_row_call_mode))
+        val modeSeg = SegmentedPillView(
+            context = context,
+            labels = listOf(
+                context.getString(R.string.settings_mode_voice),
+                context.getString(R.string.settings_mode_video),
+            ),
+            initialIndex = if (latestState.videoCallEnabled) 1 else 0,
+        ) { idx ->
+            val wantVideo = idx == 1
+            if (wantVideo != latestState.videoCallEnabled) {
+                EchoMuseRuntime.toggleVideoCallMode()
+            }
+        }
+        callModeSegmentView = modeSeg
+        modeRow.addView(modeSeg)
+
+        // Auto-hangup on silence unified segmented pill
+        val silenceRow = addSettingRow(context.getString(R.string.settings_row_silence_hangup))
+        val silenceSeg = SegmentedPillView(
+            context = context,
+            labels = listOf(
+                context.getString(R.string.settings_silence_fast),
+                context.getString(R.string.settings_silence_normal),
+                context.getString(R.string.settings_silence_relaxed),
+            ),
+            initialIndex = cfg.callSilencePreset.coerceIn(0, 2),
+        ) { presetIdx ->
+            saveAndNotify(IntegrationSettings.load(context).copy(callSilencePreset = presetIdx))
+        }
+        silenceRow.addView(silenceSeg)
+
+        // Wake sensitivity calibration
+        val sensRow = addSettingRow(context.getString(R.string.settings_row_calibrate_3s))
+        val sensBtn = pillButton("${context.getString(R.string.settings_sensitivity_default)} ›", primary = false) { onOpenWakeTuning() }
         sensitivityValueView = sensBtn
         sensRow.addView(sensBtn)
-        wakeCard.addView(sensRow)
 
+        // Mic preamp inline pill stepper
         val currentGain = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
-        val gainRow = row(context.getString(R.string.settings_row_mic_preamp))
-        val minusBtn = chipButton("−", active = false) {
+        val gainRow = addSettingRow(context.getString(R.string.settings_row_mic_preamp))
+        val stepper = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = rounded(COLOR_SURFACE_PILL, 999f, COLOR_BORDER_SUBTLE)
+        }
+        val minusBtn = stepperBtn("−") {
             val c = IntegrationSettings.load(context)
             val g = ((if (c.micGainDb >= 0) c.micGainDb else MicPreampProcessor.defaultGainDbForDevice()) - 1).coerceIn(0, 15)
             saveAndNotify(c.copy(micGainDb = g))
@@ -270,71 +332,53 @@ class SettingsSheetView(
         }
         val gainLbl = TextView(context).apply {
             text = "+$currentGain dB"
-            textSize = 15f
+            textSize = 14f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFF58E4D3.toInt())
-            setPadding(dp(12), 0, dp(12), 0)
+            setTextColor(COLOR_ACCENT)
+            gravity = Gravity.CENTER
+            minWidth = dp(58)
+            setPadding(dp(8), 0, dp(8), 0)
         }
         micGainLabelView = gainLbl
-        val plusBtn = chipButton("+", active = false) {
+        val plusBtn = stepperBtn("+") {
             val c = IntegrationSettings.load(context)
             val g = ((if (c.micGainDb >= 0) c.micGainDb else MicPreampProcessor.defaultGainDbForDevice()) + 1).coerceIn(0, 15)
             saveAndNotify(c.copy(micGainDb = g))
             micGainLabelView?.text = "+$g dB"
         }
-        gainRow.addView(minusBtn)
-        gainRow.addView(gainLbl)
-        gainRow.addView(plusBtn)
-        wakeCard.addView(gainRow)
+        stepper.addView(minusBtn)
+        stepper.addView(gainLbl)
+        stepper.addView(plusBtn)
+        gainRow.addView(stepper)
 
-        wakeCard.addView(toggleRow(context.getString(R.string.settings_toggle_quick_actions), cfg.quickActionsEnabled) { checked ->
+        // Quick actions & Phone gate toggles
+        addToggleRow(context.getString(R.string.settings_toggle_quick_actions), cfg.quickActionsEnabled) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(quickActionsEnabled = checked))
-        })
-
-        val silenceRow = row(context.getString(R.string.settings_row_silence_hangup))
-        val silenceOptions = listOf(
-            0 to context.getString(R.string.settings_silence_fast),
-            1 to context.getString(R.string.settings_silence_normal),
-            2 to context.getString(R.string.settings_silence_relaxed),
-        )
-        for ((presetIdx, label) in silenceOptions) {
-            silenceRow.addView(
-                chipButton(label, active = cfg.callSilencePreset == presetIdx) {
-                    saveAndNotify(IntegrationSettings.load(context).copy(callSilencePreset = presetIdx))
-                    rebuildContent()
-                },
-            )
-            if (presetIdx < silenceOptions.lastIndex) silenceRow.addView(spacer(6))
         }
-        wakeCard.addView(silenceRow)
         val phoneGateLabel = if (cfg.phoneGateName.isNotBlank()) {
             context.getString(R.string.settings_toggle_phone_gate_named, cfg.phoneGateName)
         } else {
             context.getString(R.string.settings_toggle_phone_gate)
         }
-        wakeCard.addView(toggleRow(phoneGateLabel, cfg.phoneGateEnabled) { checked ->
+        addToggleRow(phoneGateLabel, cfg.phoneGateEnabled) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(phoneGateEnabled = checked))
-        })
-        contentBox.addView(wakeCard)
+        }
 
-        // Connection card
-        val connCard = card(context.getString(R.string.settings_card_muse_link))
-        val pairRow = row(context.getString(R.string.settings_row_pairing))
+        // Connection section
+        addSectionKicker(context.getString(R.string.settings_card_muse_link))
+        val pairRow = addSettingRow(context.getString(R.string.settings_row_pairing))
         val pairTxt = subtitleText("")
         pairStatusView = pairTxt
         pairRow.addView(pairTxt)
         pairRow.addView(spacer(10))
-        pairRow.addView(chipButton(context.getString(R.string.settings_action_repair), active = false) { onOpenRepair() })
-        connCard.addView(pairRow)
+        pairRow.addView(pillButton(context.getString(R.string.settings_action_repair), primary = false) { onOpenRepair() })
 
-        val tokRow = row(context.getString(R.string.settings_row_token))
+        val tokRow = addSettingRow(context.getString(R.string.settings_row_token))
         val tokTxt = subtitleText("")
         tokenStatusView = tokTxt
         tokRow.addView(tokTxt)
         tokRow.addView(spacer(10))
-        tokRow.addView(chipButton(context.getString(R.string.settings_action_change), active = false) { onOpenTokenDialog() })
-        connCard.addView(tokRow)
-        contentBox.addView(connCard)
+        tokRow.addView(pillButton(context.getString(R.string.settings_action_change), primary = false) { onOpenTokenDialog() })
 
         refreshMuseVoiceDynamicViews()
     }
@@ -349,7 +393,7 @@ class SettingsSheetView(
         }
         chatValueView?.text = "$chatDisplay ▾"
         wakeSwitchView?.let { sw ->
-            if (sw.isChecked != st.wakeWordEnabled) sw.isChecked = st.wakeWordEnabled
+            if (sw.isChecked != st.wakeWordEnabled) sw.setChecked(st.wakeWordEnabled, animate = false)
         }
         val sensLabel = when (st.wakeThreshold) {
             WakeTest.LOW -> context.getString(R.string.settings_sensitivity_low)
@@ -363,8 +407,7 @@ class SettingsSheetView(
         sensitivityValueView?.text = "$sensLabel ›"
         sensitivityValueView?.isEnabled = st.wakeWordEnabled
         sensitivityValueView?.alpha = if (st.wakeWordEnabled) 1f else 0.45f
-        styleChip(voiceBtnView, !st.videoCallEnabled)
-        styleChip(videoBtnView, st.videoCallEnabled)
+        callModeSegmentView?.setSelectedIndex(if (st.videoCallEnabled) 1 else 0)
         pairStatusView?.text = if (st.isPaired) {
             val connText = if (st.linkConnected) {
                 context.getString(R.string.settings_status_connected)
@@ -388,79 +431,72 @@ class SettingsSheetView(
         val currentSkin = runCatching { ClockSkin.valueOf(cfg.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
         val currentLang = AppLocale.normalize(cfg.appLanguage)
 
-        val langCard = card(context.getString(R.string.settings_card_language))
-        val langRow = flowRow()
         val langOptions = listOf(
             AppLocale.SYSTEM to context.getString(R.string.settings_lang_system),
             AppLocale.SPANISH to context.getString(R.string.settings_lang_es),
             AppLocale.ENGLISH to context.getString(R.string.settings_lang_en),
         )
-        for ((code, label) in langOptions) {
-            langRow.addView(
-                chipButton(label, active = currentLang == code) {
-                    if (currentLang != code) {
-                        saveAndNotify(IntegrationSettings.load(context).copy(appLanguage = code))
-                        onLanguageChanged()
-                    }
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { rightMargin = dp(10) }
-                },
-            )
-        }
-        langCard.addView(langRow)
-        contentBox.addView(langCard)
+        val langRow = addSettingRow(context.getString(R.string.settings_card_language))
+        val langIdx = langOptions.indexOfFirst { it.first == currentLang }.coerceAtLeast(0)
+        langRow.addView(
+            SegmentedPillView(
+                context = context,
+                labels = langOptions.map { it.second },
+                initialIndex = langIdx,
+            ) { idx ->
+                val code = langOptions[idx].first
+                if (currentLang != code) {
+                    saveAndNotify(IntegrationSettings.load(context).copy(appLanguage = code))
+                    onLanguageChanged()
+                }
+            },
+        )
 
-        val styleCard = card(context.getString(R.string.settings_card_clock_style))
+        addSectionKicker(context.getString(R.string.settings_card_clock_style))
         val styles = ClockStyle.values().toList()
-        addChipGrid(
-            container = styleCard,
+        addPillGrid(
+            container = contentBox,
             items = styles.map { clockStyleLabel(it) to (it == currentStyle) },
             columns = 4,
         ) { index ->
             saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = styles[index].name))
             rebuildContent()
         }
-        contentBox.addView(styleCard)
 
-        val skinCard = card(context.getString(R.string.settings_card_clock_skin))
+        addSectionKicker(context.getString(R.string.settings_card_clock_skin))
         val skins = ClockSkin.values().toList()
-        addChipGrid(
-            container = skinCard,
+        addPillGrid(
+            container = contentBox,
             items = skins.map { clockSkinLabel(it) to (it == currentSkin) },
             columns = 4,
         ) { index ->
             saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = skins[index].name))
             rebuildContent()
         }
-        contentBox.addView(skinCard)
 
-        val optCard = card(context.getString(R.string.settings_card_screen_behavior))
-        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_tap_anywhere), cfg.tapAnywhereToTalk) { checked ->
+        addSectionKicker(context.getString(R.string.settings_card_screen_behavior))
+        addToggleRow(context.getString(R.string.settings_toggle_tap_anywhere), cfg.tapAnywhereToTalk) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(tapAnywhereToTalk = checked))
-        })
-        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_analog_sweep), cfg.analogSweepSeconds) { checked ->
+        }
+        addToggleRow(context.getString(R.string.settings_toggle_analog_sweep), cfg.analogSweepSeconds) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(analogSweepSeconds = checked))
-        })
-        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_manual_night), latestState.nightDimEnabled) { checked ->
+        }
+        addToggleRow(context.getString(R.string.settings_toggle_manual_night), latestState.nightDimEnabled) { checked ->
             if (checked != EchoMuseRuntime.state.value.nightDimEnabled) {
                 EchoMuseRuntime.toggleNightDim()
             }
-        })
-        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_auto_night), cfg.autoNightLight) { checked ->
+        }
+        addToggleRow(context.getString(R.string.settings_toggle_auto_night), cfg.autoNightLight) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(autoNightLight = checked))
-        })
-        optCard.addView(toggleRow(context.getString(R.string.settings_toggle_kiosk), cfg.kioskLauncherEnabled) { checked ->
+        }
+        addToggleRow(context.getString(R.string.settings_toggle_kiosk), cfg.kioskLauncherEnabled) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(kioskLauncherEnabled = checked))
-        })
-        contentBox.addView(optCard)
+        }
 
-        val weatherCard = card(context.getString(R.string.settings_card_weather_location))
-        weatherCard.addView(toggleRow(context.getString(R.string.settings_toggle_weather_ha_loc), cfg.weatherUseHaLocation) { checked ->
+        addSectionKicker(context.getString(R.string.settings_card_weather_location))
+        addToggleRow(context.getString(R.string.settings_toggle_weather_ha_loc), cfg.weatherUseHaLocation) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(weatherUseHaLocation = checked))
-        })
+        }
         val currentCityView = subtitleText(
             context.getString(
                 R.string.settings_weather_current_city,
@@ -468,12 +504,14 @@ class SettingsSheetView(
                 cfg.weatherLat,
                 cfg.weatherLon,
             ),
-        ).apply { setPadding(0, dp(4), 0, dp(8)) }
-        weatherCard.addView(currentCityView)
+        ).apply { setPadding(0, dp(8), 0, dp(10)) }
+        contentBox.addView(hairlineDivider())
+        contentBox.addView(currentCityView)
 
         val searchRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
         }
         val cityInput = inputField(context.getString(R.string.settings_weather_search_hint), "").apply {
             layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -482,11 +520,11 @@ class SettingsSheetView(
         }
         val resultsBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
-        val searchBtn = chipButton(context.getString(R.string.settings_weather_search_btn), active = true) {
+        val searchBtn = pillButton(context.getString(R.string.settings_weather_search_btn), primary = true) {
             val query = cityInput.text.toString().trim()
-            if (query.length < 2) return@chipButton
+            if (query.length < 2) return@pillButton
             resultsBox.removeAllViews()
             resultsBox.addView(subtitleText(context.getString(R.string.settings_weather_searching)))
             val searchLang = AppLocale.normalize(IntegrationSettings.load(context).appLanguage)
@@ -503,7 +541,7 @@ class SettingsSheetView(
                         val parts = listOf(city.name, city.admin1, city.country).filter { it.isNotBlank() }
                         val label = parts.joinToString(", ")
                         resultsBox.addView(
-                            chipButton(label, active = false) {
+                            pillButton(label, primary = false) {
                                 val updated = IntegrationSettings.load(context).copy(
                                     weatherLat = city.latitude,
                                     weatherLon = city.longitude,
@@ -527,7 +565,7 @@ class SettingsSheetView(
                                 layoutParams = LinearLayout.LayoutParams(
                                     LayoutParams.MATCH_PARENT,
                                     LayoutParams.WRAP_CONTENT,
-                                ).apply { bottomMargin = dp(6) }
+                                ).apply { bottomMargin = dp(8) }
                             },
                         )
                     }
@@ -536,14 +574,13 @@ class SettingsSheetView(
         }
         searchRow.addView(cityInput)
         searchRow.addView(searchBtn)
-        weatherCard.addView(searchRow)
-        weatherCard.addView(resultsBox)
-        contentBox.addView(weatherCard)
+        contentBox.addView(searchRow)
+        contentBox.addView(resultsBox)
     }
 
     private fun buildHomeAssistantTab() {
         val cfg = IntegrationSettings.load(context)
-        val haCard = card(context.getString(R.string.settings_card_ha_native))
+        addSectionKicker(context.getString(R.string.settings_card_ha_native), topPaddingDp = 0)
 
         val urlInput = inputField(context.getString(R.string.settings_ha_hint_url), cfg.haUrl)
         val tokenInput = inputField(context.getString(R.string.settings_ha_hint_token), cfg.haToken, secret = true)
@@ -552,30 +589,39 @@ class SettingsSheetView(
         val quickInput = inputField(context.getString(R.string.settings_ha_hint_quick), cfg.haQuickEntities.joinToString(","))
         val watchedInput = inputField(context.getString(R.string.settings_ha_hint_watched), cfg.haWatchedEntities.joinToString(","))
 
-        haCard.addView(urlInput)
-        haCard.addView(tokenInput)
-        haCard.addView(weatherInput)
-        haCard.addView(mediaInput)
-        haCard.addView(quickInput)
-        haCard.addView(watchedInput)
+        contentBox.addView(urlInput)
+        contentBox.addView(tokenInput)
+        contentBox.addView(weatherInput)
+        contentBox.addView(mediaInput)
+        contentBox.addView(quickInput)
+        contentBox.addView(watchedInput)
 
         var actionsEnabled = cfg.haActionsEnabled
         var eventsEnabled = cfg.haEventsEnabled
-        haCard.addView(toggleRow(context.getString(R.string.settings_ha_toggle_actions), actionsEnabled) { actionsEnabled = it })
-        haCard.addView(toggleRow(context.getString(R.string.settings_ha_toggle_events), eventsEnabled) { eventsEnabled = it })
+        addToggleRow(context.getString(R.string.settings_ha_toggle_actions), actionsEnabled) { actionsEnabled = it }
+        addToggleRow(context.getString(R.string.settings_ha_toggle_events), eventsEnabled) { eventsEnabled = it }
 
+        contentBox.addView(hairlineDivider())
+        val footerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, dp(4))
+        }
         val statusOut = subtitleText(
             if (EchoMuseRuntime.haClient?.connectedFlow?.value == true) {
                 context.getString(R.string.settings_ha_ws_connected)
             } else {
                 context.getString(R.string.settings_ha_not_tested)
             },
-        ).apply { setPadding(0, dp(6), 0, dp(10)) }
-        haCard.addView(statusOut)
+        ).apply {
+            if (EchoMuseRuntime.haClient?.connectedFlow?.value == true) {
+                setTextColor(COLOR_ACCENT)
+            }
+        }
+        footerRow.addView(statusOut, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
 
-        val actionsRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        actionsRow.addView(
-            chipButton(context.getString(R.string.settings_ha_save), active = true) {
+        footerRow.addView(
+            pillButton(context.getString(R.string.settings_ha_test), primary = false) {
                 val updated = IntegrationSettings.load(context).copy(
                     haUrl = urlInput.text.toString().trim(),
                     haToken = tokenInput.text.toString().trim(),
@@ -587,24 +633,7 @@ class SettingsSheetView(
                     haEventsEnabled = eventsEnabled,
                 )
                 saveAndNotify(updated)
-                statusOut.text = context.getString(R.string.settings_ha_saved_reconnecting)
-                Toast.makeText(context, R.string.settings_ha_saved_toast, Toast.LENGTH_SHORT).show()
-            },
-        )
-        actionsRow.addView(spacer(12))
-        actionsRow.addView(
-            chipButton(context.getString(R.string.settings_ha_test), active = false) {
-                val updated = IntegrationSettings.load(context).copy(
-                    haUrl = urlInput.text.toString().trim(),
-                    haToken = tokenInput.text.toString().trim(),
-                    haWeatherEntity = weatherInput.text.toString().trim().ifEmpty { "weather.forecast_home" },
-                    haMediaEntity = mediaInput.text.toString().trim(),
-                    haQuickEntities = parseCsv(quickInput.text.toString()),
-                    haWatchedEntities = parseCsv(watchedInput.text.toString()),
-                    haActionsEnabled = actionsEnabled,
-                    haEventsEnabled = eventsEnabled,
-                )
-                saveAndNotify(updated)
+                statusOut.setTextColor(COLOR_TEXT_MUTED)
                 statusOut.text = context.getString(R.string.settings_ha_testing)
                 uiScope.launch {
                     val result = withContext(Dispatchers.IO) {
@@ -612,12 +641,14 @@ class SettingsSheetView(
                     }
                     statusOut.text = result.fold(
                         onSuccess = { json ->
+                            statusOut.setTextColor(COLOR_ACCENT)
                             context.getString(
                                 R.string.settings_ha_test_ok,
                                 json?.optString("message").orEmpty().ifEmpty { "API OK" },
                             )
                         },
                         onFailure = { err ->
+                            statusOut.setTextColor(COLOR_DANGER)
                             context.getString(
                                 R.string.settings_ha_test_err,
                                 err.message ?: err.javaClass.simpleName,
@@ -627,48 +658,52 @@ class SettingsSheetView(
                 }
             },
         )
-        haCard.addView(actionsRow)
-        contentBox.addView(haCard)
+        footerRow.addView(spacer(10))
+        footerRow.addView(
+            pillButton(context.getString(R.string.settings_ha_save), primary = true) {
+                val updated = IntegrationSettings.load(context).copy(
+                    haUrl = urlInput.text.toString().trim(),
+                    haToken = tokenInput.text.toString().trim(),
+                    haWeatherEntity = weatherInput.text.toString().trim().ifEmpty { "weather.forecast_home" },
+                    haMediaEntity = mediaInput.text.toString().trim(),
+                    haQuickEntities = parseCsv(quickInput.text.toString()),
+                    haWatchedEntities = parseCsv(watchedInput.text.toString()),
+                    haActionsEnabled = actionsEnabled,
+                    haEventsEnabled = eventsEnabled,
+                )
+                saveAndNotify(updated)
+                statusOut.setTextColor(COLOR_ACCENT)
+                statusOut.text = context.getString(R.string.settings_ha_saved_reconnecting)
+                Toast.makeText(context, R.string.settings_ha_saved_toast, Toast.LENGTH_SHORT).show()
+            },
+        )
+        contentBox.addView(footerRow)
     }
 
     private fun buildAlarmsTab() {
         val cfg = IntegrationSettings.load(context)
-        val callCard = card(context.getString(R.string.settings_card_calls_tests))
-        callCard.addView(toggleRow(context.getString(R.string.settings_toggle_allow_calls), cfg.allowMuseCalls) { checked ->
+        addToggleRow(context.getString(R.string.settings_toggle_allow_calls), cfg.allowMuseCalls) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(allowMuseCalls = checked))
-        })
-        callCard.addView(toggleRow(context.getString(R.string.settings_toggle_morning_briefing), cfg.morningBriefingEnabled) { checked ->
-            saveAndNotify(IntegrationSettings.load(context).copy(morningBriefingEnabled = checked))
-        })
-
-        val testRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
         }
-        testRow.addView(
-            chipButton(context.getString(R.string.drawer_alarms_add), active = true) {
-                showAddAlarmDialog()
-            },
-        )
-        testRow.addView(spacer(10))
-        testRow.addView(
-            chipButton(context.getString(R.string.settings_btn_timer_5m), active = false) {
+        addToggleRow(context.getString(R.string.settings_toggle_morning_briefing), cfg.morningBriefingEnabled) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(morningBriefingEnabled = checked))
+        }
+
+        // Uniform 2-row action grid (touch-first, no horizontal scrolling)
+        contentBox.addView(hairlineDivider())
+        val actions = listOf(
+            Triple(context.getString(R.string.drawer_alarms_add), true) { showAddAlarmDialog() },
+            Triple(context.getString(R.string.settings_btn_timer_5m), false) {
                 AlarmScheduler.setTimer(context, 300, context.getString(R.string.settings_timer_5m_label))
                 Toast.makeText(context, R.string.settings_timer_5m_toast, Toast.LENGTH_SHORT).show()
                 rebuildContent()
             },
-        )
-        testRow.addView(spacer(10))
-        testRow.addView(
-            chipButton(context.getString(R.string.settings_btn_timer_10s), active = false) {
+            Triple(context.getString(R.string.settings_btn_timer_10s), false) {
                 AlarmScheduler.setTimer(context, 10, context.getString(R.string.settings_timer_10s_label))
                 Toast.makeText(context, R.string.settings_timer_10s_toast, Toast.LENGTH_SHORT).show()
                 rebuildContent()
             },
-        )
-        testRow.addView(spacer(10))
-        testRow.addView(
-            chipButton(context.getString(R.string.settings_btn_test_ring), active = false) {
+            Triple(context.getString(R.string.settings_btn_test_ring), false) {
                 onClose()
                 runCatching {
                     io.echomuse.app.calls.IncomingCallController.request(
@@ -678,23 +713,30 @@ class SettingsSheetView(
                     )
                 }
             },
-        )
-        testRow.addView(spacer(10))
-        testRow.addView(
-            chipButton(context.getString(R.string.settings_btn_test_briefing), active = false) {
+            Triple(context.getString(R.string.settings_btn_test_briefing), false) {
                 onClose()
                 EchoMuseRuntime.showMorningBriefingCard()
             },
         )
-        callCard.addView(android.widget.HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(testRow)
-        })
-        contentBox.addView(callCard)
+        val gridWrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(6))
+        }
+        addPillGrid(
+            container = gridWrap,
+            items = actions.map { it.first to it.second },
+            columns = 3,
+        ) { idx -> actions[idx].third() }
+        contentBox.addView(gridWrap)
 
-        val listCard = card(context.getString(R.string.settings_card_scheduled_alarms, latestAlarms.size))
+        addSectionKicker(context.getString(R.string.settings_card_scheduled_alarms, latestAlarms.size))
         if (latestAlarms.isEmpty()) {
-            listCard.addView(subtitleText(context.getString(R.string.settings_alarms_empty_hint)))
+            contentBox.addView(hairlineDivider())
+            contentBox.addView(
+                subtitleText(context.getString(R.string.settings_alarms_empty_hint)).apply {
+                    setPadding(0, dp(10), 0, dp(6))
+                },
+            )
         } else {
             for (alarm in latestAlarms) {
                 val timeStr = if (alarm.hour != null) {
@@ -705,66 +747,59 @@ class SettingsSheetView(
                         DateUtils.formatDateTime(context, alarm.at, DateUtils.FORMAT_SHOW_TIME),
                     )
                 }
-                val r = row("$timeStr  ${alarm.label}")
-                val enableSwitch = Switch(context).apply {
+                val r = addSettingRow("$timeStr  ${alarm.label}")
+                val enableSwitch = PillSwitchView(context).apply {
                     isChecked = alarm.enabled
-                    setOnCheckedChangeListener { _, checked ->
+                    onCheckedChange = { checked ->
                         AlarmScheduler.setEnabled(context, alarm.id, checked)
                     }
                 }
                 r.addView(enableSwitch)
                 r.addView(spacer(10))
-                r.addView(chipButton(context.getString(R.string.drawer_alarms_delete), active = false) {
-                    AlarmScheduler.delete(context, alarm.id)
-                    rebuildContent()
-                })
-                listCard.addView(r)
+                r.addView(
+                    pillButton(context.getString(R.string.drawer_alarms_delete), primary = false) {
+                        AlarmScheduler.delete(context, alarm.id)
+                        rebuildContent()
+                    }.apply { setTextColor(COLOR_DANGER) },
+                )
             }
         }
-        contentBox.addView(listCard)
     }
 
     private fun buildSystemTab() {
         val cfg = IntegrationSettings.load(context)
         val ip = localIpv4Address() ?: context.getString(R.string.settings_meters_ip_placeholder)
 
-        // Web Companion (:8181) card
-        val companionCard = card(context.getString(R.string.settings_card_web_companion))
+        // Web Companion (:8181)
         val activePin = onActiveCompanionPin()?.takeIf { it.isNotBlank() }
+        val compRow = addSettingRow(
+            context.getString(R.string.settings_card_web_companion),
+            subtitle = if (activePin != null) {
+                context.getString(R.string.settings_web_companion_url, ip)
+            } else {
+                context.getString(R.string.settings_web_companion_desc)
+            },
+        )
         if (activePin != null) {
-            companionCard.addView(subtitleText(context.getString(R.string.settings_web_companion_url, ip)))
-            companionCard.addView(
-                TextView(context).apply {
-                    text = context.getString(R.string.settings_web_companion_pin_label)
-                    textSize = 13f
-                    setTextColor(0xFFA7B7D6.toInt())
-                    setPadding(0, dp(6), 0, dp(2))
-                },
-            )
-            companionCard.addView(
+            compRow.addView(
                 TextView(context).apply {
                     text = activePin
-                    textSize = 28f
+                    textSize = 20f
                     typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                    letterSpacing = 0.2f
-                    setTextColor(0xFF58E4D3.toInt())
-                    setPadding(0, dp(2), 0, dp(10))
+                    letterSpacing = 0.16f
+                    setTextColor(COLOR_ACCENT)
+                    setPadding(0, 0, dp(12), 0)
                 },
             )
-            companionCard.addView(
-                chipButton(context.getString(R.string.settings_web_companion_close), active = false) {
+            compRow.addView(
+                pillButton(context.getString(R.string.settings_web_companion_close), primary = false) {
                     onCloseWebCompanion()
                     rebuildContent()
                 },
             )
         } else {
-            companionCard.addView(
-                subtitleText(context.getString(R.string.settings_web_companion_desc)).apply {
-                    setPadding(0, 0, 0, dp(10))
-                },
-            )
-            companionCard.addView(
-                chipButton(context.getString(R.string.settings_web_companion_open), active = true) {
+            compRow.addView(
+                pillButton(context.getString(R.string.settings_web_companion_open), primary = true) {
                     val pin = onOpenWebCompanion()
                     if (pin.isNullOrBlank()) {
                         Toast.makeText(context, R.string.settings_web_companion_unavailable, Toast.LENGTH_SHORT).show()
@@ -774,53 +809,59 @@ class SettingsSheetView(
                 },
             )
         }
-        contentBox.addView(companionCard)
 
-        // Owner PIN card
-        val pinCard = card(context.getString(R.string.settings_card_owner_pin))
+        // Owner PIN
         val pinSet = OwnerPin.isSet(context)
-        val pinRow = row(
-            context.getString(
+        val pinRow = addSettingRow(
+            context.getString(R.string.settings_card_owner_pin),
+            subtitle = context.getString(
                 if (pinSet) R.string.settings_owner_pin_status_set else R.string.settings_owner_pin_status_unset,
             ),
         )
         pinRow.addView(
-            chipButton(
+            pillButton(
                 context.getString(
                     if (pinSet) R.string.settings_owner_pin_change_btn else R.string.settings_owner_pin_set_btn,
                 ),
-                active = !pinSet,
+                primary = !pinSet,
             ) {
                 showOwnerPinDialog()
             },
         )
         if (pinSet) {
-            pinRow.addView(spacer(10))
+            pinRow.addView(spacer(8))
             pinRow.addView(
-                chipButton(context.getString(R.string.settings_owner_pin_clear_btn), active = false) {
+                pillButton(context.getString(R.string.settings_owner_pin_clear_btn), primary = false) {
                     OwnerPin.clearPin(context)
                     Toast.makeText(context, R.string.settings_owner_pin_cleared, Toast.LENGTH_SHORT).show()
                     rebuildContent()
-                },
+                }.apply { setTextColor(COLOR_DANGER) },
             )
         }
-        pinCard.addView(pinRow)
-        contentBox.addView(pinCard)
 
-        val metersCard = card(context.getString(R.string.settings_card_meters))
-        metersCard.addView(subtitleText(context.getString(R.string.settings_meters_endpoint, ip)))
+        // Usage / Meters section
+        addSectionKicker(context.getString(R.string.settings_card_meters))
+        contentBox.addView(hairlineDivider())
+        contentBox.addView(
+            subtitleText(context.getString(R.string.settings_meters_endpoint, ip)).apply {
+                setPadding(0, dp(8), 0, dp(8))
+            },
+        )
         val keyInput = inputField(context.getString(R.string.settings_meters_key_hint), cfg.metersKey, secret = true)
-        metersCard.addView(keyInput)
-        val metersBtns = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        contentBox.addView(keyInput)
+        val metersBtns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(6))
+        }
         metersBtns.addView(
-            chipButton(context.getString(R.string.settings_meters_save), active = true) {
+            pillButton(context.getString(R.string.settings_meters_save), primary = true) {
                 saveAndNotify(IntegrationSettings.load(context).copy(metersKey = keyInput.text.toString().trim()))
                 Toast.makeText(context, R.string.settings_meters_saved_toast, Toast.LENGTH_SHORT).show()
             },
         )
-        metersBtns.addView(spacer(12))
+        metersBtns.addView(spacer(10))
         metersBtns.addView(
-            chipButton(context.getString(R.string.settings_meters_load_demo), active = false) {
+            pillButton(context.getString(R.string.settings_meters_load_demo), primary = false) {
                 val nowSec = System.currentTimeMillis() / 1000L
                 val demo = org.json.JSONObject()
                     .put("title", "Usage · Demo")
@@ -843,13 +884,14 @@ class SettingsSheetView(
                 onClose()
             },
         )
-        metersCard.addView(metersBtns)
-        contentBox.addView(metersCard)
+        contentBox.addView(metersBtns)
 
+        // Diagnostics section
         val rt = Runtime.getRuntime()
         val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
-        val infoCard = card(context.getString(R.string.settings_card_diagnostics))
-        infoCard.addView(
+        addSectionKicker(context.getString(R.string.settings_card_diagnostics))
+        contentBox.addView(hairlineDivider())
+        contentBox.addView(
             subtitleText(
                 context.getString(
                     R.string.settings_diag_model,
@@ -857,9 +899,9 @@ class SettingsSheetView(
                     android.os.Build.MODEL,
                     android.os.Build.DEVICE,
                 ),
-            ),
+            ).apply { setPadding(0, dp(8), 0, dp(3)) },
         )
-        infoCard.addView(
+        contentBox.addView(
             subtitleText(
                 context.getString(
                     R.string.settings_diag_android,
@@ -868,7 +910,7 @@ class SettingsSheetView(
                 ),
             ),
         )
-        infoCard.addView(
+        contentBox.addView(
             subtitleText(
                 context.getString(
                     R.string.settings_diag_sdk,
@@ -877,7 +919,7 @@ class SettingsSheetView(
                 ),
             ),
         )
-        infoCard.addView(
+        contentBox.addView(
             subtitleText(
                 context.getString(
                     R.string.settings_diag_node,
@@ -886,7 +928,6 @@ class SettingsSheetView(
                 ),
             ),
         )
-        contentBox.addView(infoCard)
     }
 
     fun showAddAlarmDialog() {
@@ -979,7 +1020,7 @@ class SettingsSheetView(
         else -> formatEnumDisplayName(skin.name)
     }
 
-    private fun addChipGrid(
+    private fun addPillGrid(
         container: LinearLayout,
         items: List<Pair<String, Boolean>>,
         columns: Int = 4,
@@ -1001,11 +1042,12 @@ class SettingsSheetView(
                 val idx = rowStart + col
                 if (idx < total) {
                     val (label, active) = items[idx]
-                    val chip = chipButton(label, active = active) { onTap(idx) }.apply {
+                    val chip = pillButton(label, primary = active) { onTap(idx) }.apply {
                         textSize = 13f
+                        minHeight = dp(44)
                         setSingleLine(true)
                         ellipsize = TextUtils.TruncateAt.END
-                        setPadding(dp(8), dp(10), dp(8), dp(10))
+                        setPadding(dp(10), dp(10), dp(10), dp(10))
                     }
                     rowLayout.addView(
                         chip,
@@ -1044,103 +1086,154 @@ class SettingsSheetView(
     private fun parseCsv(raw: String): List<String> =
         raw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
-    private fun card(heading: String): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = rounded(0xFF141D31.toInt(), 16f, 0xFF263452.toInt())
-        setPadding(dp(18), dp(14), dp(18), dp(14))
-        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(14)
-        }
-        addView(
+    private fun hairlineDivider(): View = View(context).apply {
+        setBackgroundColor(COLOR_DIVIDER)
+        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1))
+    }
+
+    private fun addSectionKicker(heading: String, topPaddingDp: Int = 18) {
+        contentBox.addView(
             TextView(context).apply {
-                text = heading
-                textSize = 16f
+                text = heading.uppercase(Locale.getDefault())
+                textSize = 11.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(0xFF58E4D3.toInt())
-                setPadding(0, 0, 0, dp(10))
+                letterSpacing = 0.1f
+                setTextColor(COLOR_ACCENT_MUTED)
+                setPadding(0, dp(topPaddingDp), 0, dp(6))
             },
         )
     }
 
-    private fun row(labelText: String): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(6), 0, dp(6))
-        addView(
+    private fun addSettingRow(labelText: String, subtitle: String? = null): LinearLayout {
+        contentBox.addView(hairlineDivider())
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val textCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        textCol.addView(
             TextView(context).apply {
                 text = labelText
                 textSize = 15f
-                setTextColor(0xFFF1F5F9.toInt())
+                setTextColor(COLOR_TEXT_PRIMARY)
             },
-            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) },
         )
-    }
-
-    private fun toggleRow(labelText: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout =
-        row(labelText).apply {
-            addView(
-                Switch(context).apply {
-                    isChecked = initial
-                    setOnCheckedChangeListener { _, checked -> onChange(checked) }
+        if (!subtitle.isNullOrBlank()) {
+            textCol.addView(
+                TextView(context).apply {
+                    text = subtitle
+                    textSize = 12.5f
+                    setTextColor(COLOR_TEXT_MUTED)
+                    setPadding(0, dp(2), 0, 0)
                 },
             )
         }
+        row.addView(
+            textCol,
+            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) },
+        )
+        contentBox.addView(row)
+        return row
+    }
+
+    private fun addToggleRow(
+        labelText: String,
+        initial: Boolean,
+        subtitle: String? = null,
+        onChange: (Boolean) -> Unit,
+    ): PillSwitchView {
+        val row = addSettingRow(labelText, subtitle)
+        val sw = PillSwitchView(context).apply {
+            isChecked = initial
+            onCheckedChange = onChange
+        }
+        row.addView(sw)
+        return sw
+    }
 
     private fun inputField(hintText: String, initial: String, secret: Boolean = false): EditText =
         EditText(context).apply {
             hint = hintText
             setText(initial)
             textSize = 14f
-            setTextColor(0xFFF8FAFC.toInt())
-            setHintTextColor(0xFF7B8AA8.toInt())
-            background = rounded(0xFF0C1222.toInt(), 10f, 0xFF2D3C5C.toInt())
+            setTextColor(COLOR_TEXT_PRIMARY)
+            setHintTextColor(0xFF6B7D9E.toInt())
+            background = rounded(0xFF10182B.toInt(), 10f, COLOR_BORDER_SUBTLE)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             isSingleLine = true
             if (secret) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(8)
             }
         }
 
     private fun subtitleText(text: String): TextView = TextView(context).apply {
         this.text = text
-        textSize = 14f
-        setTextColor(0xFFA7B7D6.toInt())
+        textSize = 13.5f
+        setTextColor(COLOR_TEXT_MUTED)
         setPadding(0, dp(2), 0, dp(2))
     }
 
-    private fun flowRow(): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-    }
-
-    private fun chipButton(text: String, active: Boolean, onClick: () -> Unit): TextView =
+    private fun stepperBtn(symbol: String, onClick: () -> Unit): TextView =
         TextView(context).apply {
-            this.text = text
-            textSize = 14f
+            text = symbol
+            textSize = 16f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(COLOR_TEXT_SECONDARY_LIGHT)
             gravity = Gravity.CENTER
-            minHeight = dp(48)
-            minWidth = dp(48)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minWidth = dp(40)
+            minHeight = dp(36)
             isClickable = true
             isFocusable = true
-            styleChip(this, active)
+            background = rippleRounded(0x00000000, 999f, 0x00000000)
             setOnClickListener { onClick() }
         }
 
-    private fun styleChip(view: TextView?, active: Boolean) {
+    private fun pillButton(text: String, primary: Boolean, onClick: () -> Unit): TextView =
+        TextView(context).apply {
+            this.text = text
+            textSize = 13.5f
+            typeface = Typeface.create(
+                Typeface.DEFAULT,
+                if (primary) Typeface.BOLD else Typeface.NORMAL,
+            )
+            gravity = Gravity.CENTER
+            minHeight = dp(42)
+            minWidth = dp(48)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            isClickable = true
+            isFocusable = true
+            stylePill(this, primary)
+            setOnClickListener { onClick() }
+        }
+
+    private fun stylePill(view: TextView?, primary: Boolean) {
         if (view == null) return
-        view.setTextColor(if (active) 0xFF071318.toInt() else 0xFFE2E8F0.toInt())
+        view.setTextColor(if (primary) COLOR_ON_ACCENT else COLOR_TEXT_SECONDARY_LIGHT)
         view.background = rippleRounded(
-            if (active) 0xFF58E4D3.toInt() else 0xFF1F2B44.toInt(),
-            12f,
-            if (active) 0xFF58E4D3.toInt() else 0xFF3A4B6E.toInt(),
+            if (primary) COLOR_ACCENT else COLOR_SURFACE_PILL,
+            999f,
+            if (primary) COLOR_ACCENT else COLOR_BORDER_SUBTLE,
         )
     }
 
     private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
-        RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), rounded(fill, radiusDp, stroke), null)
+        RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(fill, radiusDp, stroke), null)
+
+    private fun rippleCircle(fill: Int, stroke: Int): Drawable =
+        RippleDrawable(
+            ColorStateList.valueOf(0x33FFFFFF),
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(fill)
+                setStroke(dp(1), stroke)
+            },
+            null,
+        )
 
     private fun spacer(dpWidth: Int): View = View(context).apply {
         layoutParams = LinearLayout.LayoutParams(dp(dpWidth), 1)
@@ -1150,7 +1243,7 @@ class SettingsSheetView(
         shape = GradientDrawable.RECTANGLE
         cornerRadius = radiusDp * density
         setColor(fill)
-        setStroke(dp(1), stroke)
+        if (stroke != 0) setStroke(dp(1), stroke)
     }
 
     private fun localIpv4Address(): String? = try {
@@ -1161,5 +1254,20 @@ class SettingsSheetView(
             ?.hostAddress
     } catch (_: Exception) {
         null
+    }
+
+    companion object {
+        private const val COLOR_BG = 0xFF0B1120.toInt()
+        private const val COLOR_TAB_ACTIVE = 0xFF1A253D.toInt()
+        private const val COLOR_SURFACE_PILL = 0xFF141E33.toInt()
+        private const val COLOR_BORDER_SUBTLE = 0xFF283652.toInt()
+        private const val COLOR_DIVIDER = 0x2294A3B8.toInt()
+        private const val COLOR_ACCENT = 0xFF58E4D3.toInt()
+        private const val COLOR_ACCENT_MUTED = 0xD958E4D3.toInt()
+        private const val COLOR_ON_ACCENT = 0xFF071318.toInt()
+        private const val COLOR_TEXT_PRIMARY = 0xFFF1F5F9.toInt()
+        private const val COLOR_TEXT_SECONDARY_LIGHT = 0xFFE2E8F0.toInt()
+        private const val COLOR_TEXT_MUTED = 0xFF8B9BB8.toInt()
+        private const val COLOR_DANGER = 0xFFF87171.toInt()
     }
 }
