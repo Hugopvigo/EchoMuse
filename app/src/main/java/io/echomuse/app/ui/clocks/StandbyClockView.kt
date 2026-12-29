@@ -119,6 +119,7 @@ class StandbyClockView(context: Context) : View(context) {
     private val avatarDstRect = RectF()
     private val avatarSrcRect = Rect()
     private val tmpRect = RectF()
+    private val nightAlarmHitRect = RectF()
     private val avatarClipPath = Path()
     private val weatherPath = Path()
     private val lcarsPath = Path()
@@ -428,7 +429,7 @@ class StandbyClockView(context: Context) : View(context) {
             ClockStyle.FLIP -> drawFlip(canvas, w, h, progress, nowMs, canAnimate)
             ClockStyle.ANALOG -> drawAnalog(canvas, w, h, progress, canAnimate)
             ClockStyle.LCARS_PRO -> drawLcarsPro(canvas, w, h, progress)
-            ClockStyle.NIGHT_RED -> drawNightRed(canvas, w, h, progress)
+            ClockStyle.NIGHT_RED -> drawNightRed(canvas, w, h, progress, nowMs, canAnimate)
             ClockStyle.USAGE_METERS -> drawOverlap(canvas, w, h, progress)
             ClockStyle.VU_METER -> {
                 val vuLevel = when {
@@ -714,7 +715,8 @@ class StandbyClockView(context: Context) : View(context) {
                 else -> StandbyTouchZone.NEUTRAL
             }
             ClockStyle.NIGHT_RED -> when {
-                hasAlarm && y >= h * 0.76f -> StandbyTouchZone.ALARM
+                hasAlarm && !nightAlarmHitRect.isEmpty && nightAlarmHitRect.contains(x, y) -> StandbyTouchZone.ALARM
+                hasAlarm && nightAlarmHitRect.isEmpty && y >= h * 0.76f -> StandbyTouchZone.ALARM
                 else -> StandbyTouchZone.NEUTRAL
             }
         }
@@ -1859,34 +1861,88 @@ class StandbyClockView(context: Context) : View(context) {
         }
     }
 
-    private fun drawNightRed(canvas: Canvas, w: Float, h: Float, sunrise: Float) {
+    private fun drawNightRed(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        sunrise: Float,
+        nowMs: Long,
+        canAnimate: Boolean,
+    ) {
         val digitColor = if (sunrise > 0f) {
-            ClockThemeEngine.lerpColor(0xFFCC1100.toInt(), 0xFFFFE6C2.toInt(), sunrise)
+            ClockThemeEngine.lerpColor(0xFFFF2414.toInt(), 0xFFFFE6C2.toInt(), sunrise)
         } else {
-            0xFFCC1100.toInt()
+            0xFFFF2414.toInt()
         }
         val dimColor = if (sunrise > 0f) {
-            ClockThemeEngine.lerpColor(0xFF6E0A04.toInt(), 0xFFDDA15E.toInt(), sunrise)
+            ClockThemeEngine.lerpColor(0xFFBB2214.toInt(), 0xFFDDA15E.toInt(), sunrise)
         } else {
-            0xFF6E0A04.toInt()
+            0xFFBB2214.toInt()
         }
 
         boldPaint.textAlign = Paint.Align.CENTER
-        boldPaint.textSize = h * 0.60f
+        boldPaint.textSize = h * 0.44f
         boldPaint.color = digitColor
-        val offsetY = -(boldPaint.ascent() + boldPaint.descent()) * 0.5f
-        canvas.drawText(data.timeText, w * 0.5f, h * 0.49f + offsetY, boldPaint)
+        val timeW = boldPaint.measureText(data.timeText)
+        val digitAscent = boldPaint.ascent()
+        val digitHeight = boldPaint.descent() - digitAscent
 
-        if (nightAlarmLine.isNotEmpty()) {
+        val hasAlarm = nightAlarmLine.isNotEmpty()
+        var alarmW = 0f
+        var alarmGap = 0f
+        var alarmHeight = 0f
+        var alarmAscent = 0f
+        if (hasAlarm) {
             textPaint.textAlign = Paint.Align.CENTER
-            textPaint.textSize = h * 0.075f
+            textPaint.textSize = h * 0.072f
             textPaint.color = dimColor
-            canvas.drawText(nightAlarmLine, w * 0.5f, h * 0.86f, textPaint)
+            alarmW = textPaint.measureText(nightAlarmLine)
+            alarmGap = h * 0.035f
+            alarmAscent = textPaint.ascent()
+            alarmHeight = textPaint.descent() - alarmAscent
+        }
+
+        val blockW = maxOf(timeW, alarmW)
+        val blockH = digitHeight + alarmGap + alarmHeight
+        val padX = w * 0.06f
+        val padY = h * 0.09f
+
+        val halfW = blockW * 0.5f
+        val minCx = (padX + halfW).coerceAtMost(w * 0.5f)
+        val maxCx = (w - padX - halfW).coerceAtLeast(w * 0.5f)
+        val ampX = ((maxCx - minCx) * 0.5f).coerceAtLeast(0f)
+
+        val minTop = padY
+        val maxTop = (h - padY - blockH).coerceAtLeast(minTop)
+        val centerTop = (minTop + maxTop) * 0.5f
+        val ampY = ((maxTop - minTop) * 0.5f).coerceAtLeast(0f)
+
+        val (nx, ny) = ClockThemeEngine.nightRedWanderPosition(nowMs)
+        val cx = w * 0.5f + nx * ampX
+        val blockTop = centerTop + ny * ampY
+
+        canvas.drawText(data.timeText, cx, blockTop - digitAscent, boldPaint)
+
+        if (hasAlarm) {
+            val alarmTop = blockTop + digitHeight + alarmGap
+            canvas.drawText(nightAlarmLine, cx, alarmTop - alarmAscent, textPaint)
+            nightAlarmHitRect.set(
+                cx - alarmW * 0.5f - 24f,
+                alarmTop - 16f,
+                cx + alarmW * 0.5f + 24f,
+                alarmTop + alarmHeight + 20f,
+            )
+        } else {
+            nightAlarmHitRect.setEmpty()
         }
 
         if (data.micMuted) {
-            dotPaint.color = 0xFF881100.toInt()
+            dotPaint.color = 0xFFCC2214.toInt()
             canvas.drawCircle(w * 0.94f, h * 0.11f, 8f, dotPaint)
+        }
+
+        if (canAnimate) {
+            postInvalidateDelayed(NIGHT_RED_ANIM_DELAY_MS)
         }
     }
 
@@ -2056,6 +2112,7 @@ class StandbyClockView(context: Context) : View(context) {
         const val SPLIT_FLAP_ANIM_DELAY_MS = 33L
         const val VU_ANIM_DELAY_MS = 50L
         const val PIXEL_MATRIX_ANIM_DELAY_MS = 120L
+        const val NIGHT_RED_ANIM_DELAY_MS = 66L
 
         const val COLOR_MIC_MUTED = 0xFFE5534B.toInt()
         const val COLOR_SUN_GOLD = 0xFFFFC947.toInt()

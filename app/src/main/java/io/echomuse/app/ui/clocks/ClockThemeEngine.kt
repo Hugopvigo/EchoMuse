@@ -312,6 +312,18 @@ object ClockThemeEngine {
     }
 
     /**
+     * Smooth, non-repeating normalized position in [-1f, 1f] x [-1f, 1f] for anti-burn-in
+     * roaming of the NIGHT_RED clock across the screen. Uses coprime periods (137s X / 89s Y)
+     * so the clock glides gently over the whole safe area without dwelling on the same pixels.
+     */
+    fun nightRedWanderPosition(elapsedMs: Long): Pair<Float, Float> {
+        val tSec = elapsedMs.coerceAtLeast(0L) / 1000.0
+        val x = sin(2.0 * PI * tSec / 137.0).toFloat().coerceIn(-1f, 1f)
+        val y = sin(2.0 * PI * tSec / 89.0).toFloat().coerceIn(-1f, 1f)
+        return x to y
+    }
+
+    /**
      * Pure-math 24h solar elevation approximation returning sin(altitude) in [-1f, 1f].
      * Positive values indicate daytime (above horizon), negative values indicate night.
      */

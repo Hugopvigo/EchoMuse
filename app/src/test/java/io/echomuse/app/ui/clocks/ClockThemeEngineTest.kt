@@ -194,6 +194,28 @@ class ClockThemeEngineTest {
     }
 
     @Test
+    fun nightRedWanderPositionRoamsAcrossAllQuadrantsWithinBounds() {
+        var sawPosPos = false
+        var sawPosNeg = false
+        var sawNegPos = false
+        var sawNegNeg = false
+        for (sec in 0..300 step 5) {
+            val (x, y) = ClockThemeEngine.nightRedWanderPosition(sec * 1_000L)
+            assertTrue("x in [-1, 1] at ${sec}s: $x", x in -1f..1f)
+            assertTrue("y in [-1, 1] at ${sec}s: $y", y in -1f..1f)
+            if (x > 0.25f && y > 0.25f) sawPosPos = true
+            if (x > 0.25f && y < -0.25f) sawPosNeg = true
+            if (x < -0.25f && y > 0.25f) sawNegPos = true
+            if (x < -0.25f && y < -0.25f) sawNegNeg = true
+        }
+        assertTrue("reaches (+,+) quadrant", sawPosPos)
+        assertTrue("reaches (+,-) quadrant", sawPosNeg)
+        assertTrue("reaches (-,+) quadrant", sawNegPos)
+        assertTrue("reaches (-,-) quadrant", sawNegNeg)
+        assertEquals(0f to 0f, ClockThemeEngine.nightRedWanderPosition(-1_000L))
+    }
+
+    @Test
     fun forecastDayAndStandbyClockDataDefaultsAreBackwardCompatible() {
         val day = ForecastDayUi(
             label = "lun",
