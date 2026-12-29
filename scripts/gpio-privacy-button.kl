@@ -1,0 +1,3 @@
+# Remaps the Echo Show 5 top privacy button (gating input device) from KEY_POWER (116) to F12.
+# Short press (<800ms) toggles EchoMuse soft sleep; long press keeps native hardware mic mute.
+key 116   F12
