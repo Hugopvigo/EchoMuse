@@ -7,9 +7,9 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.echomuse.app.R
@@ -37,7 +37,6 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
     private fun dp(v: Int): Int = (v * density + 0.5f).toInt()
     private fun dpf(v: Float): Float = v * density
 
-    private val scrollView = HorizontalScrollView(context)
     private val pillContainer = LinearLayout(context)
     private val pillBackground = GradientDrawable()
 
@@ -71,10 +70,13 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         pillContainer.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = pillBackground
             isClickable = true
             isFocusable = true
+            // Tapping a gap inside the pill refreshes the timer instead of falling through
+            // to the standby layer and dismissing the bar accidentally.
+            setOnClickListener { showTransient(lastTimeoutMs) }
         }
 
         val isEs = Locale.getDefault().language.equals("es", ignoreCase = true)
@@ -82,7 +84,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         talkBtn = createButton(
             label = "🎙 Muse",
             contentDesc = context.getString(R.string.cd_talk_with_muse),
-            minWidthDp = 82,
+            minWidthDp = 92,
             isPrimary = true,
         ) {
             onTalkClick?.invoke()
@@ -91,7 +93,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         brightDownBtn = createButton(
             label = "☀−",
             contentDesc = if (isEs) "Bajar brillo" else "Decrease brightness",
-            minWidthDp = 48,
+            minWidthDp = 54,
         ) {
             onBrightnessStep?.invoke(-BRIGHTNESS_STEP)
             showTransient(lastTimeoutMs)
@@ -100,7 +102,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         brightUpBtn = createButton(
             label = "☀+",
             contentDesc = if (isEs) "Subir brillo" else "Increase brightness",
-            minWidthDp = 48,
+            minWidthDp = 54,
         ) {
             onBrightnessStep?.invoke(BRIGHTNESS_STEP)
             showTransient(lastTimeoutMs)
@@ -109,7 +111,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         volDownBtn = createButton(
             label = "🔊−",
             contentDesc = if (isEs) "Bajar volumen" else "Volume down",
-            minWidthDp = 48,
+            minWidthDp = 54,
         ) {
             onVolumeStep?.invoke(false)
             showTransient(lastTimeoutMs)
@@ -118,7 +120,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         volUpBtn = createButton(
             label = "🔊+",
             contentDesc = if (isEs) "Subir volumen" else "Volume up",
-            minWidthDp = 48,
+            minWidthDp = 54,
         ) {
             onVolumeStep?.invoke(true)
             showTransient(lastTimeoutMs)
@@ -127,7 +129,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         studioBtn = createButton(
             label = "✦ Skins",
             contentDesc = if (isEs) "Esferas y skins" else "Faces and skins",
-            minWidthDp = 76,
+            minWidthDp = 82,
         ) {
             onStudioClick?.invoke()
         }
@@ -135,7 +137,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         focusBtn = createButton(
             label = "⏱",
             contentDesc = if (isEs) "Modo enfoque" else "Focus mode",
-            minWidthDp = 44,
+            minWidthDp = 52,
         ) {
             onFocusClick?.invoke()
         }
@@ -143,7 +145,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         drawerBtn = createButton(
             label = "☰",
             contentDesc = if (isEs) "Panel rápido" else "Quick panel",
-            minWidthDp = 44,
+            minWidthDp = 52,
         ) {
             onDrawerClick?.invoke()
         }
@@ -151,7 +153,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         nightBtn = createButton(
             label = "🌙",
             contentDesc = context.getString(R.string.cd_night_mode),
-            minWidthDp = 44,
+            minWidthDp = 52,
         ) {
             onNightToggle?.invoke()
             showTransient(lastTimeoutMs)
@@ -160,41 +162,31 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         settingsBtn = createButton(
             label = "⚙",
             contentDesc = context.getString(R.string.cd_settings),
-            minWidthDp = 44,
+            minWidthDp = 52,
         ) {
             onSettingsClick?.invoke()
         }
 
         addHudButton(talkBtn, gapEndDp = 6)
         addDivider()
-        addHudButton(brightDownBtn, gapEndDp = 4)
+        addHudButton(brightDownBtn, gapEndDp = 6)
         addHudButton(brightUpBtn, gapEndDp = 6)
         addDivider()
-        addHudButton(volDownBtn, gapEndDp = 4)
+        addHudButton(volDownBtn, gapEndDp = 6)
         addHudButton(volUpBtn, gapEndDp = 6)
         addDivider()
-        addHudButton(studioBtn, gapEndDp = 4)
-        addHudButton(focusBtn, gapEndDp = 4)
-        addHudButton(drawerBtn, gapEndDp = 4)
-        addHudButton(nightBtn, gapEndDp = 4)
+        addHudButton(studioBtn, gapEndDp = 6)
+        addHudButton(focusBtn, gapEndDp = 6)
+        addHudButton(drawerBtn, gapEndDp = 6)
+        addHudButton(nightBtn, gapEndDp = 6)
         addHudButton(settingsBtn, gapEndDp = 0)
 
-        scrollView.apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipToPadding = false
-            addView(
-                pillContainer,
-                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL),
-            )
-        }
-
         addView(
-            scrollView,
+            pillContainer,
             LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(12)
-                marginStart = dp(12)
-                marginEnd = dp(12)
+                bottomMargin = dp(22)
+                marginStart = dp(10)
+                marginEnd = dp(10)
             },
         )
 
@@ -206,8 +198,8 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         this.palette = palette
         pillBackground.apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpf(28f)
-            setColor(ClockThemeEngine.withAlpha(palette.cardBg, 0xDF))
+            cornerRadius = dpf(32f)
+            setColor(ClockThemeEngine.withAlpha(palette.cardBg, 0xE6))
             setStroke(dp(1), ClockThemeEngine.withAlpha(palette.divider, 0xCC))
         }
 
@@ -312,14 +304,26 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         val btn = TextView(context).apply {
             text = label
             contentDescription = contentDesc
-            textSize = if (isPrimary) 14f else 13.5f
+            textSize = if (isPrimary) 15f else 14.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
             isSingleLine = true
             minWidth = dp(minWidthDp)
-            setPadding(dp(11), 0, dp(11), 0)
+            setPadding(dp(12), 0, dp(12), 0)
             isClickable = true
             isFocusable = true
+            setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        if (isHiding) showTransient(lastTimeoutMs)
+                        v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(60L).start()
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
+                    }
+                }
+                false
+            }
             setOnClickListener { onClick() }
         }
         allButtons.add(btn)
@@ -329,7 +333,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
     private fun addHudButton(btn: TextView, gapEndDp: Int) {
         pillContainer.addView(
             btn,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)).apply {
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(52)).apply {
                 marginEnd = dp(gapEndDp)
             },
         )
@@ -340,7 +344,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
         dividers.add(div)
         pillContainer.addView(
             div,
-            LinearLayout.LayoutParams(dp(1), dp(22)).apply {
+            LinearLayout.LayoutParams(dp(1), dp(26)).apply {
                 marginEnd = dp(6)
             },
         )
@@ -387,7 +391,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
     private fun ripplePill(fillColor: Int, strokeColor: Int, rippleColor: Int): Drawable {
         val content = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpf(21f)
+            cornerRadius = dpf(26f)
             setColor(fillColor)
             setStroke(dp(1), strokeColor)
         }
@@ -395,7 +399,7 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
     }
 
     companion object {
-        private const val DEFAULT_TIMEOUT_MS = 6_000L
+        private const val DEFAULT_TIMEOUT_MS = 9_000L
         private const val BRIGHTNESS_STEP = 0.15f
         private const val ANIM_IN_MS = 160L
         private const val ANIM_OUT_MS = 180L
