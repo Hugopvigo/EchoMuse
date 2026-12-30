@@ -2,7 +2,7 @@
 # Muse Gadget SDK comes from https://github.com/muserooms/muse-gadget-android via JitPack.
 
 [versions]
-museGadget = "v0.8.2"
+museGadget = "v0.10.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
 json = "20240303"

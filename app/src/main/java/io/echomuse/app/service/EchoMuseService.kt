@@ -1583,6 +1583,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                             threadId = destination,
                             screen = true,
                             halfDuplex = true,
+                            holdMicDuringReply = true,
                             silenceTimer = silenceTimer,
                             overallTimeoutSec = CALL_LIMIT_SEC,
                             onRemoteCleanupFailed = cleanupFailure(session),
@@ -1597,6 +1598,9 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                         call.run(pcmSource, meteredSink)
                     } finally {
                         admissionSent = call.admissionSent
+                        if (useVideoCall) {
+                            Log.i(TAG, "Video call ended: decoded=${h264Decoder.decodedFrames.get()}, dropped=${h264Decoder.dropped}")
+                        }
                     }
                     CallDiagnostics.record("call", reason)
                 }
@@ -2120,6 +2124,10 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                     LinkOutcome.UNREACHABLE -> {
                         st.wake(pairing, vmId)
                         delay(5000L)
+                    }
+                    LinkOutcome.FORBIDDEN -> {
+                        backoffMs = (backoffMs * 2).coerceIn(15_000L, 60_000L)
+                        delay(backoffMs)
                     }
                     LinkOutcome.STOPPED -> delay(500L)
                     else -> {
