@@ -1004,12 +1004,21 @@ class SettingsSheetView(
         contentBox.addView(
             subtitleText(
                 context.getString(
+                    R.string.settings_diag_app,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                ),
+            ).apply { setPadding(0, dp(8), 0, dp(3)) },
+        )
+        contentBox.addView(
+            subtitleText(
+                context.getString(
                     R.string.settings_diag_model,
                     android.os.Build.MANUFACTURER,
                     android.os.Build.MODEL,
                     android.os.Build.DEVICE,
                 ),
-            ).apply { setPadding(0, dp(8), 0, dp(3)) },
+            ),
         )
         contentBox.addView(
             subtitleText(
