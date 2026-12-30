@@ -3,6 +3,7 @@ package io.echomuse.app.service
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import io.echomuse.app.audio.MicHighPassFilter
 import io.echomuse.app.audio.MicPreampProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,7 @@ internal class AudioCaptureLoop(
     private val canListen: () -> Boolean,
     private val micTaken: () -> Boolean = { false },
     private val micGainDbProvider: () -> Int = { MicPreampProcessor.defaultGainDbForDevice() },
+    private val isSpeakerEchoGuarded: () -> Boolean = { false },
     private val onWake: (Long) -> Unit,
     private val onOverflow: () -> Unit,
 ) {
@@ -92,10 +94,12 @@ internal class AudioCaptureLoop(
                     record = AndroidMic24kCapture(deviceRate = rate)
 
                     val frameShorts = ShortArray(VoiceCall.FRAME_SAMPLES)
+                    val highPassFilter = MicHighPassFilter()
                     var silentSamples = 0
                     val muteSamples = VoiceCall.SAMPLE_RATE * 600 / 1000
                     var detectorGeneration = -1L
                     var measurement: WakeMeasurement? = null
+                    var wasEchoGuarded = false
 
                     while (isActive && _state.value.hasMicPermission) {
                         val generation = wakeCalls.generation
@@ -107,12 +111,16 @@ internal class AudioCaptureLoop(
                             outShorts = frameShorts,
                             gainDb = gainDb,
                             mutatePcmInPlace = true,
+                            highPassFilter = highPassFilter,
                         )
                         val takenByOtherApp = micTaken()
                         silentSamples = if (allZero && !takenByOtherApp) {
                             (silentSamples + (pcmBytes.size ushr 1)).coerceAtMost(muteSamples)
                         } else 0
                         val silent = silentSamples >= muteSamples
+                        if (silent) {
+                            highPassFilter.reset()
+                        }
                         val gate = MicGate.muted(nowElapsed)
                         val hwMuted = gate == true || silent
 
@@ -145,8 +153,14 @@ internal class AudioCaptureLoop(
                         }
 
                         val inCooldown = nowElapsed < curState.postHangupGuardUntilElapsedMs
+                        val speakerEchoGuarded = isSpeakerEchoGuarded()
+                        if (speakerEchoGuarded && !wasEchoGuarded) {
+                            activeDetector.reset()
+                        }
+                        wasEchoGuarded = speakerEchoGuarded
                         val shouldDetect = !curState.wakeTuning && !callActive && canListen() &&
                             !inCooldown &&
+                            !speakerEchoGuarded &&
                             curState.wakeWordEnabled &&
                             !curState.resting &&
                             curState.suspendedVmId == null &&

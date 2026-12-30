@@ -26,6 +26,7 @@ import io.echomuse.app.audio.CallVolume
 import io.echomuse.app.audio.LoudVoice
 import io.echomuse.app.audio.LowLatencyEarcons
 import io.echomuse.app.audio.MicPreampProcessor
+import io.echomuse.app.audio.PlaybackEchoGuard
 import io.echomuse.app.audio.RadioBrowserClient
 import io.echomuse.app.audio.RadioStreamPlayer
 import io.echomuse.app.audio.VoiceLevel
@@ -133,6 +134,9 @@ object EchoMuseRuntime {
     private val soundPlayerLock = Any()
     private val soundInterruptions = AtomicLong()
     private val commandSlots = CommandSlots()
+    internal val playbackEchoGuard = PlaybackEchoGuard().also { guard ->
+        LowLatencyEarcons.onPlaybackStarted = { durationMs -> guard.markPlaybackFor(durationMs) }
+    }
     private var soundPlayer: SoundPlayer? = null
     internal var soundPlayerFactory: () -> SoundPlayer = ::AndroidSoundPlayer
     private var bleServer: AndroidBlePairingServer? = null
@@ -167,12 +171,20 @@ object EchoMuseRuntime {
                 }
             }
 
-        override suspend fun play(mp3: ByteArray, limitMs: Int, beforeStart: () -> Unit): Int =
-            obtainSoundPlayer().play(mp3, limitMs) {
-                if (isCallActive) throw CommandFailure("interrupted", "Call started")
-                if (isMediaMuted()) throw CommandFailure("muted", "Sound is muted")
-                beforeStart()
+        override suspend fun play(mp3: ByteArray, limitMs: Int, beforeStart: () -> Unit): Int {
+            var started = false
+            return try {
+                obtainSoundPlayer().play(mp3, limitMs) {
+                    if (isCallActive) throw CommandFailure("interrupted", "Call started")
+                    if (isMediaMuted()) throw CommandFailure("muted", "Sound is muted")
+                    beforeStart()
+                    playbackEchoGuard.beginPlayback()
+                    started = true
+                }
+            } finally {
+                if (started) playbackEchoGuard.endPlayback()
             }
+        }
     }
 
     private fun isMediaMuted(): Boolean {
@@ -312,6 +324,7 @@ object EchoMuseRuntime {
         { !isCallClosingBlocking() && !pendingEndCalls.paused && !AlarmRinger.isRinging && IncomingCallController.ringingFlow.value == null },
         { micSharing?.taken() == true },
         { cachedMicGainDb },
+        { playbackEchoGuard.isPlayingOrInEchoTail() },
         { generation -> startVoiceCall(wakeGeneration = generation) },
     ) {
         hangupCall("input_overflow")

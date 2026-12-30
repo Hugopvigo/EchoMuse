@@ -16,6 +16,12 @@ object LowLatencyEarcons {
 
     const val WAKE_MUTE_WINDOW_MS = 140L
     const val READY_MUTE_WINDOW_MS = 110L
+    private const val WAKE_DURATION_MS = 110L
+    private const val READY_DURATION_MS = 90L
+    private const val END_DURATION_MS = 180L
+
+    @Volatile
+    var onPlaybackStarted: ((durationMs: Long) -> Unit)? = null
 
     private data class ToneSpec(
         val freqHz: Double,
@@ -98,18 +104,21 @@ object LowLatencyEarcons {
     }
 
     fun playWake() {
+        onPlaybackStarted?.invoke(WAKE_DURATION_MS)
         executor.execute {
             wakeTrack = replayOrRecreate(wakeTrack, wakePcm)
         }
     }
 
     fun playReady() {
+        onPlaybackStarted?.invoke(READY_DURATION_MS)
         executor.execute {
             readyTrack = replayOrRecreate(readyTrack, readyPcm)
         }
     }
 
     fun playEnd() {
+        onPlaybackStarted?.invoke(END_DURATION_MS)
         executor.execute {
             endTrack = replayOrRecreate(endTrack, endPcm)
         }

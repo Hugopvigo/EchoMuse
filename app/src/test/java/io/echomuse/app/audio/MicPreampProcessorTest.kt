@@ -5,6 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 class MicPreampProcessorTest {
     @Test fun defaultGainTargetsCheckersOnly() {
@@ -93,6 +97,65 @@ class MicPreampProcessorTest {
         for (i in 1 until count) {
             assertTrue("Expected monotonic decrease at index $i", negOut[i] <= negOut[i - 1])
         }
+    }
+
+    @Test fun highPassFilterRemovesDcOffsetAndPreservesSpeechBand() {
+        val hpf = MicHighPassFilter()
+        // Feed 0.25 s of constant DC offset (4000) -> output should settle near zero.
+        val dcFrame = ShortArray(960) { 4000 }
+        val out = ShortArray(960)
+        repeat(7) {
+            MicPreampProcessor.processFrame24k(
+                encodeLe(dcFrame),
+                out,
+                gainDb = 0,
+                mutatePcmInPlace = true,
+                highPassFilter = hpf,
+            )
+        }
+        assertTrue("Expected DC tail near zero, got ${out.last()}", abs(out.last().toInt()) < 50)
+
+        // Feed a 1 kHz speech-band sine wave -> amplitude should stay > 95%.
+        hpf.reset()
+        val amplitude = 10_000.0
+        val sine = ShortArray(2400) { n ->
+            (amplitude * sin(2.0 * PI * 1000.0 * n / 24_000.0)).toInt().toShort()
+        }
+        val sinePcm = encodeLe(sine)
+        val sineOut = ShortArray(sine.size)
+        MicPreampProcessor.processFrame24k(
+            sinePcm,
+            sineOut,
+            gainDb = 0,
+            mutatePcmInPlace = true,
+            highPassFilter = hpf,
+        )
+        // Measure RMS on the second half (steady state).
+        var sumSq = 0.0
+        for (i in 1200 until sineOut.size) {
+            val v = sineOut[i].toDouble()
+            sumSq += v * v
+        }
+        val rmsOut = sqrt(sumSq / 1200.0)
+        val expectedRms = amplitude / sqrt(2.0)
+        assertTrue("Expected 1 kHz RMS near $expectedRms, got $rmsOut", rmsOut > expectedRms * 0.95)
+
+        // Mutated PCM bytes must match outShorts even when gainDb == 0.
+        val decoded = ShortArray(sine.size)
+        MicPreampProcessor.processFrame24k(sinePcm, decoded, gainDb = 0, mutatePcmInPlace = false)
+        assertArrayEquals(sineOut, decoded)
+    }
+
+    @Test fun highPassFilterPreservesRawAllZeroMuteDetection() {
+        val hpf = MicHighPassFilter()
+        // Prime filter state with non-zero input.
+        val loud = encodeLe(ShortArray(64) { 8000 })
+        val out = ShortArray(64)
+        assertFalse(MicPreampProcessor.processFrame24k(loud, out, gainDb = 6, highPassFilter = hpf))
+
+        // Next frame is all zeros (hardware mute): must still report allZero = true.
+        val zeros = ByteArray(128)
+        assertTrue(MicPreampProcessor.processFrame24k(zeros, out, gainDb = 6, highPassFilter = hpf))
     }
 
     private fun encodeLe(samples: ShortArray): ByteArray {
