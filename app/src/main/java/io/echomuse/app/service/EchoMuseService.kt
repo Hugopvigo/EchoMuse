@@ -339,6 +339,9 @@ object EchoMuseRuntime {
     private val isCallActive: Boolean
         get() = activeCallGen != 0L
 
+    internal val isVoiceCallActive: Boolean
+        get() = isCallActive
+
     private fun isCallGenActive(gen: Long): Boolean =
         gen != 0L && activeCallGen == gen
 

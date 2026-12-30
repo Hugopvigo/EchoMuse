@@ -29,6 +29,7 @@ import io.echomuse.app.integrations.EchoMuseConfig
 import io.echomuse.app.integrations.IntegrationSettings
 import io.echomuse.app.integrations.OpenMeteoClient
 import io.echomuse.app.service.AppLocale
+import io.echomuse.app.service.AppUpdater
 import io.echomuse.app.service.ChatTargets
 import io.echomuse.app.service.EchoMuseRuntime
 import io.echomuse.app.service.EchoMuseUiState
@@ -995,6 +996,118 @@ class SettingsSheetView(
             },
         )
         contentBox.addView(metersBtns)
+
+        // OTA Updates section
+        addSectionKicker(context.getString(R.string.settings_card_updates))
+        contentBox.addView(hairlineDivider())
+        val initialFound = AppUpdater.available.value
+        val updateStatusView = subtitleText(
+            if (initialFound != null) {
+                context.getString(R.string.settings_updates_status_available, initialFound.version)
+            } else {
+                context.getString(R.string.settings_updates_status_current, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+            },
+        ).apply {
+            setPadding(0, dp(8), 0, dp(6))
+            if (initialFound != null) setTextColor(COLOR_ACCENT)
+        }
+        contentBox.addView(updateStatusView)
+
+        if (!AppUpdater.canUpdate()) {
+            contentBox.addView(
+                subtitleText(context.getString(R.string.settings_updates_requires_owner)).apply {
+                    setPadding(0, 0, 0, dp(6))
+                },
+            )
+        }
+
+        val updateBtns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        updateBtns.addView(
+            pillButton(context.getString(R.string.settings_updates_check), primary = false) {
+                if (AppUpdater.working.value) return@pillButton
+                updateStatusView.setTextColor(COLOR_TEXT_MUTED)
+                updateStatusView.text = context.getString(R.string.settings_updates_status_checking)
+                uiScope.launch {
+                    val result = runCatching { withContext(Dispatchers.IO) { AppUpdater.check() } }
+                    result.onSuccess { found ->
+                        if (found != null) {
+                            updateStatusView.setTextColor(COLOR_ACCENT)
+                            updateStatusView.text = context.getString(R.string.settings_updates_status_available, found.version)
+                        } else {
+                            updateStatusView.setTextColor(COLOR_TEXT_MUTED)
+                            updateStatusView.text = context.getString(R.string.settings_updates_status_uptodate, BuildConfig.VERSION_NAME)
+                        }
+                    }.onFailure { err ->
+                        updateStatusView.setTextColor(COLOR_DANGER)
+                        updateStatusView.text = context.getString(R.string.settings_updates_status_error, err.message ?: "network")
+                    }
+                }
+            },
+        )
+        updateBtns.addView(spacer(10))
+        updateBtns.addView(
+            pillButton(context.getString(R.string.settings_updates_install), primary = true) {
+                if (!AppUpdater.canUpdate()) {
+                    Toast.makeText(context, R.string.settings_updates_requires_owner, Toast.LENGTH_SHORT).show()
+                    return@pillButton
+                }
+                if (AppUpdater.working.value) return@pillButton
+                updateStatusView.setTextColor(COLOR_ACCENT)
+                updateStatusView.text = context.getString(R.string.settings_updates_status_working)
+                uiScope.launch {
+                    val outcome = runCatching {
+                        withContext(Dispatchers.IO) {
+                            AppUpdater.update { EchoMuseRuntime.isVoiceCallActive }
+                        }
+                    }.getOrElse { err -> err.message ?: "error" }
+                    updateStatusView.setTextColor(
+                        if (outcome.startsWith("installing") || outcome.startsWith("up to date")) COLOR_ACCENT else COLOR_DANGER,
+                    )
+                    updateStatusView.text = outcome
+                }
+            },
+        )
+        contentBox.addView(updateBtns)
+
+        addToggleRow(
+            labelText = context.getString(R.string.settings_updates_auto),
+            initial = AppUpdater.autoOn.value,
+            subtitle = context.getString(R.string.settings_updates_auto_sub),
+        ) { enabled ->
+            AppUpdater.setAutoOn(enabled)
+        }
+
+        val hourRow = addSettingRow(context.getString(R.string.settings_updates_hour))
+        var selectedHour = AppUpdater.autoHour.value
+        val hourLabel = TextView(context).apply {
+            text = String.format(java.util.Locale.US, "%02d:00", selectedHour)
+            textSize = 14f
+            setTextColor(COLOR_TEXT_PRIMARY)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        val hourControls = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(
+                pillButton("−", primary = false) {
+                    selectedHour = (selectedHour + 23) % 24
+                    AppUpdater.setAutoHour(selectedHour)
+                    hourLabel.text = String.format(java.util.Locale.US, "%02d:00", selectedHour)
+                },
+            )
+            addView(hourLabel)
+            addView(
+                pillButton("+", primary = false) {
+                    selectedHour = (selectedHour + 1) % 24
+                    AppUpdater.setAutoHour(selectedHour)
+                    hourLabel.text = String.format(java.util.Locale.US, "%02d:00", selectedHour)
+                },
+            )
+        }
+        hourRow.addView(hourControls)
 
         // Diagnostics section
         val rt = Runtime.getRuntime()
