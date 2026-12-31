@@ -24,6 +24,7 @@ enum class ClockSkin {
 
 enum class ClockStyle {
     MUSE_HUB,
+    MUSE_DOCK,
     DASHBOARD,
     OVERLAP,
     FLIP,
@@ -410,5 +411,48 @@ object ClockThemeEngine {
     fun withAlpha(color: Int, alpha: Int): Int {
         val clamped = alpha.coerceIn(0, 255)
         return (clamped shl 24) or (color and 0x00FFFFFF)
+    }
+
+    /**
+     * Dynamic ambient background gradient (topColor to bottomColor) driven by local hour and weather.
+     * High contrast dark/rich tones so light clock typography stays crisp across all hours.
+     */
+    fun dynamicBackground(hour24: Int, iconKind: String): Pair<Int, Int> {
+        val kind = iconKind.uppercase()
+        val isStorm = kind.contains("STORM") || kind.contains("THUNDER")
+        val isRain = !isStorm && (kind.contains("RAIN") || kind.contains("DRIZZLE") || kind.contains("SHOWER"))
+        val isSnow = kind.contains("SNOW") || kind.contains("SLEET")
+        val isCloudy = kind.contains("CLOUD") || kind.contains("FOG") || kind.contains("OVERCAST")
+
+        return when (hour24) {
+            in 6..8 -> when { // Dawn
+                isStorm -> 0xFF0D1321.toInt() to 0xFF3E1F47.toInt()
+                isRain -> 0xFF1B263B.toInt() to 0xFF4A5568.toInt()
+                isSnow -> 0xFF28384D.toInt() to 0xFF5A6B7C.toInt()
+                isCloudy -> 0xFF2B2D42.toInt() to 0xFF8D5B7A.toInt()
+                else -> 0xFF2D1B4E.toInt() to 0xFFC05621.toInt()
+            }
+            in 9..17 -> when { // Day
+                isStorm -> 0xFF0F172A.toInt() to 0xFF312E81.toInt()
+                isRain -> 0xFF16222A.toInt() to 0xFF2C4257.toInt()
+                isSnow -> 0xFF1E3A5F.toInt() to 0xFF4A6FA5.toInt()
+                isCloudy -> 0xFF1E3A5F.toInt() to 0xFF335C81.toInt()
+                else -> 0xFF0369A1.toInt() to 0xFF0C4A6E.toInt()
+            }
+            in 18..20 -> when { // Sunset
+                isStorm -> 0xFF090D16.toInt() to 0xFF3B1D36.toInt()
+                isRain -> 0xFF141E30.toInt() to 0xFF3D344C.toInt()
+                isSnow -> 0xFF23304A.toInt() to 0xFF5A5270.toInt()
+                isCloudy -> 0xFF281C36.toInt() to 0xFF8B475D.toInt()
+                else -> 0xFF3C1642.toInt() to 0xFFB84A14.toInt()
+            }
+            else -> when { // Night (21..5)
+                isStorm -> 0xFF03050A.toInt() to 0xFF241335.toInt()
+                isRain -> 0xFF04070D.toInt() to 0xFF162436.toInt()
+                isSnow -> 0xFF0F1B2D.toInt() to 0xFF2A3F5F.toInt()
+                isCloudy -> 0xFF070B14.toInt() to 0xFF1C2536.toInt()
+                else -> 0xFF050816.toInt() to 0xFF17183B.toInt()
+            }
+        }
     }
 }

@@ -482,6 +482,7 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
 
     private fun styleDisplayName(style: ClockStyle): String = when (style) {
         ClockStyle.MUSE_HUB -> "Muse Hub"
+        ClockStyle.MUSE_DOCK -> "Muse Dock"
         ClockStyle.DASHBOARD -> if (isEs) "Panel" else "Dashboard"
         ClockStyle.OVERLAP -> "Overlap"
         ClockStyle.FLIP -> "Flip"
@@ -628,6 +629,24 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
                     shapePaint.color = ClockThemeEngine.withAlpha(palette.cardBg, 0xCC)
                     tmpRect.set(w * 0.44f, h * 0.60f, w * 0.90f, h * 0.80f)
                     canvas.drawRoundRect(tmpRect, dpf(4f), dpf(4f), shapePaint)
+                }
+                ClockStyle.MUSE_DOCK -> {
+                    textPaint.color = primary
+                    textPaint.textSize = h * 0.28f
+                    canvas.drawText("10:42", w * 0.26f, h * 0.42f, textPaint)
+                    shapePaint.color = 0xFF1DB954.toInt()
+                    canvas.drawCircle(w * 0.26f, h * 0.66f, h * 0.08f, shapePaint)
+                    shapePaint.color = ClockThemeEngine.withAlpha(accent, 0x99)
+                    canvas.drawCircle(w * 0.14f, h * 0.66f, h * 0.08f, shapePaint)
+                    canvas.drawCircle(w * 0.38f, h * 0.66f, h * 0.08f, shapePaint)
+                    shapePaint.color = ClockThemeEngine.withAlpha(palette.cardBg, 0xDD)
+                    tmpRect.set(w * 0.08f, h * 0.78f, w * 0.54f, h * 0.92f)
+                    canvas.drawRoundRect(tmpRect, dpf(4f), dpf(4f), shapePaint)
+                    shapePaint.color = ClockThemeEngine.withAlpha(accent, 0x33)
+                    canvas.drawCircle(w * 0.78f, h * 0.52f, h * 0.26f, shapePaint)
+                    strokePaint.color = accent
+                    strokePaint.strokeWidth = dpf(1.6f)
+                    canvas.drawCircle(w * 0.78f, h * 0.52f, h * 0.26f, strokePaint)
                 }
                 ClockStyle.DASHBOARD -> {
                     textPaint.color = primary

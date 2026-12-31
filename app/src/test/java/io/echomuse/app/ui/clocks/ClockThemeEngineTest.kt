@@ -84,12 +84,13 @@ class ClockThemeEngineTest {
     }
 
     @Test
-    fun nextStyleWrapsForwardAndBackwardAcrossAllSeventeenStyles() {
+    fun nextStyleWrapsForwardAndBackwardAcrossAllEighteenStyles() {
         val all = ClockStyle.values()
-        assertEquals(17, all.size)
+        assertEquals(18, all.size)
         assertEquals(
             listOf(
                 ClockStyle.MUSE_HUB,
+                ClockStyle.MUSE_DOCK,
                 ClockStyle.DASHBOARD,
                 ClockStyle.OVERLAP,
                 ClockStyle.FLIP,
@@ -129,7 +130,7 @@ class ClockThemeEngineTest {
     fun nextStyleWithEnabledFilterStepsAndFallsBack() {
         // Empty enabled list falls back to all styles
         assertEquals(
-            ClockStyle.DASHBOARD,
+            ClockStyle.MUSE_DOCK,
             ClockThemeEngine.nextStyle(ClockStyle.MUSE_HUB, 1, emptyList()),
         )
         assertEquals(
@@ -267,6 +268,24 @@ class ClockThemeEngineTest {
         assertEquals("c2", LastCardStore.current(nowElapsedMs = 1_000L)?.id)
         LastCardStore.clear()
         assertNull(LastCardStore.current(nowElapsedMs = 1_000L))
+    }
+
+    @Test
+    fun dynamicBackgroundCoversAllDayPartsAndWeatherKinds() {
+        val hours = listOf(7, 13, 19, 23)
+        val kinds = listOf("CLEAR", "CLOUDY", "RAIN", "SNOW", "STORM")
+        for (h in hours) {
+            val clear = ClockThemeEngine.dynamicBackground(h, "CLEAR")
+            for (k in kinds) {
+                val pair = ClockThemeEngine.dynamicBackground(h, k)
+                assertEquals(0xFF, (pair.first ushr 24) and 0xFF)
+                assertEquals(0xFF, (pair.second ushr 24) and 0xFF)
+                assertNotEquals("top/bottom gradient for h=$h k=$k", pair.first, pair.second)
+                if (k != "CLEAR") {
+                    assertNotEquals("weather $k differs from clear at h=$h", clear, pair)
+                }
+            }
+        }
     }
 
     private fun contrastRatio(fg: Int, bg: Int): Double {

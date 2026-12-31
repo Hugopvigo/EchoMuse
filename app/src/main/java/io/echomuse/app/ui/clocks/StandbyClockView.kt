@@ -71,6 +71,9 @@ data class StandbyClockData(
     val activeTimerBadge: String = "",
     val hour24: Int = 0,
     val dayOfYear: Int = 1,
+    val dynamicBackground: Boolean = false,
+    val topInsetDp: Float = 0f,
+    val bottomInsetDp: Float = 0f,
 )
 
 /**
@@ -174,6 +177,8 @@ class StandbyClockView(context: Context) : View(context) {
     private var lastAvatarOrbAccent = 0
     private var lastAvatarOrbCard = 0
     private var lastMirrored = false
+    private var lastShaderStyle: ClockStyle? = null
+    private var lastInsetH = -1f
 
     fun update(style: ClockStyle, skin: ClockSkin, data: StandbyClockData) {
         if (this.style == style && this.skin == skin && this.data == data) return
@@ -181,7 +186,20 @@ class StandbyClockView(context: Context) : View(context) {
         this.style = style
         this.skin = skin
         this.data = data
-        this.palette = ClockThemeEngine.palette(effectiveSkin)
+        val basePalette = ClockThemeEngine.palette(effectiveSkin)
+        val baseBgLum = (((basePalette.bgTop ushr 16) and 0xFF) * 299 +
+            ((basePalette.bgTop ushr 8) and 0xFF) * 587 +
+            (basePalette.bgTop and 0xFF) * 114)
+        this.palette = if (data.dynamicBackground && style != ClockStyle.NIGHT_RED && baseBgLum > 150000) {
+            basePalette.copy(
+                primaryText = 0xFFF8FAFC.toInt(),
+                secondaryText = 0xFFB8C7DC.toInt(),
+                cardBg = 0xFF111827.toInt(),
+                divider = 0xFF334155.toInt(),
+            )
+        } else {
+            basePalette
+        }
 
         val oldHours = hoursText
         val oldMinutes = minutesText
@@ -247,9 +265,15 @@ class StandbyClockView(context: Context) : View(context) {
             forecastPrecipTexts[i] = if (day.precipProb > 0) "${day.precipProb}%" else ""
         }
 
-        val bgR = (palette.bgTop ushr 16) and 0xFF
-        val bgG = (palette.bgTop ushr 8) and 0xFF
-        val bgB = palette.bgTop and 0xFF
+        val effectiveBgTop = if (data.dynamicBackground && style != ClockStyle.NIGHT_RED) {
+            val effectiveHour = if (data.hour24 != 0 || hoursInt == 0) data.hour24 else hoursInt
+            ClockThemeEngine.dynamicBackground(effectiveHour, data.currentIconKind).first
+        } else {
+            palette.bgTop
+        }
+        val bgR = (effectiveBgTop ushr 16) and 0xFF
+        val bgG = (effectiveBgTop ushr 8) and 0xFF
+        val bgB = effectiveBgTop and 0xFF
         isLightBg = (bgR * 299 + bgG * 587 + bgB * 114) > 150000
 
         rebuildShadersIfNeeded()
@@ -259,18 +283,6 @@ class StandbyClockView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         rebuildShadersIfNeeded(force = true)
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (visibility != VISIBLE) {
-            handler?.removeCallbacksAndMessages(null)
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        handler?.removeCallbacksAndMessages(null)
-        super.onDetachedFromWindow()
     }
 
     private fun rebuildShadersIfNeeded(force: Boolean = false) {
@@ -287,6 +299,11 @@ class StandbyClockView(context: Context) : View(context) {
             val (sTop, sBottom) = ClockThemeEngine.sunriseBackground(progress)
             topColor = sTop
             bottomColor = sBottom
+        } else if (data.dynamicBackground && style != ClockStyle.NIGHT_RED) {
+            val effectiveHour = if (data.hour24 != 0 || hoursInt == 0) data.hour24 else hoursInt
+            val (dTop, dBottom) = ClockThemeEngine.dynamicBackground(effectiveHour, data.currentIconKind)
+            topColor = dTop
+            bottomColor = dBottom
         } else {
             topColor = palette.bgTop
             bottomColor = palette.bgBottom
@@ -325,12 +342,20 @@ class StandbyClockView(context: Context) : View(context) {
             }
         }
 
-        val rightLeft = if (data.mirrored) wf * 0.03f else wf * 0.56f
-        val rightRight = if (data.mirrored) wf * 0.44f else wf * 0.97f
+        val dockMode = style == ClockStyle.MUSE_DOCK
+        val mirroredLayout = data.mirrored && !dockMode
+        val rightLeft = if (mirroredLayout) wf * 0.03f else wf * 0.56f
+        val rightRight = if (mirroredLayout) wf * 0.44f else wf * 0.97f
         val colW = rightRight - rightLeft
+        val density = resources.displayMetrics.density
+        val insetH = (hf - (data.topInsetDp + data.bottomInsetDp) * density).coerceAtLeast(160f)
         val avatarCx = (rightLeft + rightRight) * 0.5f
-        val avatarCy = hf * 0.425f
-        val avatarR = min(colW * 0.36f, hf * 0.325f).coerceAtLeast(24f)
+        val avatarCy = if (dockMode) insetH * 0.44f else insetH * 0.425f
+        val avatarR = if (dockMode) {
+            min(colW * 0.43f, insetH * 0.375f).coerceAtLeast(24f)
+        } else {
+            min(colW * 0.36f, insetH * 0.325f).coerceAtLeast(24f)
+        }
 
         val ringColor = when {
             data.micMuted -> COLOR_MIC_MUTED
@@ -338,8 +363,10 @@ class StandbyClockView(context: Context) : View(context) {
             else -> palette.accentAlt
         }
         val ringAlpha = if (data.wakeListening) 120 else 72
-        val mirrorChanged = data.mirrored != lastMirrored
-        if (force || mirrorChanged || w != lastShaderW || h != lastShaderH || ringColor != lastAvatarRingColor || ringAlpha != lastAvatarRingAlpha) {
+        val geomChanged = mirroredLayout != lastMirrored ||
+            style != lastShaderStyle ||
+            insetH != lastInsetH
+        if (force || geomChanged || w != lastShaderW || h != lastShaderH || ringColor != lastAvatarRingColor || ringAlpha != lastAvatarRingAlpha) {
             avatarRingShader = RadialGradient(
                 avatarCx,
                 avatarCy,
@@ -359,7 +386,7 @@ class StandbyClockView(context: Context) : View(context) {
 
         val orbAccent = if (data.micMuted) COLOR_MIC_MUTED else palette.accent
         val orbCard = palette.cardBg
-        if (force || mirrorChanged || w != lastShaderW || h != lastShaderH || orbAccent != lastAvatarOrbAccent || orbCard != lastAvatarOrbCard) {
+        if (force || geomChanged || w != lastShaderW || h != lastShaderH || orbAccent != lastAvatarOrbAccent || orbCard != lastAvatarOrbCard) {
             avatarOrbShader = RadialGradient(
                 avatarCx,
                 avatarCy - avatarR * 0.25f,
@@ -376,7 +403,9 @@ class StandbyClockView(context: Context) : View(context) {
             lastAvatarOrbAccent = orbAccent
             lastAvatarOrbCard = orbCard
         }
-        lastMirrored = data.mirrored
+        lastMirrored = mirroredLayout
+        lastShaderStyle = style
+        lastInsetH = insetH
 
         lastShaderW = w
         lastShaderH = h
@@ -401,16 +430,22 @@ class StandbyClockView(context: Context) : View(context) {
             else -> false
         }
 
-        if (!selfDrawsBackground) {
+        val density = resources.displayMetrics.density
+        val topInset = (data.topInsetDp * density).coerceIn(0f, h * 0.25f)
+        val bottomInset = (data.bottomInsetDp * density).coerceIn(0f, h * 0.28f)
+        val hasInsets = topInset > 0.5f || bottomInset > 0.5f
+        val drawH = (h - topInset - bottomInset).coerceAtLeast(160f)
+
+        if (!selfDrawsBackground || hasInsets) {
             if (bgShader == null) {
                 rebuildShadersIfNeeded(force = true)
             }
-            if (style == ClockStyle.NIGHT_RED && progress <= 0f) {
+            if ((style == ClockStyle.NIGHT_RED || style == ClockStyle.PIXEL_MATRIX) && progress <= 0f) {
                 canvas.drawColor(0xFF000000.toInt())
             } else {
                 canvas.drawRect(0f, 0f, w, h, bgPaint)
             }
-            if (progress > 0f && sunShader != null) {
+            if (!selfDrawsBackground && progress > 0f && sunShader != null) {
                 val sunX = w * 0.5f
                 val sunY = h * (0.98f - 0.58f * progress)
                 val sunRadius = h * (0.28f + 0.34f * progress)
@@ -422,15 +457,23 @@ class StandbyClockView(context: Context) : View(context) {
         val activeNowPlaying = if (data.nowPlayingActive) data.nowPlayingLine else ""
         val effectiveWeatherTemp = if (data.weatherTemp.isNotEmpty()) data.weatherTemp else museCurrentTempText
 
+        if (hasInsets) {
+            canvas.save()
+            canvas.translate(0f, topInset)
+            canvas.clipRect(0f, 0f, w, drawH)
+        }
+        val ch = drawH
+
         when (style) {
-            ClockStyle.MUSE_HUB -> drawMuseHub(canvas, w, h, progress)
-            ClockStyle.DASHBOARD -> drawDashboard(canvas, w, h, progress)
-            ClockStyle.OVERLAP -> drawOverlap(canvas, w, h, progress)
-            ClockStyle.FLIP -> drawFlip(canvas, w, h, progress, nowMs, canAnimate)
-            ClockStyle.ANALOG -> drawAnalog(canvas, w, h, progress, canAnimate)
-            ClockStyle.LCARS_PRO -> drawLcarsPro(canvas, w, h, progress)
-            ClockStyle.NIGHT_RED -> drawNightRed(canvas, w, h, progress, nowMs, canAnimate)
-            ClockStyle.USAGE_METERS -> drawOverlap(canvas, w, h, progress)
+            ClockStyle.MUSE_HUB -> drawMuseHub(canvas, w, ch, progress, dockMode = false)
+            ClockStyle.MUSE_DOCK -> drawMuseHub(canvas, w, ch, progress, dockMode = true)
+            ClockStyle.DASHBOARD -> drawDashboard(canvas, w, ch, progress)
+            ClockStyle.OVERLAP -> drawOverlap(canvas, w, ch, progress)
+            ClockStyle.FLIP -> drawFlip(canvas, w, ch, progress, nowMs, canAnimate)
+            ClockStyle.ANALOG -> drawAnalog(canvas, w, ch, progress, canAnimate)
+            ClockStyle.LCARS_PRO -> drawLcarsPro(canvas, w, ch, progress)
+            ClockStyle.NIGHT_RED -> drawNightRed(canvas, w, ch, progress, nowMs, canAnimate)
+            ClockStyle.USAGE_METERS -> drawOverlap(canvas, w, ch, progress)
             ClockStyle.VU_METER -> {
                 val vuLevel = when {
                     data.voiceLevel > 0.02f -> data.voiceLevel
@@ -440,7 +483,7 @@ class StandbyClockView(context: Context) : View(context) {
                 retroDrawer.drawVuMeter(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     timeText = data.timeText,
                     dateText = data.dateText,
@@ -457,7 +500,7 @@ class StandbyClockView(context: Context) : View(context) {
                 retroDrawer.drawNixie(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     hoursText = hoursText,
                     minutesText = minutesText,
@@ -473,7 +516,7 @@ class StandbyClockView(context: Context) : View(context) {
                 retroDrawer.drawSplitFlap(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     hoursText = hoursText,
                     minutesText = minutesText,
@@ -492,7 +535,7 @@ class StandbyClockView(context: Context) : View(context) {
                 modernDrawer.drawSolarHorizon(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     timeText = data.timeText,
                     dateText = data.dateText,
@@ -509,7 +552,7 @@ class StandbyClockView(context: Context) : View(context) {
                 modernDrawer.drawWordClock(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     hour24 = effectiveHour24,
                     minute = minutesInt,
@@ -524,7 +567,7 @@ class StandbyClockView(context: Context) : View(context) {
                 modernDrawer.drawPixelMatrix(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     timeText = data.timeText,
                     secondsText = data.secondsText,
@@ -544,7 +587,7 @@ class StandbyClockView(context: Context) : View(context) {
                 modernDrawer.drawEditorial(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     timeText = data.timeText,
                     dateText = data.dateText,
@@ -560,7 +603,7 @@ class StandbyClockView(context: Context) : View(context) {
                 modernDrawer.drawPhotoFrame(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     timeText = data.timeText,
                     dateText = data.dateText,
@@ -579,7 +622,7 @@ class StandbyClockView(context: Context) : View(context) {
                 modernDrawer.drawMuseStage(
                     canvas = canvas,
                     w = w,
-                    h = h,
+                    h = ch,
                     palette = palette,
                     timeText = data.timeText,
                     dateText = data.dateText,
@@ -595,38 +638,51 @@ class StandbyClockView(context: Context) : View(context) {
             }
         }
 
+        if (hasInsets) {
+            canvas.restore()
+        }
+
         if (activeTimerBadgeText.isNotEmpty()) {
             drawActiveTimerBadge(canvas, w, h)
         }
     }
 
-    fun hitTestZone(x: Float, y: Float): StandbyTouchZone {
+    fun hitTestZone(x: Float, rawY: Float): StandbyTouchZone {
         val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return StandbyTouchZone.NEUTRAL
+        val fullH = height.toFloat()
+        if (w <= 0f || fullH <= 0f) return StandbyTouchZone.NEUTRAL
+        val density = resources.displayMetrics.density
+        val topInset = (data.topInsetDp * density).coerceIn(0f, fullH * 0.25f)
+        val bottomInset = (data.bottomInsetDp * density).coerceIn(0f, fullH * 0.28f)
+        val h = (fullH - topInset - bottomInset).coerceAtLeast(160f)
+        val y = rawY - topInset
+        if (y < 0f || y > h) return StandbyTouchZone.NEUTRAL
         val hasNowPlaying = data.nowPlayingActive && data.nowPlayingLine.isNotEmpty()
         val hasAlarm = data.nextAlarmText.isNotEmpty()
 
         return when (style) {
-            ClockStyle.MUSE_HUB -> {
-                val avatarLeft = if (data.mirrored) w * 0.03f else w * 0.56f
-                val avatarRight = if (data.mirrored) w * 0.44f else w * 0.97f
+            ClockStyle.MUSE_HUB, ClockStyle.MUSE_DOCK -> {
+                val dockMode = style == ClockStyle.MUSE_DOCK
+                val mirroredLayout = data.mirrored && !dockMode
+                val avatarLeft = if (mirroredLayout) w * 0.03f else w * 0.56f
+                val avatarRight = if (mirroredLayout) w * 0.44f else w * 0.97f
                 if (x in avatarLeft..avatarRight) {
-                    if (hasNowPlaying && y >= h * 0.74f) {
+                    if (!dockMode && hasNowPlaying && y >= h * 0.74f) {
                         StandbyTouchZone.NOW_PLAYING
-                    } else if (y in h * 0.08f..h * 0.78f) {
+                    } else if (y in h * 0.06f..h * (if (dockMode) 0.84f else 0.78f)) {
                         StandbyTouchZone.MUSE_ORB
                     } else {
                         StandbyTouchZone.NEUTRAL
                     }
                 } else {
-                    val leftPad = if (data.mirrored) w * 0.46f else w * 0.032f
-                    val leftRight = if (data.mirrored) w * 0.968f else w * 0.54f
+                    val leftPad = if (mirroredLayout) w * 0.46f else w * 0.032f
+                    val leftRight = if (mirroredLayout) w * 0.968f else w * 0.54f
                     val leftW = (leftRight - leftPad).coerceAtLeast(120f)
-                    val wxLeft = leftPad + leftW * 0.555f + w * 0.015f
+                    val clockZoneFrac = if (dockMode) 0.625f else 0.555f
+                    val wxLeft = leftPad + leftW * clockZoneFrac + w * 0.015f
                     when {
                         x in wxLeft..leftRight && y in h * 0.168f..h * 0.538f -> StandbyTouchZone.WEATHER
-                        x in leftPad..leftRight && y in h * 0.578f..h * 0.855f -> StandbyTouchZone.WEATHER
+                        !dockMode && x in leftPad..leftRight && y in h * 0.578f..h * 0.855f -> StandbyTouchZone.WEATHER
                         hasAlarm && x in leftPad..wxLeft && y in h * 0.46f..h * 0.56f -> StandbyTouchZone.ALARM
                         else -> StandbyTouchZone.NEUTRAL
                     }
@@ -748,9 +804,10 @@ class StandbyClockView(context: Context) : View(context) {
         drawSingleLineClipped(canvas, activeTimerBadgeText, left + innerPad, baseline, (pillW - innerPad * 2f).coerceAtLeast(12f), boldPaint)
     }
 
-    private fun drawMuseHub(canvas: Canvas, w: Float, h: Float, sunrise: Float) {
-        val leftPad = if (data.mirrored) w * 0.46f else w * 0.032f
-        val leftRight = if (data.mirrored) w * 0.968f else w * 0.54f
+    private fun drawMuseHub(canvas: Canvas, w: Float, h: Float, sunrise: Float, dockMode: Boolean = false) {
+        val mirroredLayout = data.mirrored && !dockMode
+        val leftPad = if (mirroredLayout) w * 0.46f else w * 0.032f
+        val leftRight = if (mirroredLayout) w * 0.968f else if (dockMode) w * 0.555f else w * 0.54f
         val leftW = (leftRight - leftPad).coerceAtLeast(120f)
 
         val brightSunrise = sunrise > 0.55f
@@ -771,37 +828,39 @@ class StandbyClockView(context: Context) : View(context) {
         boldPaint.color = fgColor
         canvas.drawText(MUSE_BRAND_TITLE, leftPad + brandDotR * 3.4f, headerY, boldPaint)
 
-        val pillH = h * 0.068f
-        val pillTop = headerY - pillH * 0.72f
-        textPaint.textSize = h * 0.036f
-        textPaint.textAlign = Paint.Align.LEFT
-        val dotR = pillH * 0.17f
-        val statusTextW = textPaint.measureText(statusLabel)
-        val pillW = (pillH * 0.42f + dotR * 2f + pillH * 0.28f + statusTextW + pillH * 0.42f)
-            .coerceAtMost(leftW * 0.52f)
-        val pillLeft = leftRight - pillW
-        pillRect.set(pillLeft, pillTop, leftRight, pillTop + pillH)
-        val dotColor = when {
-            data.micMuted -> COLOR_MIC_MUTED
-            data.wakeListening -> palette.accent
-            else -> palette.accentAlt
+        if (!dockMode) {
+            val pillH = h * 0.068f
+            val pillTop = headerY - pillH * 0.72f
+            textPaint.textSize = h * 0.036f
+            textPaint.textAlign = Paint.Align.LEFT
+            val dotR = pillH * 0.17f
+            val statusTextW = textPaint.measureText(statusLabel)
+            val pillW = (pillH * 0.42f + dotR * 2f + pillH * 0.28f + statusTextW + pillH * 0.42f)
+                .coerceAtMost(leftW * 0.52f)
+            val pillLeft = leftRight - pillW
+            pillRect.set(pillLeft, pillTop, leftRight, pillTop + pillH)
+            val dotColor = when {
+                data.micMuted -> COLOR_MIC_MUTED
+                data.wakeListening -> palette.accent
+                else -> palette.accentAlt
+            }
+            cardPaint.color = ClockThemeEngine.withAlpha(dotColor, if (brightSunrise) 68 else 46)
+            canvas.drawRoundRect(pillRect, pillH * 0.5f, pillH * 0.5f, cardPaint)
+            dotPaint.color = dotColor
+            val pillCenterY = pillTop + pillH * 0.5f
+            val statusDotX = pillLeft + pillH * 0.42f + dotR
+            canvas.drawCircle(statusDotX, pillCenterY, dotR, dotPaint)
+            textPaint.color = fgColor
+            val statusBaselineY = pillCenterY - (textPaint.ascent() + textPaint.descent()) * 0.5f
+            drawSingleLineClipped(
+                canvas,
+                statusLabel,
+                statusDotX + dotR + pillH * 0.26f,
+                statusBaselineY,
+                (leftRight - (statusDotX + dotR + pillH * 0.26f) - pillH * 0.30f).coerceAtLeast(10f),
+                textPaint,
+            )
         }
-        cardPaint.color = ClockThemeEngine.withAlpha(dotColor, if (brightSunrise) 68 else 46)
-        canvas.drawRoundRect(pillRect, pillH * 0.5f, pillH * 0.5f, cardPaint)
-        dotPaint.color = dotColor
-        val pillCenterY = pillTop + pillH * 0.5f
-        val statusDotX = pillLeft + pillH * 0.42f + dotR
-        canvas.drawCircle(statusDotX, pillCenterY, dotR, dotPaint)
-        textPaint.color = fgColor
-        val statusBaselineY = pillCenterY - (textPaint.ascent() + textPaint.descent()) * 0.5f
-        drawSingleLineClipped(
-            canvas,
-            statusLabel,
-            statusDotX + dotR + pillH * 0.26f,
-            statusBaselineY,
-            (leftRight - (statusDotX + dotR + pillH * 0.26f) - pillH * 0.30f).coerceAtLeast(10f),
-            textPaint,
-        )
 
         // Subtle divider below header
         strokePaint.color = ClockThemeEngine.withAlpha(dividerColor, 170)
@@ -809,23 +868,23 @@ class StandbyClockView(context: Context) : View(context) {
         val divY = h * 0.138f
         canvas.drawLine(leftPad, divY, leftRight, divY, strokePaint)
 
-        // 2. Middle row: Clock (left) + Current Weather Card (right) inside left half
-        val midTop = h * 0.168f
-        val midBottom = h * 0.538f
+        // 2. Middle row: Clock (left) + Weather (right) inside left half
+        val midTop = if (dockMode) h * 0.165f else h * 0.160f
+        val midBottom = if (dockMode) h * 0.595f else h * 0.555f
         val midH = midBottom - midTop
-        val midGap = w * 0.015f
-        val clockZoneW = leftW * 0.555f
+        val midGap = if (dockMode) w * 0.012f else w * 0.010f
+        val clockZoneW = if (dockMode) leftW * 0.625f else leftW * 0.505f
         val wxLeft = leftPad + clockZoneW + midGap
-        val wxW = (leftRight - wxLeft).coerceAtLeast(90f)
+        val wxW = (leftRight - wxLeft).coerceAtLeast(100f)
 
         // Middle-left: modern HH:mm + small seconds + date + optional alarm
         val hasSeconds = data.secondsText.isNotEmpty()
         val secGap = (w * 0.008f).coerceAtLeast(5f)
         monoBoldPaint.textAlign = Paint.Align.LEFT
-        monoBoldPaint.textSize = h * 0.058f
+        monoBoldPaint.textSize = if (dockMode) h * 0.060f else h * 0.058f
         val secW = if (hasSeconds) monoBoldPaint.measureText(data.secondsText) else 0f
 
-        var timeSize = h * 0.21f
+        var timeSize = if (dockMode) h * 0.285f else h * 0.21f
         boldPaint.textAlign = Paint.Align.LEFT
         boldPaint.textSize = timeSize
         val targetTimeW = if (hasSeconds) (clockZoneW - secW - secGap).coerceAtLeast(40f) else clockZoneW
@@ -862,25 +921,30 @@ class StandbyClockView(context: Context) : View(context) {
             drawSingleLineClipped(canvas, data.nextAlarmText, leftPad, midTop + midH * 0.96f, clockZoneW, textPaint)
         }
 
-        // Middle-right: Current Weather Card
+        // Middle-right: Current Weather (Option B: borderless floating beside clock in Muse Dock; card in Muse Hub)
+        val wxTop = if (dockMode) midTop + midH * 0.08f else midTop
+        val wxBottom = if (dockMode) midBottom - midH * 0.08f else midBottom
+        val wxH = wxBottom - wxTop
         val wxRadius = h * 0.036f
-        weatherCardRect.set(wxLeft, midTop, leftRight, midBottom)
-        cardPaint.color = cardFill
-        canvas.drawRoundRect(weatherCardRect, wxRadius, wxRadius, cardPaint)
-        strokePaint.color = dividerColor
-        strokePaint.strokeWidth = 1.6f
-        canvas.drawRoundRect(weatherCardRect, wxRadius, wxRadius, strokePaint)
+        weatherCardRect.set(wxLeft, wxTop, leftRight, wxBottom)
+        if (!dockMode) {
+            cardPaint.color = cardFill
+            canvas.drawRoundRect(weatherCardRect, wxRadius, wxRadius, cardPaint)
+            strokePaint.color = dividerColor
+            strokePaint.strokeWidth = 1.6f
+            canvas.drawRoundRect(weatherCardRect, wxRadius, wxRadius, strokePaint)
+        }
 
-        val wxPad = wxW * 0.09f
+        val wxPad = if (dockMode) wxW * 0.03f else wxW * 0.09f
         val wxInnerW = (wxW - wxPad * 2f).coerceAtLeast(30f)
-        val iconR = min(wxW * 0.17f, midH * 0.185f)
+        val iconR = min(wxW * 0.17f, wxH * 0.19f)
         val iconCx = wxLeft + wxPad + iconR
-        val iconCy = midTop + midH * 0.33f
+        val iconCy = wxTop + wxH * 0.34f
         drawWeatherIcon(canvas, data.currentIconKind, iconCx, iconCy, iconR, lightIcons)
 
-        val tempStartX = iconCx + iconR + wxW * 0.07f
+        val tempStartX = iconCx + iconR + wxW * 0.06f
         val tempMaxW = (leftRight - wxPad - tempStartX).coerceAtLeast(24f)
-        var tempSize = h * 0.115f
+        var tempSize = if (dockMode) h * 0.112f else h * 0.115f
         boldPaint.textAlign = Paint.Align.LEFT
         boldPaint.textSize = tempSize
         val measuredTempW = boldPaint.measureText(museCurrentTempText)
@@ -894,36 +958,38 @@ class StandbyClockView(context: Context) : View(context) {
 
         if (data.weatherCondition.isNotEmpty()) {
             textPaint.textAlign = Paint.Align.LEFT
-            textPaint.textSize = h * 0.044f
+            textPaint.textSize = if (dockMode) h * 0.038f else h * 0.044f
             textPaint.color = fgColor
             drawSingleLineClipped(
                 canvas,
                 data.weatherCondition,
                 wxLeft + wxPad,
-                midTop + midH * 0.72f,
+                wxTop + wxH * 0.70f,
                 wxInnerW,
                 textPaint,
             )
         }
         if (data.todayMaxMin.isNotEmpty()) {
             textPaint.textAlign = Paint.Align.LEFT
-            textPaint.textSize = h * 0.036f
+            textPaint.textSize = if (dockMode) h * 0.032f else h * 0.036f
             textPaint.color = subColor
             drawSingleLineClipped(
                 canvas,
                 data.todayMaxMin,
                 wxLeft + wxPad,
-                midTop + midH * 0.90f,
+                wxTop + wxH * 0.89f,
                 wxInnerW,
                 textPaint,
             )
         }
 
-        // 3. Bottom-left: 7-day Forecast Strip (kept above 0.855h so bottom-left host buttons stay clear)
+        // 3. Bottom-left: 7-day Forecast Strip (skipped in MUSE_DOCK so the circular dock + mini-player have dedicated space)
         val stripTop = h * 0.578f
         val stripBottom = h * 0.855f
         val stripH = stripBottom - stripTop
-        if (forecastCount > 0) {
+        if (dockMode) {
+            // Dedicated open space for StandbyQuickDockOverlay (dock buttons + inline mini-player)
+        } else if (forecastCount > 0) {
             val fGap = w * 0.006f
             val fCardW = (leftW - fGap * (forecastCount - 1)) / forecastCount
             val fRadius = h * 0.028f
@@ -996,12 +1062,16 @@ class StandbyClockView(context: Context) : View(context) {
         }
 
         // 4. Avatar column (swaps Left/Right every 2 min when mirrored to prevent burn-in)
-        val rightLeft = if (data.mirrored) w * 0.03f else w * 0.56f
-        val rightRight = if (data.mirrored) w * 0.44f else w * 0.97f
+        val rightLeft = if (mirroredLayout) w * 0.03f else w * 0.56f
+        val rightRight = if (mirroredLayout) w * 0.44f else w * 0.97f
         val colW = (rightRight - rightLeft).coerceAtLeast(100f)
         val cx = (rightLeft + rightRight) * 0.5f
-        val cy = h * 0.425f
-        val avatarR = min(colW * 0.36f, h * 0.325f).coerceAtLeast(24f)
+        val cy = if (dockMode) h * 0.44f else h * 0.425f
+        val avatarR = if (dockMode) {
+            min(colW * 0.43f, h * 0.375f).coerceAtLeast(28f)
+        } else {
+            min(colW * 0.36f, h * 0.325f).coerceAtLeast(24f)
+        }
 
         // Subtle glowing accent ring
         if (avatarRingShader != null) {
@@ -1072,8 +1142,8 @@ class StandbyClockView(context: Context) : View(context) {
         strokePaint.strokeWidth = (h * 0.008f).coerceAtLeast(2.5f)
         canvas.drawCircle(cx, cy, avatarR + 1.5f, strokePaint)
 
-        // Pill beneath avatar: Now Playing or subtle voice hint
-        val hasNowPlaying = data.nowPlayingActive && data.nowPlayingLine.isNotEmpty()
+        // Pill beneath avatar: in Muse Dock skip duplicate song pill since the inline mini-player is on the left
+        val hasNowPlaying = !dockMode && data.nowPlayingActive && data.nowPlayingLine.isNotEmpty()
         val hintText = if (hasNowPlaying) data.nowPlayingLine else context.getString(R.string.standby_hint_muse)
         val bPillH = h * 0.095f
         val maxBPillW = colW * 0.96f
@@ -1113,7 +1183,7 @@ class StandbyClockView(context: Context) : View(context) {
 
     private fun drawOverlap(canvas: Canvas, w: Float, h: Float, sunrise: Float) {
         val padX = w * 0.055f
-        val digitSize = h * 0.66f
+        val digitSize = h * 0.58f
         boldPaint.textSize = digitSize
         boldPaint.textAlign = Paint.Align.LEFT
 
@@ -1127,7 +1197,7 @@ class StandbyClockView(context: Context) : View(context) {
         val overlap = digitSize * 0.14f
         val totalW = if (minutesText.isNotEmpty()) hWidth + mWidth - overlap else hWidth
         val startX = (w - totalW) * 0.5f - digitSize * 0.04f
-        val baseY = h * 0.62f
+        val baseY = h * 0.66f
 
         if (sunrise > 0f && sunrise <= 0.55f) {
             boldPaint.color = 0x55000000
@@ -1156,7 +1226,7 @@ class StandbyClockView(context: Context) : View(context) {
         textPaint.textSize = h * 0.075f
         textPaint.color = subColor
         if (data.dateText.isNotEmpty()) {
-            canvas.drawText(data.dateText, padX, h * 0.15f, textPaint)
+            canvas.drawText(data.dateText, padX, h * 0.13f, textPaint)
         }
 
         val bottomY = h * 0.89f
@@ -1534,7 +1604,8 @@ class StandbyClockView(context: Context) : View(context) {
 
         // Smooth minute hand
         val effectiveSeconds = if (data.analogSweepSeconds) {
-            secondsInt + (System.currentTimeMillis() % 1000L) / 1000.0
+            val wallMs = System.currentTimeMillis()
+            ((wallMs / 1000L) % 60L) + (wallMs % 1000L) / 1000.0
         } else {
             secondsInt.toDouble()
         }
@@ -2112,7 +2183,7 @@ class StandbyClockView(context: Context) : View(context) {
         const val SPLIT_FLAP_ANIM_DELAY_MS = 33L
         const val VU_ANIM_DELAY_MS = 50L
         const val PIXEL_MATRIX_ANIM_DELAY_MS = 120L
-        const val NIGHT_RED_ANIM_DELAY_MS = 66L
+        const val NIGHT_RED_ANIM_DELAY_MS = 1000L
 
         const val COLOR_MIC_MUTED = 0xFFE5534B.toInt()
         const val COLOR_SUN_GOLD = 0xFFFFC947.toInt()
