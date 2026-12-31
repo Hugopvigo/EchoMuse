@@ -59,9 +59,9 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
     private val miniArt = ImageView(context)
     private val miniTitle = TextView(context)
     private val miniSubtitle = TextView(context)
-    private val miniPrevBtn = TextView(context)
-    private val miniPlayBtn = TextView(context)
-    private val miniNextBtn = TextView(context)
+    private val miniPrevBtn = ImageView(context)
+    private val miniPlayBtn = ImageView(context)
+    private val miniNextBtn = ImageView(context)
 
     private var palette: ThemePalette = ClockThemeEngine.palette(ClockSkin.OBSIDIAN)
     private var muted: Boolean = false
@@ -159,19 +159,55 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
         }
-        dockRow.addView(createDockCircle("⛅", 0x3838BDF8, 0x887DD3FC.toInt()) { onWeatherClick?.invoke() })
-        dockRow.addView(createDockCircle("🏠", 0x38F59E0B, 0x88FCD34D.toInt()) { onHomeClick?.invoke() })
+        val dockBg = 0x1AFFFFFF
+        val dockStroke = 0x33FFFFFF
+        dockRow.addView(
+            createDockIconCircle(
+                iconRes = R.drawable.ic_dock_weather,
+                iconTint = 0xFF38BDF8.toInt(),
+                fillColor = dockBg,
+                strokeColor = dockStroke,
+                onClick = { onWeatherClick?.invoke() },
+            ),
+        )
+        dockRow.addView(
+            createDockIconCircle(
+                iconRes = R.drawable.ic_dock_home,
+                iconTint = 0xFFFBBF24.toInt(),
+                fillColor = dockBg,
+                strokeColor = dockStroke,
+                onClick = { onHomeClick?.invoke() },
+            ),
+        )
         dockRow.addView(
             createDockIconCircle(
                 iconRes = R.drawable.ic_spotify_waves,
-                fillColor = 0xE61DB954.toInt(),
-                strokeColor = 0xFF4ADE80.toInt(),
+                iconTint = 0xFF1DB954.toInt(),
+                fillColor = dockBg,
+                strokeColor = dockStroke,
                 onClick = { onSpotifyClick?.invoke() },
                 onLongClick = { onSpotifyLongClick?.invoke() },
             ),
         )
-        dockRow.addView(createDockCircle("📻", 0x38FB7185, 0x88FDA4AF.toInt()) { onRadioClick?.invoke() })
-        dockRow.addView(createDockCircle("✦", 0x38A78BFA, 0x88C4B5FD.toInt(), last = true) { onStudioClick?.invoke() })
+        dockRow.addView(
+            createDockIconCircle(
+                iconRes = R.drawable.ic_dock_radio,
+                iconTint = 0xFFFB7185.toInt(),
+                fillColor = dockBg,
+                strokeColor = dockStroke,
+                onClick = { onRadioClick?.invoke() },
+            ),
+        )
+        dockRow.addView(
+            createDockIconCircle(
+                iconRes = R.drawable.ic_dock_studio,
+                iconTint = 0xFFC084FC.toInt(),
+                fillColor = dockBg,
+                strokeColor = dockStroke,
+                last = true,
+                onClick = { onStudioClick?.invoke() },
+            ),
+        )
 
         bottomLeftCol.addView(
             dockRow,
@@ -231,9 +267,9 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
             },
         )
 
-        setupTransportBtn(miniPrevBtn, "⏮") { onMediaAction?.invoke("previous") }
-        setupTransportBtn(miniPlayBtn, "▶") { onMediaAction?.invoke("toggle") }
-        setupTransportBtn(miniNextBtn, "⏭") { onMediaAction?.invoke("next") }
+        setupTransportBtn(miniPrevBtn, R.drawable.ic_media_prev) { onMediaAction?.invoke("previous") }
+        setupTransportBtn(miniPlayBtn, R.drawable.ic_media_play) { onMediaAction?.invoke("toggle") }
+        setupTransportBtn(miniNextBtn, R.drawable.ic_media_next) { onMediaAction?.invoke("next") }
 
         miniPlayerBar.addView(miniPrevBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(5) })
         miniPlayerBar.addView(miniPlayBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(5) })
@@ -293,14 +329,12 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
         }
         miniTitle.setTextColor(palette.primaryText)
         miniSubtitle.setTextColor(palette.secondaryText)
-        val playBg = ClockThemeEngine.withAlpha(palette.accent, 0x30)
-        val playStroke = ClockThemeEngine.withAlpha(palette.accent, 0x88)
-        miniPrevBtn.setTextColor(palette.primaryText)
-        miniPrevBtn.background = glassPill(0x20FFFFFF, 0x33FFFFFF, ripple, 999f)
-        miniPlayBtn.setTextColor(palette.accent)
-        miniPlayBtn.background = glassPill(playBg, playStroke, ripple, 999f)
-        miniNextBtn.setTextColor(palette.primaryText)
-        miniNextBtn.background = glassPill(0x20FFFFFF, 0x33FFFFFF, ripple, 999f)
+        miniPrevBtn.setColorFilter(0xFFE2E8F0.toInt())
+        miniPrevBtn.background = glassPill(0x1AFFFFFF, 0x2EFFFFFF, ripple, 999f)
+        miniPlayBtn.setColorFilter(0xFF0F172A.toInt())
+        miniPlayBtn.background = glassPill(0xFFF8FAFC.toInt(), 0xFFFFFFFF.toInt(), 0x330F172A, 999f)
+        miniNextBtn.setColorFilter(0xFFE2E8F0.toInt())
+        miniNextBtn.background = glassPill(0x1AFFFFFF, 0x2EFFFFFF, ripple, 999f)
     }
 
     fun updateState(
@@ -325,7 +359,9 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
             val sub = listOf(nowPlaying.artist, nowPlaying.source).filter { it.isNotBlank() }.joinToString(" · ")
             miniSubtitle.text = sub
             miniSubtitle.visibility = if (sub.isNotBlank()) View.VISIBLE else View.GONE
-            miniPlayBtn.text = if (nowPlaying.playing) "⏸" else "▶"
+            miniPlayBtn.setImageResource(
+                if (nowPlaying.playing) R.drawable.ic_media_pause else R.drawable.ic_media_play,
+            )
             if (nowPlaying.artwork != null && !nowPlaying.artwork.isRecycled) {
                 miniArt.clearColorFilter()
                 miniArt.setImageBitmap(nowPlaying.artwork)
@@ -367,34 +403,9 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
         nightBtn.text = if (nightActive) "☀" else "🌙"
     }
 
-    private fun createDockCircle(
-        label: String,
-        fillColor: Int,
-        strokeColor: Int,
-        textColor: Int = Color.WHITE,
-        bold: Boolean = false,
-        last: Boolean = false,
-        onClick: () -> Unit,
-    ): TextView {
-        val size = dp(52)
-        return TextView(context).apply {
-            text = label
-            textSize = if (bold) 21f else 19f
-            if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(textColor)
-            gravity = Gravity.CENTER
-            background = glassPill(fillColor, strokeColor, 0x44FFFFFF, 999f)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-            layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                if (!last) marginEnd = dp(12)
-            }
-        }
-    }
-
     private fun createDockIconCircle(
         iconRes: Int,
+        iconTint: Int,
         fillColor: Int,
         strokeColor: Int,
         last: Boolean = false,
@@ -402,9 +413,10 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
         onLongClick: (() -> Unit)? = null,
     ): ImageView {
         val size = dp(52)
-        val pad = dp(11)
+        val pad = dp(13)
         return ImageView(context).apply {
             setImageResource(iconRes)
+            setColorFilter(iconTint)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(pad, pad, pad, pad)
             background = glassPill(fillColor, strokeColor, 0x44FFFFFF, 999f)
@@ -424,11 +436,12 @@ class StandbyQuickDockOverlay(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun setupTransportBtn(btn: TextView, label: String, onClick: () -> Unit) {
+    private fun setupTransportBtn(btn: ImageView, iconRes: Int, onClick: () -> Unit) {
+        val pad = dp(10)
         btn.apply {
-            text = label
-            textSize = 16f
-            gravity = Gravity.CENTER
+            setImageResource(iconRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(pad, pad, pad, pad)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
