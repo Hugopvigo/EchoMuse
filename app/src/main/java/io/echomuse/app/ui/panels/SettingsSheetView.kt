@@ -52,9 +52,11 @@ import java.util.Locale
 
 enum class SettingsCategory(val titleRes: Int, val iconRes: Int) {
     MUSE_VOICE(R.string.settings_cat_muse_voice, R.drawable.ic_mic),
-    DISPLAY(R.string.settings_cat_display, R.drawable.ic_display),
+    CLOCKS(R.string.settings_cat_clocks, R.drawable.ic_display),
+    DISPLAY(R.string.settings_cat_display, R.drawable.ic_sun),
     HOME_ASSISTANT(R.string.settings_cat_ha, R.drawable.ic_home),
     ALARMS(R.string.settings_cat_alarms, R.drawable.ic_alarm),
+    METERS(R.string.settings_cat_meters, R.drawable.ic_wave),
     SYSTEM(R.string.settings_cat_system, R.drawable.ic_gear),
 }
 
@@ -117,14 +119,14 @@ class SettingsSheetView(
 
         sidebar.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(18), dp(8), dp(16))
+            setPadding(dp(12), dp(14), dp(8), dp(12))
         }
         val title = TextView(context).apply {
             text = context.getString(R.string.settings_title)
-            textSize = 20f
+            textSize = 19f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(COLOR_TEXT_PRIMARY)
-            setPadding(dp(12), 0, dp(12), dp(16))
+            setPadding(dp(12), 0, dp(12), dp(10))
         }
         sidebar.addView(title, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -132,8 +134,8 @@ class SettingsSheetView(
             val item = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(44)
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                minimumHeight = dp(40)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { selectCategory(cat) }
@@ -144,20 +146,20 @@ class SettingsSheetView(
             }
             val label = TextView(context).apply {
                 text = context.getString(cat.titleRes)
-                textSize = 14.5f
+                textSize = 14f
                 setSingleLine(true)
                 ellipsize = TextUtils.TruncateAt.END
             }
             item.addView(
                 icon,
-                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(11) },
+                LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(10) },
             )
             item.addView(label, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             tabHolders[cat] = TabHolder(item, icon, label)
             sidebar.addView(
                 item,
                 LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(4)
+                    bottomMargin = dp(2)
                 },
             )
         }
@@ -255,9 +257,11 @@ class SettingsSheetView(
 
         when (activeCategory) {
             SettingsCategory.MUSE_VOICE -> buildMuseVoiceTab()
+            SettingsCategory.CLOCKS -> buildClocksTab()
             SettingsCategory.DISPLAY -> buildDisplayTab()
             SettingsCategory.HOME_ASSISTANT -> buildHomeAssistantTab()
             SettingsCategory.ALARMS -> buildAlarmsTab()
+            SettingsCategory.METERS -> buildMetersTab()
             SettingsCategory.SYSTEM -> buildSystemTab()
         }
         contentScroll.scrollTo(0, 0)
@@ -317,6 +321,35 @@ class SettingsSheetView(
             saveAndNotify(IntegrationSettings.load(context).copy(callSilencePreset = presetIdx))
         }
         silenceRow.addView(silenceSeg)
+
+        // Call time limit presets (5 / 10 / 15 / 30 / 60 min)
+        val limitPresets = listOf(5, 10, 15, 30, 60)
+        val currentLimitIdx = limitPresets.indexOf(cfg.callLimitMinutes).let { if (it >= 0) it else 0 }
+        val limitRow = addSettingRow(context.getString(R.string.settings_row_call_limit))
+        limitRow.addView(
+            SegmentedPillView(
+                context = context,
+                labels = limitPresets.map { "${it}m" },
+                initialIndex = currentLimitIdx,
+            ) { idx ->
+                saveAndNotify(IntegrationSettings.load(context).copy(callLimitMinutes = limitPresets[idx]))
+            },
+        )
+
+        // Call layout: Classic (with captions) vs Large Avatar (no text, centered)
+        val callViewRow = addSettingRow(context.getString(R.string.settings_row_call_view))
+        callViewRow.addView(
+            SegmentedPillView(
+                context = context,
+                labels = listOf(
+                    context.getString(R.string.settings_call_view_classic),
+                    context.getString(R.string.settings_call_view_full_avatar),
+                ),
+                initialIndex = if (cfg.callFullAvatarMode) 1 else 0,
+            ) { idx ->
+                saveAndNotify(IntegrationSettings.load(context).copy(callFullAvatarMode = idx == 1))
+            },
+        )
 
         // Wake sensitivity calibration
         val sensRow = addSettingRow(context.getString(R.string.settings_row_calibrate_3s))
@@ -434,11 +467,10 @@ class SettingsSheetView(
         }
     }
 
-    private fun buildDisplayTab() {
+    private fun buildClocksTab() {
         val cfg = IntegrationSettings.load(context)
         var selectedStyle = runCatching { ClockStyle.valueOf(cfg.clockStyle) }.getOrDefault(ClockStyle.DASHBOARD)
         var selectedSkin = runCatching { ClockSkin.valueOf(cfg.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
-        val currentLang = AppLocale.normalize(cfg.appLanguage)
 
         // Live 2:1 clock mini-preview on top + Style/Palette segmented switcher
         contentBox.addView(hairlineDivider())
@@ -563,6 +595,91 @@ class SettingsSheetView(
         updateLivePreview()
         renderPickerGrid()
 
+        // Clock background: Normal vs Dynamic (time of day + weather)
+        val bgRow = addSettingRow(context.getString(R.string.settings_row_clock_bg))
+        bgRow.addView(
+            SegmentedPillView(
+                context = context,
+                labels = listOf(
+                    context.getString(R.string.settings_clock_bg_normal),
+                    context.getString(R.string.settings_clock_bg_dynamic),
+                ),
+                initialIndex = if (cfg.dynamicBackgroundEnabled) 1 else 0,
+            ) { idx ->
+                saveAndNotify(IntegrationSettings.load(context).copy(dynamicBackgroundEnabled = idx == 1))
+                updateLivePreview()
+            },
+        )
+
+        // Inline mini-player (on Muse Dock) and analog sweep
+        addToggleRow(context.getString(R.string.settings_toggle_standby_mini_player), cfg.standbyMiniPlayerEnabled) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(standbyMiniPlayerEnabled = checked))
+        }
+        addToggleRow(context.getString(R.string.settings_toggle_analog_sweep), cfg.analogSweepSeconds) { checked ->
+            saveAndNotify(IntegrationSettings.load(context).copy(analogSweepSeconds = checked))
+        }
+
+        // Standby swipe rotation selector (all new clocks auto-included unless disabled)
+        addSectionKicker(context.getString(R.string.settings_card_clock_rotation))
+        val allStyles = ClockStyle.values().toList()
+        var disabledSet = cfg.disabledClockStyles.toMutableSet()
+        val rotSummary = subtitleText("")
+        val rotHeaderRow = addSettingRow(context.getString(R.string.settings_card_clock_rotation))
+        rotHeaderRow.addView(rotSummary)
+        rotHeaderRow.addView(spacer(10))
+        val rotGridContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+
+        fun renderRotationGrid() {
+            val activeCount = allStyles.count { it.name !in disabledSet }
+            rotSummary.text = context.getString(R.string.settings_rotation_summary, activeCount, allStyles.size)
+            rotGridContainer.removeAllViews()
+            addPillGrid(
+                container = rotGridContainer,
+                items = allStyles.map { clockStyleLabel(it) to (it.name !in disabledSet) },
+                columns = 4,
+            ) { index ->
+                val target = allStyles[index]
+                val wasEnabled = target.name !in disabledSet
+                if (wasEnabled) {
+                    if (allStyles.count { it.name !in disabledSet } > 1) {
+                        disabledSet.add(target.name)
+                    }
+                } else {
+                    disabledSet.remove(target.name)
+                }
+                saveAndNotify(
+                    IntegrationSettings.load(context).copy(
+                        enabledClockStyles = emptyList(),
+                        disabledClockStyles = disabledSet.toList(),
+                    ),
+                )
+                renderRotationGrid()
+            }
+        }
+
+        rotHeaderRow.addView(
+            pillButton(context.getString(R.string.settings_rotation_enable_all), primary = false) {
+                disabledSet.clear()
+                saveAndNotify(
+                    IntegrationSettings.load(context).copy(
+                        enabledClockStyles = emptyList(),
+                        disabledClockStyles = emptyList(),
+                    ),
+                )
+                renderRotationGrid()
+            },
+        )
+        contentBox.addView(rotGridContainer)
+        renderRotationGrid()
+    }
+
+    private fun buildDisplayTab() {
+        val cfg = IntegrationSettings.load(context)
+        val currentLang = AppLocale.normalize(cfg.appLanguage)
+
         // Language row
         val langOptions = listOf(
             AppLocale.SYSTEM to context.getString(R.string.settings_lang_system),
@@ -588,9 +705,6 @@ class SettingsSheetView(
         addSectionKicker(context.getString(R.string.settings_card_screen_behavior))
         addToggleRow(context.getString(R.string.settings_toggle_tap_anywhere), cfg.tapAnywhereToTalk) { checked ->
             saveAndNotify(IntegrationSettings.load(context).copy(tapAnywhereToTalk = checked))
-        }
-        addToggleRow(context.getString(R.string.settings_toggle_analog_sweep), cfg.analogSweepSeconds) { checked ->
-            saveAndNotify(IntegrationSettings.load(context).copy(analogSweepSeconds = checked))
         }
         addToggleRow(context.getString(R.string.settings_toggle_manual_night), latestState.nightDimEnabled) { checked ->
             if (checked != EchoMuseRuntime.state.value.nightDimEnabled) {
@@ -877,8 +991,58 @@ class SettingsSheetView(
         }
     }
 
-    private fun buildSystemTab() {
+    private fun buildMetersTab() {
         val cfg = IntegrationSettings.load(context)
+        val ip = localIpv4Address() ?: context.getString(R.string.settings_meters_ip_placeholder)
+
+        addSectionKicker(context.getString(R.string.settings_card_meters))
+        contentBox.addView(hairlineDivider())
+        contentBox.addView(
+            subtitleText(context.getString(R.string.settings_meters_endpoint, ip)).apply {
+                setPadding(0, dp(8), 0, dp(8))
+            },
+        )
+        val keyInput = inputField(context.getString(R.string.settings_meters_key_hint), cfg.metersKey, secret = true)
+        contentBox.addView(keyInput)
+        val metersBtns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(6))
+        }
+        metersBtns.addView(
+            pillButton(context.getString(R.string.settings_meters_save), primary = true) {
+                saveAndNotify(IntegrationSettings.load(context).copy(metersKey = keyInput.text.toString().trim()))
+                Toast.makeText(context, R.string.settings_meters_saved_toast, Toast.LENGTH_SHORT).show()
+            },
+        )
+        metersBtns.addView(spacer(10))
+        metersBtns.addView(
+            pillButton(context.getString(R.string.settings_meters_load_demo), primary = false) {
+                val nowSec = System.currentTimeMillis() / 1000L
+                val demo = org.json.JSONObject()
+                    .put("title", "Usage · Demo")
+                    .put("note", context.getString(R.string.settings_meters_demo_note))
+                    .put("updated_at", nowSec)
+                    .put(
+                        "rows",
+                        org.json.JSONArray()
+                            .put(org.json.JSONObject().put("label", "Claude 5h").put("percent", 34).put("resets_at", nowSec + 7200))
+                            .put(
+                                org.json.JSONObject()
+                                    .put("label", context.getString(R.string.settings_meters_demo_weekly))
+                                    .put("percent", 18)
+                                    .put("resets_at", nowSec + 259200),
+                            )
+                            .put(org.json.JSONObject().put("label", "RAM Echo").put("percent", 42)),
+                    )
+                EchoMuseRuntime.metersServer.pushLocalBoard(demo)
+                saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = ClockStyle.USAGE_METERS.name))
+                onClose()
+            },
+        )
+        contentBox.addView(metersBtns)
+    }
+
+    private fun buildSystemTab() {
         val ip = localIpv4Address() ?: context.getString(R.string.settings_meters_ip_placeholder)
 
         // Web Companion (:8181)
@@ -949,53 +1113,6 @@ class SettingsSheetView(
                 }.apply { setTextColor(COLOR_DANGER) },
             )
         }
-
-        // Usage / Meters section
-        addSectionKicker(context.getString(R.string.settings_card_meters))
-        contentBox.addView(hairlineDivider())
-        contentBox.addView(
-            subtitleText(context.getString(R.string.settings_meters_endpoint, ip)).apply {
-                setPadding(0, dp(8), 0, dp(8))
-            },
-        )
-        val keyInput = inputField(context.getString(R.string.settings_meters_key_hint), cfg.metersKey, secret = true)
-        contentBox.addView(keyInput)
-        val metersBtns = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(6))
-        }
-        metersBtns.addView(
-            pillButton(context.getString(R.string.settings_meters_save), primary = true) {
-                saveAndNotify(IntegrationSettings.load(context).copy(metersKey = keyInput.text.toString().trim()))
-                Toast.makeText(context, R.string.settings_meters_saved_toast, Toast.LENGTH_SHORT).show()
-            },
-        )
-        metersBtns.addView(spacer(10))
-        metersBtns.addView(
-            pillButton(context.getString(R.string.settings_meters_load_demo), primary = false) {
-                val nowSec = System.currentTimeMillis() / 1000L
-                val demo = org.json.JSONObject()
-                    .put("title", "Usage · Demo")
-                    .put("note", context.getString(R.string.settings_meters_demo_note))
-                    .put("updated_at", nowSec)
-                    .put(
-                        "rows",
-                        org.json.JSONArray()
-                            .put(org.json.JSONObject().put("label", "Claude 5h").put("percent", 34).put("resets_at", nowSec + 7200))
-                            .put(
-                                org.json.JSONObject()
-                                    .put("label", context.getString(R.string.settings_meters_demo_weekly))
-                                    .put("percent", 18)
-                                    .put("resets_at", nowSec + 259200),
-                            )
-                            .put(org.json.JSONObject().put("label", "RAM Echo").put("percent", 42)),
-                    )
-                EchoMuseRuntime.metersServer.pushLocalBoard(demo)
-                saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = ClockStyle.USAGE_METERS.name))
-                onClose()
-            },
-        )
-        contentBox.addView(metersBtns)
 
         // OTA Updates section
         addSectionKicker(context.getString(R.string.settings_card_updates))
@@ -1280,6 +1397,7 @@ class SettingsSheetView(
             analogSweepSeconds = cfg.analogSweepSeconds,
             hour24 = cal.get(Calendar.HOUR_OF_DAY),
             dayOfYear = cal.get(Calendar.DAY_OF_YEAR),
+            dynamicBackground = cfg.dynamicBackgroundEnabled,
         )
     }
 

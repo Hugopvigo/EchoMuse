@@ -90,6 +90,26 @@ class MediaSessionTracker {
             refreshSessions()
             activeController
         } ?: return false
+        return sendActionToController(controller, action)
+    }
+
+    fun togglePackage(packages: Set<String>): Boolean {
+        val mgr = manager ?: return false
+        val comp = component ?: return false
+        val controllers = try {
+            mgr.getActiveSessions(comp)
+        } catch (_: SecurityException) {
+            return false
+        }
+        val target = controllers.firstOrNull {
+            it.packageName in packages && it.playbackState?.state == PlaybackState.STATE_PLAYING
+        } ?: controllers.firstOrNull {
+            it.packageName in packages
+        } ?: return false
+        return sendActionToController(target, "toggle")
+    }
+
+    private fun sendActionToController(controller: MediaController, action: String): Boolean {
         val controls = controller.transportControls
         val playbackState = controller.playbackState?.state
         when (action.trim().lowercase()) {

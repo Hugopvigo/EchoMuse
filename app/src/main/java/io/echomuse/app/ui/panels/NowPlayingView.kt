@@ -88,6 +88,8 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        isClickable = true
+        isFocusable = true
         setPadding(dp(28), dp(20), dp(28), dp(20))
 
         // Left: rounded 220x220dp album art
@@ -105,25 +107,11 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Top row: back-to-clock chip + source badge + optional volume pill
+        // Top row: source badge + optional volume pill + right-aligned crisp X close button
         val topRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
-        backButton.apply {
-            text = "←"
-            textSize = 18f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            contentDescription = context.getString(R.string.cd_back_to_standby)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onBackClick?.invoke() }
-        }
-        topRow.addView(backButton, LayoutParams(dp(48), dp(36)).apply {
-            marginEnd = dp(10)
-        })
 
         sourceBadge.apply {
             textSize = 14f
@@ -144,6 +132,21 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
             visibility = View.GONE
         }
         topRow.addView(volumeBadge, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+
+        topRow.addView(View(context), LayoutParams(0, 1, 1f))
+
+        backButton.apply {
+            text = "✕"
+            textSize = 18f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            contentDescription = context.getString(R.string.cd_back_to_standby)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onBackClick?.invoke() }
+        }
+        topRow.addView(backButton, LayoutParams(dp(42), dp(42)))
 
         infoColumn.addView(topRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
@@ -212,19 +215,19 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
         setupButton(volDownButton, "Vol −") { onVolumeStep?.invoke(false) }
         setupButton(volUpButton, "Vol +") { onVolumeStep?.invoke(true) }
 
-        controlsRow.addView(prevButton, LayoutParams(dp(84), dp(56)).apply {
-            marginEnd = dp(10)
+        controlsRow.addView(prevButton, LayoutParams(0, dp(52), 1f).apply {
+            marginEnd = dp(8)
         })
-        controlsRow.addView(toggleButton, LayoutParams(dp(112), dp(56)).apply {
-            marginEnd = dp(10)
+        controlsRow.addView(toggleButton, LayoutParams(0, dp(52), 1.35f).apply {
+            marginEnd = dp(8)
         })
-        controlsRow.addView(nextButton, LayoutParams(dp(84), dp(56)).apply {
-            marginEnd = dp(16)
+        controlsRow.addView(nextButton, LayoutParams(0, dp(52), 1f).apply {
+            marginEnd = dp(12)
         })
-        controlsRow.addView(volDownButton, LayoutParams(dp(84), dp(56)).apply {
-            marginEnd = dp(10)
+        controlsRow.addView(volDownButton, LayoutParams(0, dp(52), 1f).apply {
+            marginEnd = dp(8)
         })
-        controlsRow.addView(volUpButton, LayoutParams(dp(84), dp(56)))
+        controlsRow.addView(volUpButton, LayoutParams(0, dp(52), 1f))
 
         infoColumn.addView(controlsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(infoColumn, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))

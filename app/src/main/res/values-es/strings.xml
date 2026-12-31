@@ -453,4 +453,26 @@
     <string name="settings_preview_live">Vista previa en vivo</string>
     <string name="settings_picker_style">Estilo</string>
     <string name="settings_picker_palette">Paleta</string>
+
+    <string name="settings_cat_clocks">Relojes</string>
+    <string name="settings_cat_meters">Meters</string>
+    <string name="settings_row_call_limit">Límite de llamada</string>
+    <string name="settings_row_call_view">Vista de llamada</string>
+    <string name="settings_call_view_classic">Clásico</string>
+    <string name="settings_call_view_full_avatar">Avatar grande</string>
+    <string name="call_cc_show">CC · Subtítulos</string>
+    <string name="call_cc_hide">Solo avatar</string>
+
+    <string name="settings_card_clock_rotation">Rotación en Standby</string>
+    <string name="settings_rotation_summary">%1$d / %2$d esferas activas</string>
+    <string name="settings_rotation_enable_all">Activar todas</string>
+    <string name="settings_row_clock_bg">Fondo del reloj</string>
+    <string name="settings_clock_bg_normal">Normal</string>
+    <string name="settings_clock_bg_dynamic">Dinámico</string>
+    <string name="settings_toggle_standby_dock">Dock rápido y Mute en reloj</string>
+    <string name="settings_toggle_standby_mini_player">Mini-reproductor en reloj</string>
+
+    <string name="standby_mute">MUTE</string>
+    <string name="standby_muted">MUTEADO</string>
+    <string name="standby_spotify_unavailable">Instala Spotify o configura un media_player en Home Assistant</string>
 </resources>

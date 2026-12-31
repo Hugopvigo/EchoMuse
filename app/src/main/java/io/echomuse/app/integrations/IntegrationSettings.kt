@@ -38,6 +38,18 @@ data class EchoMuseConfig(
     val phoneGateName: String = "",
     /** 0 = Fast (10s), 1 = Normal (15s), 2 = Relaxed (25s) after Muse finishes speaking. */
     val callSilencePreset: Int = 0,
+    /** Call overall time limit in minutes (1..60, default 5). */
+    val callLimitMinutes: Int = 5,
+    /** Optional centered large-avatar no-text call layout. */
+    val callFullAvatarMode: Boolean = false,
+    /** Clock styles explicitly excluded from Standby swipe rotation (new styles auto-included). */
+    val disabledClockStyles: List<String> = emptyList(),
+    /** Show quick circular dock + 3x red Mute button on Standby clock. */
+    val standbyDockEnabled: Boolean = false,
+    /** Show compact inline Now Playing mini-player on Standby clock when media is active. */
+    val standbyMiniPlayerEnabled: Boolean = true,
+    /** Use dynamic time-of-day + weather gradient background instead of static skin background. */
+    val dynamicBackgroundEnabled: Boolean = false,
 )
 
 object IntegrationSettings {
@@ -74,6 +86,12 @@ object IntegrationSettings {
     private const val KEY_PHONE_GATE_ADDRESS = "phone_gate_address"
     private const val KEY_PHONE_GATE_NAME = "phone_gate_name"
     private const val KEY_CALL_SILENCE_PRESET = "call_silence_preset"
+    private const val KEY_CALL_LIMIT_MINUTES = "call_limit_minutes"
+    private const val KEY_CALL_FULL_AVATAR_MODE = "call_full_avatar_mode"
+    private const val KEY_DISABLED_CLOCK_STYLES = "disabled_clock_styles"
+    private const val KEY_STANDBY_DOCK_ENABLED = "standby_dock_enabled"
+    private const val KEY_STANDBY_MINI_PLAYER_ENABLED = "standby_mini_player_enabled"
+    private const val KEY_DYNAMIC_BACKGROUND_ENABLED = "dynamic_background_enabled"
 
     private val lock = Any()
     @Volatile private var cached: EchoMuseConfig? = null
@@ -143,6 +161,12 @@ object IntegrationSettings {
             phoneGateAddress = prefs.getString(KEY_PHONE_GATE_ADDRESS, defaults.phoneGateAddress).orEmpty(),
             phoneGateName = prefs.getString(KEY_PHONE_GATE_NAME, defaults.phoneGateName).orEmpty(),
             callSilencePreset = prefs.getInt(KEY_CALL_SILENCE_PRESET, defaults.callSilencePreset).coerceIn(0, 2),
+            callLimitMinutes = prefs.getInt(KEY_CALL_LIMIT_MINUTES, defaults.callLimitMinutes).coerceIn(1, 60),
+            callFullAvatarMode = prefs.getBoolean(KEY_CALL_FULL_AVATAR_MODE, defaults.callFullAvatarMode),
+            disabledClockStyles = parseEntityList(prefs.getString(KEY_DISABLED_CLOCK_STYLES, "")),
+            standbyDockEnabled = prefs.getBoolean(KEY_STANDBY_DOCK_ENABLED, defaults.standbyDockEnabled),
+            standbyMiniPlayerEnabled = prefs.getBoolean(KEY_STANDBY_MINI_PLAYER_ENABLED, defaults.standbyMiniPlayerEnabled),
+            dynamicBackgroundEnabled = prefs.getBoolean(KEY_DYNAMIC_BACKGROUND_ENABLED, defaults.dynamicBackgroundEnabled),
         )
         cached = loaded
         _configFlow.value = loaded
@@ -170,6 +194,8 @@ object IntegrationSettings {
             phoneGateAddress = config.phoneGateAddress.trim(),
             phoneGateName = config.phoneGateName.trim(),
             callSilencePreset = config.callSilencePreset.coerceIn(0, 2),
+            callLimitMinutes = config.callLimitMinutes.coerceIn(1, 60),
+            disabledClockStyles = config.disabledClockStyles.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
         )
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -204,6 +230,12 @@ object IntegrationSettings {
             .putString(KEY_PHONE_GATE_ADDRESS, normalized.phoneGateAddress)
             .putString(KEY_PHONE_GATE_NAME, normalized.phoneGateName)
             .putInt(KEY_CALL_SILENCE_PRESET, normalized.callSilencePreset)
+            .putInt(KEY_CALL_LIMIT_MINUTES, normalized.callLimitMinutes)
+            .putBoolean(KEY_CALL_FULL_AVATAR_MODE, normalized.callFullAvatarMode)
+            .putString(KEY_DISABLED_CLOCK_STYLES, normalized.disabledClockStyles.joinToString(","))
+            .putBoolean(KEY_STANDBY_DOCK_ENABLED, normalized.standbyDockEnabled)
+            .putBoolean(KEY_STANDBY_MINI_PLAYER_ENABLED, normalized.standbyMiniPlayerEnabled)
+            .putBoolean(KEY_DYNAMIC_BACKGROUND_ENABLED, normalized.dynamicBackgroundEnabled)
             .apply()
         cached = normalized
         _configFlow.value = normalized

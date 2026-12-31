@@ -65,6 +65,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.echomuse.app.audio.VoiceLevel
+import io.echomuse.app.integrations.IntegrationSettings
 import io.echomuse.app.service.CallPhase
 import io.echomuse.app.service.CommandPermissions
 import io.echomuse.app.service.EchoMuseRuntime
@@ -319,8 +321,82 @@ class MainActivity : Activity() {
     private lateinit var captionTextView: TextView
     private lateinit var jumpLatestBtn: TextView
     private lateinit var bargeInBtn: TextView
+    private lateinit var hangupBtn: TextView
+    private lateinit var callCcBtn: TextView
     private lateinit var callName: TextView
     private lateinit var callMode: TextView
+    private var lastAppliedFullAvatarMode: Boolean? = null
+    private var callAnimRunning = false
+    private var smoothedVoiceLevel = 0f
+
+    private val callAvatarAnimTicker = object : Runnable {
+        override fun run() {
+            if (!callAnimRunning) return
+            val st = EchoMuseRuntime.state.value
+            if (st.effectiveStage != ScreenStage.CALL) {
+                stopCallAvatarAnim()
+                return
+            }
+            val fullMode = lastAppliedFullAvatarMode ?: false
+            val baseScale = if (fullMode) 1.07f else 1.0f
+            val nowSec = SystemClock.uptimeMillis() * 0.001
+            val rawVoice = if (st.callPhase == CallPhase.SPEAKING) VoiceLevel.current() else 0f
+            smoothedVoiceLevel = smoothedVoiceLevel * 0.65f + rawVoice * 0.35f
+
+            val targetScale: Float
+            val targetTy: Float
+            val targetRot: Float
+            when (st.callPhase) {
+                CallPhase.SPEAKING -> {
+                    val v = smoothedVoiceLevel.coerceIn(0f, 1f)
+                    targetScale = baseScale + v * 0.048f + (sin(nowSec * 3.1) * 0.006).toFloat()
+                    targetTy = -v * 8f
+                    targetRot = (sin(nowSec * 4.2) * (1.1 + v * 2.1)).toFloat()
+                }
+                CallPhase.THINKING -> {
+                    targetScale = baseScale + (sin(nowSec * 2.0) * 0.012).toFloat()
+                    targetTy = (sin(nowSec * 2.0) * 3.5).toFloat()
+                    targetRot = (sin(nowSec * 1.8) * 2.4).toFloat()
+                }
+                CallPhase.LISTENING -> {
+                    val micFactor = (st.micRms / 3500f).coerceIn(0f, 1f)
+                    targetScale = baseScale + (sin(nowSec * 1.6) * 0.010).toFloat() + micFactor * 0.016f
+                    targetTy = -micFactor * 3f
+                    targetRot = micFactor * 2.2f
+                }
+                else -> {
+                    targetScale = baseScale
+                    targetTy = 0f
+                    targetRot = 0f
+                }
+            }
+            callBodyFrameView.scaleX = targetScale
+            callBodyFrameView.scaleY = targetScale
+            callBodyFrameView.translationY = targetTy
+            callBodyFrameView.rotation = targetRot
+            callBodyFrameView.postDelayed(this, 40L)
+        }
+    }
+
+    private fun startCallAvatarAnim() {
+        if (callAnimRunning) return
+        callAnimRunning = true
+        callBodyFrameView.removeCallbacks(callAvatarAnimTicker)
+        callBodyFrameView.post(callAvatarAnimTicker)
+    }
+
+    private fun stopCallAvatarAnim() {
+        if (!callAnimRunning) return
+        callAnimRunning = false
+        smoothedVoiceLevel = 0f
+        if (::callBodyFrameView.isInitialized) {
+            callBodyFrameView.removeCallbacks(callAvatarAnimTicker)
+            callBodyFrameView.scaleX = 1f
+            callBodyFrameView.scaleY = 1f
+            callBodyFrameView.translationY = 0f
+            callBodyFrameView.rotation = 0f
+        }
+    }
 
     private var loadedStillKey: String? = null
     private var loadedStillBitmap: Bitmap? = null
@@ -618,6 +694,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        stopCallAvatarAnim()
         if (::overlayHost.isInitialized) overlayHost.setResumed(false)
         if (EchoMuseRuntime.state.value.wakeTuning) EchoMuseRuntime.endWakeTuning()
         EchoMuseRuntime.commandPermissions.openSettings = null
@@ -978,14 +1055,14 @@ class MainActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
             icon(R.drawable.ic_wave, 34, mint)
         }
-        place(callName, 484, 28, 206, 54)
+        place(callName, 484, 28, 186, 48)
         callMode = label("", 18).apply {
             setTextColor(0xFFB4C1DF.toInt())
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        place(callMode, 694, 28, 226, 54)
+        place(callMode, 674, 28, 114, 48)
         val orb = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             gradientType = GradientDrawable.RADIAL_GRADIENT
@@ -1093,7 +1170,7 @@ class MainActivity : Activity() {
             }
         }
         place(bargeInBtn, 484, 382, 214, 64)
-        val hangup = label(getString(R.string.call_hangup), 23, true).apply {
+        hangupBtn = label(getString(R.string.call_hangup), 23, true).apply {
             background = roundedBg(0xFFFA686D.toInt(), 32f)
             setTextColor(0xFF240D14.toInt())
             icon(R.drawable.ic_phone, 26, 0xFF240D14.toInt())
@@ -1101,7 +1178,56 @@ class MainActivity : Activity() {
             setPadding(22, 0, 22, 0)
             setOnClickListener { EchoMuseRuntime.hangupCall() }
         }
-        place(hangup, 720, 382, 200, 64)
+        place(hangupBtn, 720, 382, 200, 64)
+        callCcBtn = label(getString(R.string.call_cc_hide), 15, true).apply {
+            setTextColor(0xFFE2E8F0.toInt())
+            background = roundedBg(0x441E293B, 22f, strokeColor = 0x55FFFFFF, strokeWidthPx = 2)
+            maxLines = 1
+            setPadding(16, 0, 16, 0)
+            setOnClickListener {
+                val cfg = IntegrationSettings.load(this@MainActivity)
+                val updated = cfg.copy(callFullAvatarMode = !cfg.callFullAvatarMode)
+                IntegrationSettings.save(this@MainActivity, updated)
+                EchoMuseRuntime.applyConfigChanges(this@MainActivity, updated)
+                applyCallLayoutMode(updated.callFullAvatarMode)
+                renderState(EchoMuseRuntime.state.value)
+            }
+        }
+        place(callCcBtn, 796, 26, 144, 44)
+    }
+
+    private fun applyCallLayoutMode(fullAvatar: Boolean) {
+        if (lastAppliedFullAvatarMode == fullAvatar) return
+        lastAppliedFullAvatarMode = fullAvatar
+        fun reposition(v: View, x: Int, y: Int, w: Int, h: Int) {
+            v.layoutParams = FrameLayout.LayoutParams(w, h).apply {
+                leftMargin = x
+                topMargin = y
+            }
+        }
+        if (fullAvatar) {
+            reposition(callBodyFrameView, 270, 30, 420, 420)
+            reposition(callHeaderText, 24, 20, 280, 44)
+            reposition(bargeInBtn, 738, 332, 200, 56)
+            reposition(hangupBtn, 738, 400, 200, 56)
+            reposition(callCcBtn, 756, 20, 182, 44)
+            callCcBtn.text = getString(R.string.call_cc_show)
+            callGlassCard.visibility = View.GONE
+            callName.visibility = View.GONE
+            callMode.visibility = View.GONE
+            captionScrollView.visibility = View.GONE
+            jumpLatestBtn.visibility = View.GONE
+        } else {
+            reposition(callBodyFrameView, 30, 30, 420, 420)
+            reposition(callHeaderText, 484, 88, 436, 58)
+            reposition(bargeInBtn, 484, 382, 214, 64)
+            reposition(hangupBtn, 720, 382, 200, 64)
+            reposition(callCcBtn, 796, 26, 144, 44)
+            callCcBtn.text = getString(R.string.call_cc_hide)
+            callName.visibility = View.VISIBLE
+            callMode.visibility = View.VISIBLE
+            captionScrollView.visibility = View.VISIBLE
+        }
     }
 
     private fun buildSetupLayout() = FrameLayout(this).apply {
@@ -1610,7 +1736,8 @@ class MainActivity : Activity() {
             restScrimView.setBackgroundColor(if (hasSleepClip) 0x59000000 else 0xF5000000.toInt())
         }
         if (::callGlassCard.isInitialized) {
-            val useFrostedCall = stage == ScreenStage.CALL && roomActive
+            val fullAvatarMode = IntegrationSettings.load(this).callFullAvatarMode
+            val useFrostedCall = stage == ScreenStage.CALL && roomActive && !fullAvatarMode
             callContainer.setBackgroundColor(if (useFrostedCall) Color.TRANSPARENT else 0xFF11172E.toInt())
             callBodyFrameView.visibility = if (useFrostedCall && !st.liveVideoActive) View.GONE else View.VISIBLE
             callGlassCard.visibility = if (useFrostedCall) View.VISIBLE else View.GONE
@@ -1630,9 +1757,18 @@ class MainActivity : Activity() {
         ensureStillBitmapLoaded(st.avatarAssets)
 
         when (stage) {
-            ScreenStage.STANDBY -> if (!showSuspended) renderStandby(st) else releaseClip()
-            ScreenStage.CALL -> renderCall(st)
-            ScreenStage.SETUP -> renderSetup(st)
+            ScreenStage.STANDBY -> {
+                stopCallAvatarAnim()
+                if (!showSuspended) renderStandby(st) else releaseClip()
+            }
+            ScreenStage.CALL -> {
+                renderCall(st)
+                startCallAvatarAnim()
+            }
+            ScreenStage.SETUP -> {
+                stopCallAvatarAnim()
+                renderSetup(st)
+            }
         }
         if (settingsOverlay.visibility == View.VISIBLE) renderSettings(st)
     }
@@ -1714,6 +1850,8 @@ class MainActivity : Activity() {
     }
 
     private fun renderCall(st: EchoMuseUiState) {
+        val fullAvatar = IntegrationSettings.load(this).callFullAvatarMode
+        applyCallLayoutMode(fullAvatar)
         callName.text = st.museName
         callMode.text = when {
             !st.videoCallEnabled -> getString(R.string.call_mode_voice)
@@ -1869,14 +2007,34 @@ class MainActivity : Activity() {
         if (key == loadedStillKey) return
         loadedStillKey = key
         val path = assets.stillFile?.takeIf { it.isFile }?.absolutePath
-        loadedStillBitmap = if (path != null) {
-            try {
-                BitmapFactory.decodeFile(path)
+        if (path == null) {
+            loadedStillBitmap = null
+            return
+        }
+        uiScope.launch(Dispatchers.IO) {
+            val decoded = try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(path, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) {
+                    sample *= 2
+                }
+                BitmapFactory.decodeFile(
+                    path,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    },
+                )
             } catch (_: Exception) {
                 null
             }
-        } else {
-            null
+            withContext(Dispatchers.Main) {
+                if (loadedStillKey == key) {
+                    loadedStillBitmap = decoded
+                    renderState(EchoMuseRuntime.state.value)
+                }
+            }
         }
     }
 

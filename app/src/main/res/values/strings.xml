@@ -454,4 +454,26 @@
     <string name="settings_preview_live">Live preview</string>
     <string name="settings_picker_style">Style</string>
     <string name="settings_picker_palette">Palette</string>
+
+    <string name="settings_cat_clocks">Clocks</string>
+    <string name="settings_cat_meters">Meters</string>
+    <string name="settings_row_call_limit">Call Time Limit</string>
+    <string name="settings_row_call_view">Call Layout</string>
+    <string name="settings_call_view_classic">Classic</string>
+    <string name="settings_call_view_full_avatar">Large Avatar</string>
+    <string name="call_cc_show">CC · Captions</string>
+    <string name="call_cc_hide">Avatar Only</string>
+
+    <string name="settings_card_clock_rotation">Standby Swipe Rotation</string>
+    <string name="settings_rotation_summary">%1$d / %2$d faces enabled</string>
+    <string name="settings_rotation_enable_all">Enable all</string>
+    <string name="settings_row_clock_bg">Clock Background</string>
+    <string name="settings_clock_bg_normal">Normal</string>
+    <string name="settings_clock_bg_dynamic">Dynamic</string>
+    <string name="settings_toggle_standby_dock">Quick Dock &amp; Mute on Clock</string>
+    <string name="settings_toggle_standby_mini_player">Inline Mini-Player on Clock</string>
+
+    <string name="standby_mute">MUTE</string>
+    <string name="standby_muted">MUTED</string>
+    <string name="standby_spotify_unavailable">Configure Spotify app or Home Assistant media player</string>
 </resources>

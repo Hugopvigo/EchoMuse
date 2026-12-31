@@ -35,6 +35,7 @@ import io.echomuse.app.alarms.AlarmScheduler
 import io.echomuse.app.alarms.AlarmTimes
 import io.echomuse.app.audio.MicPreampProcessor
 import io.echomuse.app.audio.RadioBrowserClient
+import io.echomuse.app.audio.RadioStationArtwork
 import io.echomuse.app.audio.RadioStreamPlayer
 import io.echomuse.app.audio.VoiceLevel
 import io.echomuse.app.calls.IncomingCallController
@@ -74,6 +75,7 @@ import io.echomuse.app.ui.panels.QuickHaEntity
 import io.echomuse.app.ui.panels.QuickRadioStation
 import io.echomuse.app.ui.panels.SettingsCategory
 import io.echomuse.app.ui.panels.StandbyHudBarView
+import io.echomuse.app.ui.panels.StandbyQuickDockOverlay
 import io.echomuse.app.ui.panels.WeatherDetailSheetView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +114,7 @@ internal class EchoMuseOverlayHost(
     private val clockView = StandbyClockView(context)
     private val metersView = UsageMetersView(context).apply { visibility = View.GONE }
     private val nowPlayingView = NowPlayingView(context).apply { visibility = View.GONE }
+    private val quickDockOverlay = StandbyQuickDockOverlay(context).apply { visibility = View.GONE }
     private val hudBar = StandbyHudBarView(context).apply { visibility = View.GONE }
     private val faceStudio = FaceStudioOverlayView(context).apply { visibility = View.GONE }
     private val weatherDetailSheet = WeatherDetailSheetView(context).apply { visibility = View.GONE }
@@ -128,6 +131,7 @@ internal class EchoMuseOverlayHost(
     private var currentStyle: ClockStyle = ClockStyle.DASHBOARD
     private var currentSkin: ClockSkin = ClockSkin.OBSIDIAN
     private var showingNowPlaying = false
+    private var radioSessionActive = false
     private var lastState: EchoMuseUiState = EchoMuseUiState()
     private var lastInteractionElapsedMs: Long = SystemClock.elapsedRealtime()
     private var lastBurnInMinute: Long = -1L
@@ -155,21 +159,21 @@ internal class EchoMuseOverlayHost(
     private var cachedHourlyUi: List<HourlyForecast> = emptyList()
 
     private val defaultRadios = listOf(
-        QuickRadioStation("RNE Radio Nacional", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r1_main.m3u8"),
-        QuickRadioStation("RNE Radio 3", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r3_main.m3u8"),
-        QuickRadioStation("RNE Radio Clásica", "https://rtvelivestream.akamaized.net/rtvesec/rne/rne_r2_main.m3u8"),
+        QuickRadioStation("RNE Radio Nacional", "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r1_main.m3u8"),
+        QuickRadioStation("RNE Radio 3", "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r3_main.m3u8"),
+        QuickRadioStation("RNE Radio Clásica", "https://rtvelivestream.rtve.es/rtvesec/rne/rne_r2_main.m3u8"),
         QuickRadioStation("Cadena SER", "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENASER.mp3"),
         QuickRadioStation("COPE", "https://net1-cope-rrcast.flumotion.com/cope/net1-low.mp3"),
         QuickRadioStation("Onda Cero", "https://atres-live.ondacero.es/live/ondacero/master.m3u8"),
         QuickRadioStation("RAC1", "https://playerservices.streamtheworld.com/api/livestream-redirect/RAC_1.mp3"),
-        QuickRadioStation("Radio Marca", "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIOMARCA_NACIONAL.mp3"),
+        QuickRadioStation("Radio Marca", "http://radioweb.radiomarcabarcelona.com:9000/stream"),
         QuickRadioStation("LOS40", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40.mp3"),
         QuickRadioStation("LOS40 Classic", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_CLASSIC.mp3"),
         QuickRadioStation("LOS40 Urban", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_URBAN.mp3"),
         QuickRadioStation("LOS40 Dance", "https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_DANCE.mp3"),
         QuickRadioStation("Cadena 100", "https://cadena100-cope-rrcast.flumotion.com/cope/cadena100.mp3"),
         QuickRadioStation("Cadena Dial", "https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3"),
-        QuickRadioStation("Europa FM", "https://atres-live.ondacero.es/live/europafm/master.m3u8"),
+        QuickRadioStation("Europa FM", "https://one.cloudstreaming.eu/proxy/europa/stream"),
         QuickRadioStation("Rock FM", "https://rockfm-cope-rrcast.flumotion.com/cope/rockfm.mp3"),
         QuickRadioStation("Kiss FM", "https://kissfm.kissfmradio.cires21.com/kissfm.mp3"),
         QuickRadioStation("MegaStar FM", "https://megastar-cope-rrcast.flumotion.com/cope/megastar.mp3"),
@@ -178,7 +182,7 @@ internal class EchoMuseOverlayHost(
         QuickRadioStation("SomaFM Lush", "https://ice2.somafm.com/lush-128-mp3"),
         QuickRadioStation("SomaFM Deep Space One", "https://ice2.somafm.com/deepspaceone-128-mp3"),
         QuickRadioStation("Lofi Girl Radio", "https://play.streamafrica.net/lofiradio"),
-        QuickRadioStation("Jazz24", "https://live.wostreaming.net/direct/ppm-jazz24aac-ibc1"),
+        QuickRadioStation("Jazz24", "https://knkx-live-a.edge.audiocdn.com/6285_256k"),
         QuickRadioStation("Radio Swiss Jazz", "https://stream.srg-ssr.ch/m/rsj/mp3_128"),
         QuickRadioStation("FIP (Radio France)", "https://icecast.radiofrance.fr/fip-midfi.mp3"),
         QuickRadioStation("Classic FM", "https://media-ice.musicradio.com/ClassicFMMP3"),
@@ -283,6 +287,7 @@ internal class EchoMuseOverlayHost(
 
         standbyLayer.addView(clockView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         standbyLayer.addView(metersView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        standbyLayer.addView(quickDockOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         standbyLayer.addView(nowPlayingView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         standbyLayer.addView(
             hudBar,
@@ -305,6 +310,60 @@ internal class EchoMuseOverlayHost(
                 cachedAvatarPath = null
             }
         })
+
+        // Wire Standby Quick Dock + Glass Mute + Inline Mini-Player
+        quickDockOverlay.onMuteToggle = {
+            noteUserInteraction()
+            EchoMuseRuntime.setWakeWordEnabled(!lastState.wakeWordEnabled)
+        }
+        quickDockOverlay.onNightToggle = {
+            noteUserInteraction()
+            EchoMuseRuntime.toggleNightDim()
+        }
+        quickDockOverlay.onSettingsClick = {
+            noteUserInteraction()
+            onOpenSettings(SettingsCategory.CLOCKS)
+        }
+        quickDockOverlay.onWeatherClick = {
+            noteUserInteraction()
+            val cfgNow = IntegrationSettings.load(context)
+            weatherDetailSheet.show(
+                cfgNow.weatherCityName,
+                EchoMuseRuntime.openMeteo.forecastFlow.value,
+                ClockThemeEngine.palette(currentSkin),
+            )
+        }
+        quickDockOverlay.onHomeClick = {
+            noteUserInteraction()
+            quickDrawer.selectTab(QuickDrawerTab.HOME)
+            openQuickDrawer()
+        }
+        quickDockOverlay.onSpotifyClick = {
+            noteUserInteraction()
+            playSpotifyInBackgroundOrFallback()
+        }
+        quickDockOverlay.onSpotifyLongClick = {
+            noteUserInteraction()
+            openSpotifyApp()
+        }
+        quickDockOverlay.onRadioClick = {
+            noteUserInteraction()
+            quickDrawer.selectTab(QuickDrawerTab.MEDIA)
+            openQuickDrawer()
+        }
+        quickDockOverlay.onStudioClick = {
+            noteUserInteraction()
+            openFaceStudio()
+        }
+        quickDockOverlay.onOpenNowPlaying = {
+            noteUserInteraction()
+            showingNowPlaying = true
+            renderStandby()
+        }
+        quickDockOverlay.onMediaAction = { action ->
+            noteUserInteraction()
+            nowPlayingView.onAction?.invoke(action)
+        }
 
         // Wire Standby HUD Bar callbacks
         hudBar.onTalkClick = {
@@ -368,15 +427,21 @@ internal class EchoMuseOverlayHost(
         faceStudio.onToggleStyleEnabled = { style, enabled ->
             noteUserInteraction()
             val cfgNow = IntegrationSettings.load(context)
-            val currentSet = resolveEnabledStyles(cfgNow).toMutableList()
+            val disabled = cfgNow.disabledClockStyles.toMutableSet()
             if (enabled) {
-                if (style !in currentSet) currentSet.add(style)
-            } else if (currentSet.size > 1) {
-                currentSet.remove(style)
+                disabled.remove(style.name)
+            } else {
+                val activeCount = ClockStyle.values().count { it.name !in disabled }
+                if (activeCount > 1) {
+                    disabled.add(style.name)
+                }
             }
             IntegrationSettings.save(
                 context,
-                cfgNow.copy(enabledClockStyles = currentSet.map { it.name }),
+                cfgNow.copy(
+                    enabledClockStyles = emptyList(),
+                    disabledClockStyles = disabled.toList(),
+                ),
             )
         }
         faceStudio.onClose = {
@@ -401,7 +466,7 @@ internal class EchoMuseOverlayHost(
             val ha = EchoMuseRuntime.haClient?.mediaFlow?.value
             val haMedia = EchoMuseRuntime.haMedia
             val cfgNow = IntegrationSettings.load(context)
-            val radioActive = radio.playing || radio.buffering
+            val radioActive = radioSessionActive || radio.playing || radio.buffering
             val btActive = bt.connected && (bt.playing || bt.title.isNotBlank())
             val haActive = !radioActive && !btActive &&
                 ha != null && ha.state == "playing" &&
@@ -418,18 +483,24 @@ internal class EchoMuseOverlayHost(
         nowPlayingView.onAction = { action ->
             val radio = RadioStreamPlayer.state.value
             val bt = bluetoothMusic.state.value
-            if (radio.playing || radio.buffering) {
+            if (radioSessionActive || radio.playing || radio.buffering) {
                 when (action) {
-                    "toggle", "pause", "stop" -> RadioStreamPlayer.stop()
+                    "toggle", "pause", "stop" -> {
+                        radioSessionActive = false
+                        RadioStreamPlayer.stop()
+                        if (showingNowPlaying) renderNowPlaying() else renderStandby()
+                    }
                     "next", "previous" -> {
                         val stations = radioStations
                         if (stations.isNotEmpty()) {
+                            radioSessionActive = true
                             val idx = stations.indexOfFirst { it.name == radio.stationName }
                                 .takeIf { it >= 0 } ?: currentRadioIndex
                             val step = if (action == "next") 1 else -1
                             currentRadioIndex = (idx + step + stations.size) % stations.size
                             val station = stations[currentRadioIndex]
                             RadioStreamPlayer.play(context, station.url, station.name)
+                            if (showingNowPlaying) renderNowPlaying() else renderStandby()
                         }
                     }
                 }
@@ -442,14 +513,23 @@ internal class EchoMuseOverlayHost(
                     "previous" -> bluetoothMusic.previous()
                 }
             } else {
-                uiScope.launch(Dispatchers.IO) {
-                    val haMedia = EchoMuseRuntime.haMedia
-                    val cfgNow = IntegrationSettings.load(context)
-                    if (cfgNow.haMediaEntity.isNotBlank() && haMedia != null) {
-                        runCatching { haMedia.control(action) }
-                    } else {
-                        EchoMuseRuntime.mediaTracker.sendAction(action)
+                val local = EchoMuseRuntime.mediaTracker.stateFlow.value
+                val ha = EchoMuseRuntime.haClient?.mediaFlow?.value
+                val haMedia = EchoMuseRuntime.haMedia
+                val cfgNow = IntegrationSettings.load(context)
+                val haPlaying = ha != null && ha.state == "playing" && cfgNow.haMediaEntity.isNotBlank() && haMedia != null
+                if (haPlaying) {
+                    uiScope.launch(Dispatchers.IO) {
+                        runCatching { haMedia!!.control(action) }
                     }
+                } else if (local.active) {
+                    EchoMuseRuntime.mediaTracker.sendAction(action)
+                } else if (cfgNow.haMediaEntity.isNotBlank() && haMedia != null) {
+                    uiScope.launch(Dispatchers.IO) {
+                        runCatching { haMedia.control(action) }
+                    }
+                } else {
+                    EchoMuseRuntime.mediaTracker.sendAction(action)
                 }
             }
         }
@@ -460,6 +540,7 @@ internal class EchoMuseOverlayHost(
                 "briefing_muse" -> EchoMuseRuntime.startVoiceCall()
                 "briefing_radio" -> {
                     radioStations.firstOrNull()?.let { st ->
+                        radioSessionActive = true
                         RadioStreamPlayer.play(context, st.url, st.name)
                     }
                 }
@@ -525,10 +606,14 @@ internal class EchoMuseOverlayHost(
             }
         }
         quickDrawer.onPlayRadio = { name, url ->
+            radioSessionActive = true
             RadioStreamPlayer.play(context, url, name)
             quickDrawer.close()
         }
-        quickDrawer.onStopRadio = { RadioStreamPlayer.stop() }
+        quickDrawer.onStopRadio = {
+            radioSessionActive = false
+            RadioStreamPlayer.stop()
+        }
         quickDrawer.onSearchRadio = { query ->
             uiScope.launch {
                 val results = withContext(Dispatchers.IO) {
@@ -634,6 +719,17 @@ internal class EchoMuseOverlayHost(
         standbyLayer.visibility = if (showEnhancedStandby) View.VISIBLE else View.GONE
         if (!showEnhancedStandby) {
             hudBar.hideNow()
+            if (state.effectiveStage == ScreenStage.CALL) {
+                if (faceStudio.visibility == View.VISIBLE) faceStudio.close()
+                if (weatherDetailSheet.visibility == View.VISIBLE) weatherDetailSheet.dismiss()
+                if (quickDrawer.visibility == View.VISIBLE) quickDrawer.close()
+                if (cardView.visibility == View.VISIBLE) EchoMuseRuntime.extendedCommands.dismissActiveCard()
+                if (focusPanelView.visibility == View.VISIBLE) {
+                    focusPanelMinimized = true
+                    focusPanelView.visibility = View.GONE
+                }
+                showingNowPlaying = false
+            }
         } else {
             renderStandby()
             if (!wasVisible) restartTickLoop()
@@ -680,16 +776,16 @@ internal class EchoMuseOverlayHost(
     }
 
     private fun resolveEnabledStyles(cfg: EchoMuseConfig): List<ClockStyle> {
-        val parsed = cfg.enabledClockStyles.mapNotNull { name ->
-            runCatching { ClockStyle.valueOf(name) }.getOrNull()
-        }.distinct()
-        return if (parsed.isNotEmpty()) parsed else ClockStyle.values().toList()
+        val disabled = cfg.disabledClockStyles.toSet()
+        val enabled = ClockStyle.values().filter { it.name !in disabled }
+        return if (enabled.isNotEmpty()) enabled else ClockStyle.values().toList()
     }
 
     private fun applyPaletteToAllPanels(palette: ThemePalette) {
         quickDrawer.applyPalette(palette)
         focusPanelView.applyPalette(palette)
         hudBar.applyPalette(palette)
+        quickDockOverlay.applyPalette(palette)
         if (metersView.visibility == View.VISIBLE) {
             metersView.setBoard(
                 EchoMuseRuntime.metersServer.boardFlow.value?.let(::parseMetersBoard),
@@ -790,7 +886,8 @@ internal class EchoMuseOverlayHost(
         val bt = bluetoothMusic.state.value
         val local = EchoMuseRuntime.mediaTracker.stateFlow.value
         val ha = EchoMuseRuntime.haClient?.mediaFlow?.value
-        return radio.playing ||
+        return radioSessionActive ||
+            radio.playing ||
             radio.buffering ||
             (bt.connected && (bt.playing || bt.title.isNotBlank())) ||
             local.active ||
@@ -956,7 +1053,10 @@ internal class EchoMuseOverlayHost(
             }
         }
         uiScope.launch {
-            RadioStreamPlayer.state.collect {
+            RadioStreamPlayer.state.collect { rs ->
+                if (!rs.playing && !rs.buffering) {
+                    radioSessionActive = false
+                }
                 if (standbyLayer.visibility == View.VISIBLE) {
                     if (showingNowPlaying) renderNowPlaying() else renderStandby()
                 }
@@ -971,8 +1071,8 @@ internal class EchoMuseOverlayHost(
         }
         uiScope.launch {
             bluetoothMusic.artwork.collect {
-                if (standbyLayer.visibility == View.VISIBLE && showingNowPlaying) {
-                    renderNowPlaying()
+                if (standbyLayer.visibility == View.VISIBLE) {
+                    if (showingNowPlaying) renderNowPlaying() else if (currentStyle == ClockStyle.MUSE_DOCK) renderStandby()
                 }
             }
         }
@@ -1080,9 +1180,20 @@ internal class EchoMuseOverlayHost(
         }
         val nowPlayingSummary = buildNowPlayingSummary()
 
+        if (showingNowPlaying && !isAnyMediaActive()) {
+            showingNowPlaying = false
+        }
         if (showingNowPlaying && isAnyMediaActive()) {
             clockView.visibility = View.GONE
             metersView.visibility = View.GONE
+            quickDockOverlay.updateState(
+                showDock = false,
+                showMiniPlayer = false,
+                isMuted = lastState.hardwareMicMuted || !lastState.wakeWordEnabled,
+                isNight = lastState.nightDimEnabled,
+                nowPlaying = NowPlayingUi(),
+                suppressAll = true,
+            )
             nowPlayingView.visibility = View.VISIBLE
             renderNowPlaying()
             return
@@ -1090,6 +1201,14 @@ internal class EchoMuseOverlayHost(
 
         nowPlayingView.visibility = View.GONE
         if (effectiveStyle == ClockStyle.USAGE_METERS) {
+            quickDockOverlay.updateState(
+                showDock = false,
+                showMiniPlayer = false,
+                isMuted = lastState.hardwareMicMuted || !lastState.wakeWordEnabled,
+                isNight = lastState.nightDimEnabled,
+                nowPlaying = NowPlayingUi(),
+                suppressAll = true,
+            )
             clockView.visibility = View.GONE
             metersView.visibility = View.VISIBLE
             metersView.setBoard(
@@ -1114,6 +1233,11 @@ internal class EchoMuseOverlayHost(
             context.getString(R.string.standby_date_pattern),
             activeLocale,
         )
+        val isMuseDock = effectiveStyle == ClockStyle.MUSE_DOCK
+        val suppressDock = enterScreensaver || showingNowPlaying || !isMuseDock
+        val nowPlayingUi = buildNowPlayingUi()
+        val effectiveMirrored = mirrored && !isMuseDock
+
         clockView.update(
             style = effectiveStyle,
             skin = effectiveSkin,
@@ -1137,7 +1261,7 @@ internal class EchoMuseOverlayHost(
                 avatarBitmap = avatarBmp,
                 nowPlayingLine = nowPlayingSummary,
                 nowPlayingActive = nowPlayingSummary.isNotEmpty(),
-                mirrored = mirrored,
+                mirrored = effectiveMirrored,
                 hourlyForecast = cachedHourlyUi,
                 photoBitmap = photoBmp,
                 voiceLevel = VoiceLevel.current(),
@@ -1148,8 +1272,125 @@ internal class EchoMuseOverlayHost(
                 activeTimerBadge = activeTimerBadge,
                 hour24 = now.hour,
                 dayOfYear = now.dayOfYear,
+                dynamicBackground = cfg.dynamicBackgroundEnabled,
             ),
         )
+        quickDockOverlay.updateState(
+            showDock = isMuseDock && cfg.standbyDockEnabled,
+            showMiniPlayer = cfg.standbyMiniPlayerEnabled && isMuseDock,
+            isMuted = lastState.hardwareMicMuted || !lastState.wakeWordEnabled,
+            isNight = lastState.nightDimEnabled,
+            nowPlaying = nowPlayingUi,
+            suppressAll = suppressDock,
+        )
+    }
+
+    private fun playSpotifyInBackgroundOrFallback() {
+        val radio = RadioStreamPlayer.state.value
+        if (radioSessionActive || radio.playing || radio.buffering) {
+            radioSessionActive = false
+            RadioStreamPlayer.stop()
+        }
+        val spotifyPackages = setOf("com.spotify.music", "com.spotify.lite")
+        if (EchoMuseRuntime.mediaTracker.togglePackage(spotifyPackages)) {
+            renderStandby()
+            return
+        }
+        val pm = context.packageManager
+        val installedPkg = spotifyPackages.firstOrNull { pm.getLaunchIntentForPackage(it) != null }
+        if (installedPkg != null) {
+            if (dispatchMediaPlayToPackage(installedPkg)) {
+                renderStandby()
+                return
+            }
+            val audioManager = context.getSystemService(android.media.AudioManager::class.java)
+            if (audioManager != null) {
+                val now = android.os.SystemClock.uptimeMillis()
+                audioManager.dispatchMediaKeyEvent(
+                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, 0),
+                )
+                audioManager.dispatchMediaKeyEvent(
+                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, 0),
+                )
+                renderStandby()
+                return
+            }
+            openSpotifyApp()
+            return
+        }
+        val cfg = IntegrationSettings.load(context)
+        val haMedia = EchoMuseRuntime.haMedia
+        if (haMedia != null && cfg.haMediaEntity.isNotBlank()) {
+            uiScope.launch(Dispatchers.IO) {
+                val res = runCatching { haMedia.control("toggle") }
+                withContext(Dispatchers.Main) {
+                    if (res.isFailure) {
+                        android.widget.Toast.makeText(
+                            context,
+                            R.string.standby_spotify_unavailable,
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    renderStandby()
+                }
+            }
+            return
+        }
+        if (isAnyMediaActive()) {
+            showingNowPlaying = true
+            renderStandby()
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                R.string.standby_spotify_unavailable,
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun dispatchMediaPlayToPackage(pkg: String): Boolean {
+        val pm = context.packageManager
+        val queryIntent = android.content.Intent(android.content.Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+        val receivers = runCatching { pm.queryBroadcastReceivers(queryIntent, 0) }.getOrNull().orEmpty()
+        val info = receivers.firstOrNull()?.activityInfo ?: return false
+        val component = android.content.ComponentName(info.packageName, info.name)
+        val now = android.os.SystemClock.uptimeMillis()
+        return runCatching {
+            val down = android.content.Intent(android.content.Intent.ACTION_MEDIA_BUTTON).apply {
+                this.component = component
+                putExtra(
+                    android.content.Intent.EXTRA_KEY_EVENT,
+                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, 0),
+                )
+            }
+            val up = android.content.Intent(android.content.Intent.ACTION_MEDIA_BUTTON).apply {
+                this.component = component
+                putExtra(
+                    android.content.Intent.EXTRA_KEY_EVENT,
+                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, 0),
+                )
+            }
+            context.sendBroadcast(down)
+            context.sendBroadcast(up)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun openSpotifyApp() {
+        radioSessionActive = false
+        val pm = context.packageManager
+        val spotifyIntent = pm.getLaunchIntentForPackage("com.spotify.music")
+            ?: pm.getLaunchIntentForPackage("com.spotify.lite")
+        if (spotifyIntent != null) {
+            spotifyIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(spotifyIntent) }
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                R.string.standby_spotify_unavailable,
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     private fun loadAvatarBitmapIfChanged(): Bitmap? {
@@ -1157,17 +1398,21 @@ internal class EchoMuseOverlayHost(
         val key = file?.let { "${it.absolutePath}:${it.lastModified()}" }
         if (key == cachedAvatarPath) return cachedAvatarBitmap
         cachedAvatarPath = key
-        val old = cachedAvatarBitmap
-        cachedAvatarBitmap = if (file != null) {
-            try {
+        if (file == null) {
+            cachedAvatarBitmap = null
+            return null
+        }
+        val targetPath = file.absolutePath
+        uiScope.launch(Dispatchers.IO) {
+            val decoded = try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                BitmapFactory.decodeFile(targetPath, bounds)
                 var sample = 1
                 while (bounds.outWidth / (sample * 2) >= 360 && bounds.outHeight / (sample * 2) >= 360) {
                     sample *= 2
                 }
                 BitmapFactory.decodeFile(
-                    file.absolutePath,
+                    targetPath,
                     BitmapFactory.Options().apply {
                         inSampleSize = sample
                         inPreferredConfig = Bitmap.Config.RGB_565
@@ -1176,41 +1421,43 @@ internal class EchoMuseOverlayHost(
             } catch (_: Exception) {
                 null
             }
-        } else {
-            null
-        }
-        if (old != null && old !== cachedAvatarBitmap && !old.isRecycled) {
-            old.recycle()
+            withContext(Dispatchers.Main) {
+                if (cachedAvatarPath == key) {
+                    cachedAvatarBitmap = decoded
+                    if (standbyLayer.visibility == View.VISIBLE) renderStandby()
+                }
+            }
         }
         return cachedAvatarBitmap
     }
 
     private fun loadPhotoBitmapIfNeeded(style: ClockStyle, nowMs: Long): Bitmap? {
         if (style != ClockStyle.PHOTO_FRAME) {
-            recycleCachedPhoto()
-            return null
-        }
-        val files = photosDir.listFiles()?.filter { f ->
-            f.isFile && isSupportedPhotoExtension(f.name)
-        }?.sortedBy { it.name.lowercase(Locale.ROOT) }.orEmpty()
-        if (files.isEmpty()) {
-            recycleCachedPhoto()
+            cachedPhotoPath = null
+            cachedPhotoBitmap = null
             return null
         }
         val slot = (nowMs / PHOTO_ROTATE_MS).coerceAtLeast(0L)
-        val file = files[(slot % files.size).toInt()]
-        val key = "${file.absolutePath}:${file.lastModified()}"
-        if (key == cachedPhotoPath && cachedPhotoBitmap != null && !cachedPhotoBitmap!!.isRecycled) {
-            return cachedPhotoBitmap
+        val slotKey = "slot:$slot"
+        if (slotKey == cachedPhotoPath) return cachedPhotoBitmap
+        cachedPhotoPath = slotKey
+        uiScope.launch(Dispatchers.IO) {
+            val files = photosDir.listFiles()?.filter { f ->
+                f.isFile && isSupportedPhotoExtension(f.name)
+            }?.sortedBy { it.name.lowercase(Locale.ROOT) }.orEmpty()
+            val decoded = if (files.isNotEmpty()) {
+                decodePhotoBitmap(files[(slot % files.size).toInt()])
+            } else {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                if (cachedPhotoPath == slotKey) {
+                    cachedPhotoBitmap = decoded
+                    if (standbyLayer.visibility == View.VISIBLE) renderStandby()
+                }
+            }
         }
-        val decoded = decodePhotoBitmap(file)
-        val old = cachedPhotoBitmap
-        cachedPhotoPath = key
-        cachedPhotoBitmap = decoded
-        if (old != null && old !== decoded && !old.isRecycled) {
-            old.recycle()
-        }
-        return decoded
+        return cachedPhotoBitmap
     }
 
     private fun decodePhotoBitmap(file: File): Bitmap? = runCatching {
@@ -1311,22 +1558,27 @@ internal class EchoMuseOverlayHost(
     }
 
     private fun renderNowPlaying() {
+        nowPlayingView.render(buildNowPlayingUi(), ClockThemeEngine.palette(currentSkin))
+    }
+
+    private fun buildNowPlayingUi(): NowPlayingUi {
         val radio = RadioStreamPlayer.state.value
         val bt = bluetoothMusic.state.value
         val local = EchoMuseRuntime.mediaTracker.stateFlow.value
         val ha = EchoMuseRuntime.haClient?.mediaFlow?.value
         val sysVol = currentSystemVolumePercent()
-        val ui = when {
-            radio.playing || radio.buffering -> NowPlayingUi(
+        return when {
+            radioSessionActive || radio.playing || radio.buffering -> NowPlayingUi(
                 active = true,
                 playing = radio.playing,
                 title = radio.stationName.ifEmpty { context.getString(R.string.standby_internet_radio) },
-                artist = if (radio.buffering) {
-                    context.getString(R.string.standby_connecting)
-                } else {
-                    context.getString(R.string.standby_live_radio)
+                artist = when {
+                    radio.buffering -> context.getString(R.string.standby_connecting)
+                    radio.error.isNotBlank() -> radio.error
+                    else -> context.getString(R.string.standby_live_radio)
                 },
                 source = "Radio",
+                artwork = RadioStationArtwork.forStation(radio.stationName),
                 volumePercent = sysVol,
             )
             bt.connected && (bt.playing || bt.title.isNotBlank()) -> NowPlayingUi(
@@ -1370,13 +1622,15 @@ internal class EchoMuseOverlayHost(
                 title = local.title,
                 artist = local.artist,
                 album = local.album,
-                source = local.packageName.substringAfterLast('.'),
+                source = when {
+                    local.packageName.contains("spotify", ignoreCase = true) -> "Spotify"
+                    else -> local.packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                },
                 artwork = local.artwork,
                 volumePercent = sysVol,
             )
             else -> NowPlayingUi(active = false)
         }
-        nowPlayingView.render(ui, ClockThemeEngine.palette(currentSkin))
     }
 
     private fun localizeHaWeather(raw: String): String = when (raw.trim().lowercase(Locale.ROOT)) {
@@ -1555,6 +1809,16 @@ internal class EchoMuseOverlayHost(
         }
         if (abs(metersView.alpha - targetClockAlpha) > 0.05f) {
             metersView.animate().alpha(targetClockAlpha).setDuration(1_200L).start()
+        }
+
+        if (!burnInScreensaverActive) {
+            if (clockView.translationX != 0f || clockView.translationY != 0f) {
+                clockView.animate().translationX(0f).translationY(0f).setDuration(300L).start()
+                metersView.animate().translationX(0f).translationY(0f).setDuration(300L).start()
+                burnInOffsetX = 0f
+                burnInOffsetY = 0f
+            }
+            return
         }
 
         val minute = System.currentTimeMillis() / 60_000L
