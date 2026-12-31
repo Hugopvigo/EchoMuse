@@ -104,8 +104,13 @@ object AppUpdater {
                 }
                 val today = java.time.LocalDate.now().toString()
                 if (autoDue(if (_autoOn.value) _autoHour.value else OFF, java.time.LocalTime.now(), prefs?.getString(KEY_DAY, null), today)) {
-                    prefs?.edit()?.putString(KEY_DAY, today)?.apply()
-                    runCatching { update(busy) }.onFailure { note("update failed: ${it.message}") }
+                    runCatching { update(busy) }
+                        .onSuccess { result ->
+                            if (!result.startsWith("not ready") && !result.startsWith("skipped")) {
+                                prefs?.edit()?.putString(KEY_DAY, today)?.apply()
+                            }
+                        }
+                        .onFailure { note("update failed: ${it.message}") }
                 }
                 delay(TICK_MS)
             }

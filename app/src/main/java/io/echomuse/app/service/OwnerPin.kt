@@ -79,8 +79,11 @@ object OwnerPin {
         val p = prefs(ctx)
         val storedHashB64 = p.getString(KEY_HASH, null)
         val storedSaltB64 = p.getString(KEY_SALT, null)
-        if (storedHashB64.isNullOrEmpty() || storedSaltB64.isNullOrEmpty()) {
+        if (storedHashB64.isNullOrEmpty() && storedSaltB64.isNullOrEmpty()) {
             return VerifyResult.OK
+        }
+        if (storedHashB64.isNullOrEmpty() || storedSaltB64.isNullOrEmpty()) {
+            return VerifyResult.WRONG(INITIAL_BACKOFF_SEC)
         }
 
         val lockUntil = p.getLong(KEY_LOCK_UNTIL_ELAPSED, 0L)
@@ -97,8 +100,10 @@ object OwnerPin {
         }
 
         val decoder = Base64.getDecoder()
-        val storedHash = runCatching { decoder.decode(storedHashB64) }.getOrNull() ?: return VerifyResult.OK
-        val storedSalt = runCatching { decoder.decode(storedSaltB64) }.getOrNull() ?: return VerifyResult.OK
+        val storedHash = runCatching { decoder.decode(storedHashB64) }.getOrNull()
+            ?: return VerifyResult.WRONG(INITIAL_BACKOFF_SEC)
+        val storedSalt = runCatching { decoder.decode(storedSaltB64) }.getOrNull()
+            ?: return VerifyResult.WRONG(INITIAL_BACKOFF_SEC)
 
         val candidate = deriveHash(pin, storedSalt)
         if (MessageDigest.isEqual(candidate, storedHash)) {

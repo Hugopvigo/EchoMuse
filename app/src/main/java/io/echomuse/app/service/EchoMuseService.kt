@@ -672,6 +672,13 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         .put("phoneGateEnabled", cfg.phoneGateEnabled)
         .put("phoneGateAddress", cfg.phoneGateAddress)
         .put("phoneGateName", cfg.phoneGateName)
+        .put("callSilencePreset", cfg.callSilencePreset)
+        .put("callLimitMinutes", cfg.callLimitMinutes)
+        .put("callFullAvatarMode", cfg.callFullAvatarMode)
+        .put("disabledClockStyles", JSONArray(cfg.disabledClockStyles))
+        .put("standbyDockEnabled", cfg.standbyDockEnabled)
+        .put("standbyMiniPlayerEnabled", cfg.standbyMiniPlayerEnabled)
+        .put("dynamicBackgroundEnabled", cfg.dynamicBackgroundEnabled)
 
     private fun mergeConfigJson(cur: EchoMuseConfig, body: JSONObject, allowSecrets: Boolean): EchoMuseConfig {
         fun optStr(key: String, fallback: String): String =
@@ -746,6 +753,13 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             phoneGateEnabled = optBool("phoneGateEnabled", cur.phoneGateEnabled),
             phoneGateAddress = optStr("phoneGateAddress", cur.phoneGateAddress),
             phoneGateName = optStr("phoneGateName", cur.phoneGateName),
+            callSilencePreset = optIntVal("callSilencePreset", cur.callSilencePreset).coerceIn(0, 2),
+            callLimitMinutes = optIntVal("callLimitMinutes", cur.callLimitMinutes).coerceIn(1, 60),
+            callFullAvatarMode = optBool("callFullAvatarMode", cur.callFullAvatarMode),
+            disabledClockStyles = optStrList("disabledClockStyles", cur.disabledClockStyles),
+            standbyDockEnabled = optBool("standbyDockEnabled", cur.standbyDockEnabled),
+            standbyMiniPlayerEnabled = optBool("standbyMiniPlayerEnabled", cur.standbyMiniPlayerEnabled),
+            dynamicBackgroundEnabled = optBool("dynamicBackgroundEnabled", cur.dynamicBackgroundEnabled),
         )
     }
 
@@ -1541,23 +1555,36 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
                 val pcmSource = CallInput(preRollBuffer) { isCallGenActive(callGen) }
 
-                val silencePreset = appContext?.let { IntegrationSettings.load(it).callSilencePreset } ?: 0
-                val (firstMs, talkMs, questionMs) = SILENCE_WAITS[silencePreset.coerceIn(0, SILENCE_WAITS.lastIndex)]
+                val callCfg = appContext?.let { IntegrationSettings.load(it) }
+                val silencePreset = callCfg?.callSilencePreset ?: 0
+                val callLimitSec = (callCfg?.callLimitMinutes?.coerceIn(1, 60) ?: 5) * 60.0
+                val (baseFirstMs, talkMs, questionMs) = SILENCE_WAITS[silencePreset.coerceIn(0, SILENCE_WAITS.lastIndex)]
+                // Shorter initial silence window (5s) for wake-word calls to drop false wakes faster,
+                // while keeping the full 7-8s window for manual tap-to-talk calls.
+                val firstMs = if (wakeGeneration != null) minOf(baseFirstMs, 5_000L) else baseFirstMs
                 val silenceTimer = CallSilenceTimer(firstMs, talkMs, questionMs) { seconds ->
                     if (isCallGenActive(callGen)) {
                         _state.update { if (isCallGenActive(callGen)) it.copy(hangupSeconds = seconds) else it }
                         Log.i(TAG, "Silence countdown: $seconds")
                     }
                 }
+                var userTurnCount = 0
                 val events = CallCoordinator(
                     _state = _state,
                     active = { isCallGenActive(callGen) },
                     silenceTimer = silenceTimer,
                     onEndWord = { hangupCall("end_word", expectedCall = callGen) },
                     onQuickAction = { said ->
-                        val handled = handleVoiceUtterance(said, firstUtterance = true)
-                        if (handled) hangupCall("quick_action", expectedCall = callGen)
-                        handled
+                        val isFirstTurn = userTurnCount == 0
+                        userTurnCount++
+                        if (EndWords.matches(said, isFirstTurn)) {
+                            hangupCall("end_word", expectedCall = callGen)
+                            true
+                        } else {
+                            val handled = handleVoiceUtterance(said, firstUtterance = false)
+                            if (handled) hangupCall("quick_action", expectedCall = callGen)
+                            handled
+                        }
                     },
                 ) {
                     preRollBuffer.muteUntil(SystemClock.elapsedRealtime() + READY_CHIME_MUTE_MS)
@@ -1588,7 +1615,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                             threadId = destination,
                             halfDuplex = true,
                             silenceTimer = silenceTimer,
-                            overallTimeoutSec = CALL_LIMIT_SEC,
+                            overallTimeoutSec = callLimitSec,
                             onRemoteCleanupFailed = cleanupFailure(session),
                             onEvent = events::onVideo,
                         )
@@ -1601,7 +1628,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                             halfDuplex = true,
                             holdMicDuringReply = true,
                             silenceTimer = silenceTimer,
-                            overallTimeoutSec = CALL_LIMIT_SEC,
+                            overallTimeoutSec = callLimitSec,
                             onRemoteCleanupFailed = cleanupFailure(session),
                             onEvent = events::onVoice,
                         )
@@ -2416,6 +2443,21 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         val caps = cm.getNetworkCapabilities(net) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
+
+    internal fun shutdownForServiceDestroy() {
+        closeSoundPlayer()
+        runCatching { RadioStreamPlayer.stop() }
+        runCatching { haClient?.stop() }
+        runCatching { openMeteo.stop() }
+        runCatching { ambientLight.stop() }
+        runCatching { metersServer.stop() }
+        runCatching { mediaTracker.stop() }
+        runCatching { bluetoothMusic.stop() }
+        runCatching { LowLatencyEarcons.release() }
+        synchronized(this) {
+            appContext = null
+        }
+    }
 }
 
 class EchoMuseService : Service() {
@@ -2464,11 +2506,7 @@ class EchoMuseService : Service() {
     }
 
     override fun onDestroy() {
-        EchoMuseRuntime.closeSoundPlayer()
-        EchoMuseRuntime.metersServer.stop()
-        EchoMuseRuntime.mediaTracker.stop()
-        EchoMuseRuntime.bluetoothMusic.stop()
-        LowLatencyEarcons.release()
+        EchoMuseRuntime.shutdownForServiceDestroy()
         try {
             if (wifiLowLatencyLock?.isHeld == true) wifiLowLatencyLock?.release()
         } catch (_: Exception) {

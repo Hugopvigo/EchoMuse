@@ -310,6 +310,9 @@ internal class ExtendedCommandRouter(
                     val query = params.optString("query", "").trim()
                     val nameHint = params.optString("name", "").trim()
                     if (directUrl.isNotEmpty()) {
+                        if (!isSafePublicImageHost(directUrl)) {
+                            throw CommandFailure("invalid_params", "Blocked non-public radio stream host")
+                        }
                         RadioStreamPlayer.play(ctx, directUrl, nameHint.ifEmpty { "Radio" })
                         JSONObject().put("status", "playing").put("name", nameHint.ifEmpty { directUrl }).put("url", directUrl)
                     } else if (query.isNotEmpty()) {
@@ -391,10 +394,59 @@ internal class ExtendedCommandRouter(
     }
 
     private fun isSafePublicImageHost(rawUrl: String): Boolean {
-        val host = runCatching { java.net.URI(rawUrl).host?.lowercase() }.getOrNull() ?: return false
+        val rawHost = runCatching { java.net.URI(rawUrl).host?.lowercase() }.getOrNull() ?: return false
+        val host = rawHost.removePrefix("[").removeSuffix("]")
         if (host.isBlank() || host == "localhost" || host == "::1" || host.endsWith(".local")) return false
-        if (host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.")) {
+        if (isPrivateOrSpecialHostLiteral(host)) return false
+        val addresses = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull()
+        if (addresses != null && addresses.any { !isPublicAddress(it) }) {
             return false
+        }
+        return true
+    }
+
+    private fun isPrivateOrSpecialHostLiteral(host: String): Boolean {
+        if (host.startsWith("0.") || host == "0.0.0.0" ||
+            host.startsWith("127.") ||
+            host.startsWith("10.") ||
+            host.startsWith("192.168.") ||
+            host.startsWith("169.254.") ||
+            host.startsWith("fc") || host.startsWith("fd") ||
+            host.startsWith("fe80:") || host.startsWith("::ffff:")
+        ) {
+            return true
+        }
+        val parts = host.split('.')
+        if (parts.size == 4) {
+            val a = parts[0].toIntOrNull()
+            val b = parts[1].toIntOrNull()
+            if (a == 172 && b != null && b in 16..31) return true
+            if (a == 100 && b != null && b in 64..127) return true
+        }
+        return false
+    }
+
+    private fun isPublicAddress(addr: java.net.InetAddress): Boolean {
+        if (addr.isAnyLocalAddress ||
+            addr.isLoopbackAddress ||
+            addr.isLinkLocalAddress ||
+            addr.isSiteLocalAddress ||
+            addr.isMulticastAddress
+        ) {
+            return false
+        }
+        val bytes = addr.address
+        if (bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 0 || b0 == 127 || b0 == 10) return false
+            if (b0 == 100 && b1 in 64..127) return false
+            if (b0 == 172 && b1 in 16..31) return false
+            if (b0 == 192 && b1 == 168) return false
+            if (b0 == 169 && b1 == 254) return false
+        } else if (bytes.size == 16) {
+            val b0 = bytes[0].toInt() and 0xFF
+            if ((b0 and 0xFE) == 0xFC) return false // fc00::/7 ULA
         }
         return true
     }
