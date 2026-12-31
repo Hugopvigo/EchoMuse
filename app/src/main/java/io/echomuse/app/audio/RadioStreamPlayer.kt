@@ -54,6 +54,7 @@ object RadioStreamPlayer {
     private var player: MediaPlayer? = null
     private var prepared = false
     private var pausedForVoice = false
+    private var hasAudioFocus = false
     private var ducked = false
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
@@ -61,21 +62,31 @@ object RadioStreamPlayer {
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
         synchronized(lock) {
             when (change) {
-                AudioManager.AUDIOFOCUS_LOSS -> stopLocked()
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    hasAudioFocus = false
+                    stopLocked()
+                }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    hasAudioFocus = false
                     val mp = player
-                    if (mp != null && prepared && safeIsPlaying(mp)) {
-                        try {
-                            mp.pause()
-                        } catch (_: IllegalStateException) {
+                    if (mp != null) {
+                        if (prepared && safeIsPlaying(mp)) {
+                            try {
+                                mp.pause()
+                            } catch (_: IllegalStateException) {
+                            }
+                            _state.value = _state.value.copy(playing = false, buffering = false)
+                        } else if (!prepared) {
+                            pausedForVoice = true
+                            _state.value = _state.value.copy(playing = false, buffering = false)
                         }
-                        _state.value = _state.value.copy(playing = false, buffering = false)
                     }
                 }
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                     applyVolumeLocked(DUCK_VOLUME)
                 }
                 AudioManager.AUDIOFOCUS_GAIN -> {
+                    hasAudioFocus = true
                     applyVolumeLocked(if (ducked) DUCK_VOLUME else FULL_VOLUME)
                     if (!pausedForVoice) {
                         val mp = player
@@ -95,11 +106,14 @@ object RadioStreamPlayer {
     fun play(context: Context, url: String, name: String = "") {
         val cleanUrl = url.trim()
         if (!isValidStreamUrl(cleanUrl)) {
-            _state.value = RadioState(
-                stationName = name.trim(),
-                streamUrl = cleanUrl,
-                error = "Invalid stream URL (http/https required)",
-            )
+            synchronized(lock) {
+                stopLocked()
+                _state.value = RadioState(
+                    stationName = name.trim(),
+                    streamUrl = cleanUrl,
+                    error = "Invalid stream URL (http/https required)",
+                )
+            }
             return
         }
 
@@ -107,18 +121,21 @@ object RadioStreamPlayer {
         val stationName = name.trim().ifEmpty { cleanUrl }
 
         synchronized(lock) {
-            stopLocked()
+            // Keep existing AudioFocus and state while switching stations so background apps
+            // (like Spotify) do not receive AUDIOFOCUS_GAIN and hijack playback mid-switch.
+            stopLocked(keepFocus = true, keepState = true)
             val manager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             audioManager = manager
-            if (manager != null) {
-                val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            if (manager != null && (focusRequest == null || !hasAudioFocus)) {
+                val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                     .setAudioAttributes(mediaAttributes)
                     .setWillPauseWhenDucked(false)
                     .setOnAudioFocusChangeListener(focusChangeListener)
                     .build()
-                focusRequest = request
+                    .also { focusRequest = it }
                 val result = manager.requestAudioFocus(request)
                 if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    hasAudioFocus = false
                     _state.value = RadioState(
                         stationName = stationName,
                         streamUrl = cleanUrl,
@@ -127,6 +144,7 @@ object RadioStreamPlayer {
                     abandonFocusLocked()
                     return
                 }
+                hasAudioFocus = true
             }
 
             _state.value = RadioState(
@@ -251,13 +269,17 @@ object RadioStreamPlayer {
             if (!pausedForVoice) return
             pausedForVoice = false
             val mp = player ?: return
-            if (!prepared) return
             val manager = audioManager
             val req = focusRequest
             if (manager != null && req != null) {
                 val result = manager.requestAudioFocus(req)
-                if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
+                if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    hasAudioFocus = false
+                    return
+                }
+                hasAudioFocus = true
             }
+            if (!prepared) return
             try {
                 applyVolumeLocked(if (ducked) DUCK_VOLUME else FULL_VOLUME)
                 mp.start()
@@ -378,7 +400,11 @@ object RadioStreamPlayer {
         }
     }
 
-    private fun stopLocked(keepError: Boolean = false) {
+    private fun stopLocked(
+        keepError: Boolean = false,
+        keepFocus: Boolean = false,
+        keepState: Boolean = false,
+    ) {
         val mp = player
         player = null
         prepared = false
@@ -397,8 +423,10 @@ object RadioStreamPlayer {
             } catch (_: RuntimeException) {
             }
         }
-        abandonFocusLocked()
-        if (!keepError) {
+        if (!keepFocus) {
+            abandonFocusLocked()
+        }
+        if (!keepError && !keepState) {
             _state.value = RadioState()
         }
     }
@@ -407,6 +435,7 @@ object RadioStreamPlayer {
         val manager = audioManager
         val req = focusRequest
         focusRequest = null
+        hasAudioFocus = false
         if (manager != null && req != null) {
             try {
                 manager.abandonAudioFocusRequest(req)

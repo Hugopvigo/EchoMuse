@@ -99,6 +99,8 @@ internal class AudioCaptureLoop(
                     val muteSamples = VoiceCall.SAMPLE_RATE * 600 / 1000
                     var detectorGeneration = -1L
                     var measurement: WakeMeasurement? = null
+                    var measurementWarmupFrames = 0
+                    var wasTuning = false
                     var wasEchoGuarded = false
 
                     while (isActive && _state.value.hasMicPermission) {
@@ -146,11 +148,18 @@ internal class AudioCaptureLoop(
                             activeSensitivity = targetSensitivity
                             detectorGeneration = generation
                             measurement = request?.let { WakeMeasurement(it) }
+                            measurementWarmupFrames = if (request != null) WAKE_TEST_WARMUP_FRAMES else 0
                         } else if (detectorGeneration != generation || measurement?.request !== request) {
                             activeDetector.reset()
                             detectorGeneration = generation
                             measurement = request?.let { WakeMeasurement(it) }
+                            measurementWarmupFrames = if (request != null) WAKE_TEST_WARMUP_FRAMES else 0
                         }
+                        if (wasTuning && !curState.wakeTuning) {
+                            // Clear detector state when leaving calibration so the test phrase cannot trigger a call.
+                            activeDetector.reset()
+                        }
+                        wasTuning = curState.wakeTuning
 
                         val inCooldown = nowElapsed < curState.postHangupGuardUntilElapsedMs
                         val speakerEchoGuarded = isSpeakerEchoGuarded()
@@ -175,14 +184,20 @@ internal class AudioCaptureLoop(
                             val hit = activeDetector.feed(frameShorts, readTotal)
                             val test = measurement
                             if (test != null) {
-                                val peak = activeDetector.takePeakScore()
-                                val result = when {
-                                    hwMuted || callActive -> test.request.copy(running = false, failed = true)
-                                    test.append(peak, hit) -> test.result(peak)
-                                    else -> null
-                                }
-                                if (result != null) {
-                                    _state.update { it.finishWakeTest(test.request, result) }
+                                if (measurementWarmupFrames > 0) {
+                                    // Skip initial ~0.6s after tap so screen tap noise doesn't pollute the test.
+                                    measurementWarmupFrames--
+                                    if (measurementWarmupFrames == 0) activeDetector.reset()
+                                } else {
+                                    val peak = activeDetector.takePeakScore()
+                                    val result = when {
+                                        hwMuted || callActive -> test.request.copy(running = false, failed = true)
+                                        test.append(peak, hit) -> test.result(peak)
+                                        else -> null
+                                    }
+                                    if (result != null) {
+                                        _state.update { it.finishWakeTest(test.request, result) }
+                                    }
                                 }
                             } else {
                                 woke = hit
@@ -230,6 +245,11 @@ internal class AudioCaptureLoop(
                 }
             }
         }
+    }
+
+    private companion object {
+        // 15 frames * 40ms = 600ms tap-noise warmup before recording wake-word calibration.
+        const val WAKE_TEST_WARMUP_FRAMES = 15
     }
 
     private fun sensitivityForThreshold(threshold: Int): WakeSensitivity = when {

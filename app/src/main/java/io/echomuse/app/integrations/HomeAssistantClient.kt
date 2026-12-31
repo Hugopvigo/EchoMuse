@@ -587,12 +587,8 @@ class HomeAssistantClient(
 
         val decoded = decodeArtworkBitmap(bytes) ?: return@withContext null
         synchronized(artworkLock) {
-            val previous = cachedArtworkBitmap
             cachedArtworkUrl = resolvedUrl
             cachedArtworkBitmap = decoded
-            if (previous != null && previous !== decoded && !previous.isRecycled) {
-                previous.recycle()
-            }
         }
         decoded
     }
@@ -1224,12 +1220,8 @@ class HomeAssistantClient(
 
         if (resolvedUrl.isEmpty()) {
             synchronized(artworkLock) {
-                val previous = cachedArtworkBitmap
                 cachedArtworkUrl = null
                 cachedArtworkBitmap = null
-                if (previous != null && !previous.isRecycled) {
-                    previous.recycle()
-                }
             }
         } else if (existingArtwork == null) {
             val token = configProvider().haToken.trim()

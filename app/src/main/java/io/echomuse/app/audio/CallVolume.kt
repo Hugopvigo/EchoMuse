@@ -203,13 +203,14 @@ object CallVolume {
         if (max <= 0) return
         syncVoice(prefs, backend, voiceApart, steps, scheduleRaise)
         val saved = backend.getVolume(AudioManager.STREAM_MUSIC).coerceIn(0, max)
-        val target = duckTarget(saved, steps.voiceLoudness(saved), steps.musicDb)
-        if (target >= saved) return
+        val target = duckTarget(saved, steps.voiceLoudness(saved), steps.musicDb).coerceAtMost(saved)
         prefs.edit()
             .putInt(KEY_SAVED, saved)
             .putInt(KEY_DUCKED, target)
             .apply()
-        backend.setVolume(AudioManager.STREAM_MUSIC, target)
+        if (target < saved) {
+            backend.setVolume(AudioManager.STREAM_MUSIC, target)
+        }
     }
 
     internal fun restore(

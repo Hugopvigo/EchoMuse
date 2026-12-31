@@ -117,9 +117,20 @@ class BluetoothMusic {
             if (!started) return
             val browser = mediaBrowser ?: return
             val ctx = appContext ?: return
-            val token = runCatching { browser.sessionToken }.getOrNull() ?: return
+            val token = runCatching { browser.sessionToken }.getOrNull()
+            if (token == null) {
+                detachController()
+                disconnectBrowser()
+                scheduleReconnect()
+                return
+            }
             detachController()
-            val mc = runCatching { MediaController(ctx, token) }.getOrNull() ?: return
+            val mc = runCatching { MediaController(ctx, token) }.getOrNull()
+            if (mc == null) {
+                disconnectBrowser()
+                scheduleReconnect()
+                return
+            }
             controller = mc
             runCatching { mc.registerCallback(controllerCallback, mainHandler) }
 
@@ -139,7 +150,9 @@ class BluetoothMusic {
 
         override fun onConnectionFailed() {
             detachController()
+            disconnectBrowser()
             clearStateAndArtwork()
+            scheduleReconnect()
         }
     }
 
@@ -236,6 +249,7 @@ class BluetoothMusic {
         } catch (_: Throwable) {
             mediaBrowser = null
             clearStateAndArtwork()
+            scheduleReconnect()
         }
     }
 
@@ -419,11 +433,7 @@ class BluetoothMusic {
     }
 
     private fun replaceArtwork(next: Bitmap?) {
-        val previous = _artwork.value
         _artwork.value = next
-        if (previous != null && previous !== next && !previous.isRecycled) {
-            previous.recycle()
-        }
     }
 
     private fun runOnMain(block: () -> Unit) {

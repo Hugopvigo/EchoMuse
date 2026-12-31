@@ -17,7 +17,7 @@ data class WakeTest(
         const val DEFAULT = 22
         const val HIGH = 13
         const val MIN_THRESHOLD = 10
-        const val MAX_THRESHOLD = LOW
+        const val MAX_THRESHOLD = 50
     }
 }
 
