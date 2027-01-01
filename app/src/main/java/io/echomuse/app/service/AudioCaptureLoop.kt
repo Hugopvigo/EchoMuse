@@ -64,6 +64,13 @@ internal class AudioCaptureLoop(
     @Volatile private var captureRate: Int? = null
 
     @Synchronized
+    fun stop() {
+        audioLoopJob?.cancel()
+        audioLoopJob = null
+        _state.update { it.copy(wakeListeningActive = false) }
+    }
+
+    @Synchronized
     fun ensureAudioLoop() {
         if (audioLoopJob?.isActive == true) return
         audioLoopJob = scope.launch(audioDispatcher) {
@@ -71,10 +78,19 @@ internal class AudioCaptureLoop(
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             } catch (_: Throwable) {
             }
+            var errorBackoffMs = 1500L
             while (isActive) {
-                if (!_state.value.hasMicPermission) {
-                    _state.update { it.copy(wakeListeningActive = false) }
-                    delay(2000L)
+                val initState = _state.value
+                val shouldKeepMicOpen = initState.hasMicPermission && (
+                    isCallActive() ||
+                        initState.wakeTest?.running == true ||
+                        (initState.wakeWordEnabled && initState.isPaired && !initState.resting)
+                    )
+                if (!shouldKeepMicOpen) {
+                    if (initState.wakeListeningActive) {
+                        _state.update { it.copy(wakeListeningActive = false) }
+                    }
+                    delay(if (!initState.hasMicPermission) 2000L else 500L)
                     continue
                 }
                 var record: AndroidMic24kCapture? = null
@@ -104,9 +120,55 @@ internal class AudioCaptureLoop(
                     var wasEchoGuarded = false
 
                     while (isActive && _state.value.hasMicPermission) {
+                        val preState = _state.value
+                        val callActivePre = isCallActive()
+                        val testRunningPre = preState.wakeTest?.running == true
+                        if (!callActivePre && !testRunningPre &&
+                            (!preState.wakeWordEnabled || !preState.isPaired || preState.resting)
+                        ) {
+                            // Release AudioRecord & detector while idle/disabled to save CPU.
+                            break
+                        }
+
+                        val frameStartMs = SystemClock.elapsedRealtime()
                         val generation = wakeCalls.generation
                         val pcmBytes = record.nextFrame()
                         val nowElapsed = SystemClock.elapsedRealtime()
+                        errorBackoffMs = 1500L
+
+                        // Defensive pacing: if SDK nextFrame() ever returns immediately, avoid busy-looping on URGENT_AUDIO.
+                        val frameElapsed = nowElapsed - frameStartMs
+                        if (frameElapsed in 0 until MIN_FRAME_PACING_MS) {
+                            delay(MIN_FRAME_PACING_MS - frameElapsed)
+                        }
+
+                        val callActive = isCallActive()
+                        val curState = _state.value
+                        val request = curState.wakeTest?.takeIf { it.running }
+                        val inCooldown = nowElapsed < curState.postHangupGuardUntilElapsedMs
+                        val speakerEchoGuarded = isSpeakerEchoGuarded()
+                        if (speakerEchoGuarded && !wasEchoGuarded) {
+                            activeDetector.reset()
+                        }
+                        wasEchoGuarded = speakerEchoGuarded
+
+                        val detectCandidate = !curState.wakeTuning && !callActive && canListen() &&
+                            !inCooldown &&
+                            !speakerEchoGuarded &&
+                            curState.wakeWordEnabled &&
+                            !curState.resting &&
+                            curState.suspendedVmId == null &&
+                            curState.isPaired &&
+                            curState.effectiveStage == ScreenStage.STANDBY
+
+                        if (!callActive && !detectCandidate && request == null) {
+                            // Skip preamp DSP, sysfs MicGate, Binder MicSharing, and wake detector when detection is impossible.
+                            if (curState.wakeListeningActive) {
+                                _state.update { it.copy(wakeListeningActive = false) }
+                            }
+                            continue
+                        }
+
                         val gainDb = micGainDbProvider()
                         val allZero = MicPreampProcessor.processFrame24k(
                             pcmBytes = pcmBytes,
@@ -126,19 +188,16 @@ internal class AudioCaptureLoop(
                         val gate = MicGate.muted(nowElapsed)
                         val hwMuted = gate == true || silent
 
-                        val callActive = isCallActive()
                         if (callActive) {
                             try {
                                 preRollBuffer.pushFrame(pcmBytes, nowElapsed)
                             } catch (_: WakeWordBacklogException) {
-                                onOverflow()
+                                scope.launch { onOverflow() }
                                 continue
                             }
                         }
 
-                        val curState = _state.value
                         if (generation != wakeCalls.generation) continue
-                        val request = curState.wakeTest?.takeIf { it.running }
                         val targetThreshold = request?.threshold ?: curState.wakeThreshold
                         val targetSensitivity = sensitivityForThreshold(targetThreshold)
                         if (targetSensitivity != activeSensitivity) {
@@ -161,22 +220,7 @@ internal class AudioCaptureLoop(
                         }
                         wasTuning = curState.wakeTuning
 
-                        val inCooldown = nowElapsed < curState.postHangupGuardUntilElapsedMs
-                        val speakerEchoGuarded = isSpeakerEchoGuarded()
-                        if (speakerEchoGuarded && !wasEchoGuarded) {
-                            activeDetector.reset()
-                        }
-                        wasEchoGuarded = speakerEchoGuarded
-                        val shouldDetect = !curState.wakeTuning && !callActive && canListen() &&
-                            !inCooldown &&
-                            !speakerEchoGuarded &&
-                            curState.wakeWordEnabled &&
-                            !curState.resting &&
-                            curState.suspendedVmId == null &&
-                            curState.isPaired &&
-                            curState.effectiveStage == ScreenStage.STANDBY &&
-                            !hwMuted &&
-                            !takenByOtherApp
+                        val shouldDetect = detectCandidate && !hwMuted && !takenByOtherApp
 
                         var woke = false
                         if (shouldDetect || measurement != null) {
@@ -218,7 +262,7 @@ internal class AudioCaptureLoop(
 
                         if (woke && !isCallActive()) {
                             activeDetector.reset()
-                            onWake(generation)
+                            scope.launch { onWake(generation) }
                         }
                     }
                 } catch (e: CancellationException) {
@@ -232,7 +276,8 @@ internal class AudioCaptureLoop(
                             wakeTest = if (test?.running == true) test.copy(running = false, failed = true) else test,
                         )
                     }
-                    delay(1500L)
+                    delay(errorBackoffMs)
+                    errorBackoffMs = (errorBackoffMs * 2).coerceAtMost(30_000L)
                 } finally {
                     try {
                         record?.close()
@@ -250,6 +295,7 @@ internal class AudioCaptureLoop(
     private companion object {
         // 15 frames * 40ms = 600ms tap-noise warmup before recording wake-word calibration.
         const val WAKE_TEST_WARMUP_FRAMES = 15
+        const val MIN_FRAME_PACING_MS = 20L
     }
 
     private fun sensitivityForThreshold(threshold: Int): WakeSensitivity = when {

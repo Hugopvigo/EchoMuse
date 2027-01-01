@@ -18,6 +18,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.Executors
 
 data class BtQueueEntry(
     val queueId: Long,
@@ -55,6 +56,7 @@ class BluetoothMusic {
         private const val IPHONE_PREVIOUS_THRESHOLD_MS = 3_000L
         private const val DOUBLE_PREVIOUS_DELAY_MS = 180L
         private const val RECONNECT_DELAY_MS = 10_000L
+        private const val MAX_RECONNECT_DELAY_MS = 120_000L
     }
 
     private val _state = MutableStateFlow(BtMusicState())
@@ -64,12 +66,16 @@ class BluetoothMusic {
     val artwork: StateFlow<Bitmap?> = _artwork.asStateFlow()
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val artworkExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "EchoMuse-BtArtwork").apply { isDaemon = true }
+    }
     private var appContext: Context? = null
     private var mediaBrowser: MediaBrowser? = null
     private var controller: MediaController? = null
     private var subscribedRoot: String? = null
     private var discoveredDeviceName: String = ""
-    private var lastArtworkKey: String = ""
+    @Volatile private var lastArtworkKey: String = ""
+    private var reconnectDelayMs: Long = RECONNECT_DELAY_MS
     private var started = false
     private val playClock = PlayClock()
 
@@ -115,6 +121,7 @@ class BluetoothMusic {
     private val connectionCallback = object : MediaBrowser.ConnectionCallback() {
         override fun onConnected() {
             if (!started) return
+            reconnectDelayMs = RECONNECT_DELAY_MS
             val browser = mediaBrowser ?: return
             val ctx = appContext ?: return
             val token = runCatching { browser.sessionToken }.getOrNull()
@@ -159,6 +166,7 @@ class BluetoothMusic {
     fun start(context: Context) {
         if (started) return
         appContext = context.applicationContext
+        reconnectDelayMs = RECONNECT_DELAY_MS
         started = true
         runOnMain { connectBrowser() }
     }
@@ -275,7 +283,9 @@ class BluetoothMusic {
     private fun scheduleReconnect() {
         if (!started) return
         mainHandler.removeCallbacks(reconnectRunnable)
-        mainHandler.postDelayed(reconnectRunnable, RECONNECT_DELAY_MS)
+        val delayMs = reconnectDelayMs
+        reconnectDelayMs = (reconnectDelayMs * 2).coerceAtMost(MAX_RECONNECT_DELAY_MS)
+        mainHandler.postDelayed(reconnectRunnable, delayMs)
     }
 
     private fun cancelPendingDoublePrevious() {
@@ -348,13 +358,22 @@ class BluetoothMusic {
 
         if (updateArtwork) {
             val artKey = "$title|$artist|$album"
-            val newBitmap = decodeMetadataArtwork(metadata)
-            if (newBitmap != null) {
+            if (artKey != lastArtworkKey) {
                 lastArtworkKey = artKey
-                replaceArtwork(newBitmap)
-            } else if (artKey != lastArtworkKey) {
-                lastArtworkKey = artKey
-                replaceArtwork(null)
+                if (metadata == null) {
+                    replaceArtwork(null)
+                } else {
+                    artworkExecutor.execute {
+                        val newBitmap = decodeMetadataArtwork(metadata)
+                        runOnMain {
+                            if (started && lastArtworkKey == artKey) {
+                                replaceArtwork(newBitmap)
+                            } else if (newBitmap != null && !newBitmap.isRecycled) {
+                                newBitmap.recycle()
+                            }
+                        }
+                    }
+                }
             }
         }
     }

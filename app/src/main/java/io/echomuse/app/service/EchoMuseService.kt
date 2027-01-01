@@ -240,6 +240,8 @@ object EchoMuseRuntime {
     @Volatile
     private var endWarningText: String = ""
     private val endCallFlushMutex = Mutex()
+    private val tokenRotationMutex = Mutex()
+    @Volatile private var pendingEndCallRetryJob: Job? = null
 
     private val links = LinkCoordinator(
         scope, { store }, { _state.value.linkConnected }, { isCallActive },
@@ -248,7 +250,7 @@ object EchoMuseRuntime {
     private const val POST_HANGUP_GUARD_MS = 800L
     private const val WAKE_CHIME_MUTE_MS = LowLatencyEarcons.WAKE_MUTE_WINDOW_MS
     private const val READY_CHIME_MUTE_MS = LowLatencyEarcons.READY_MUTE_WINDOW_MS
-    private const val AVATAR_SYNC_INTERVAL_MS = 10_000L
+    private const val AVATAR_SYNC_INTERVAL_MS = 60_000L
     private const val CALL_LIMIT_SEC = 300.0
     internal val SILENCE_WAITS = listOf(
         // (initialWaitMs, afterStatementMs, afterQuestionMs)
@@ -256,7 +258,7 @@ object EchoMuseRuntime {
         Triple(7_000L, 15_000L, 25_000L), // 1: Normal (15s)
         Triple(8_000L, 25_000L, 40_000L), // 2: Relaxed (25s)
     )
-    private const val CALL_AVATAR_SYNC_INTERVAL_MS = 2_000L
+    private const val CALL_AVATAR_SYNC_INTERVAL_MS = 10_000L
 
     val eventStore = EventStore()
     val metersServer = MetersHttpServer()
@@ -1927,8 +1929,17 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             )
         }
         if (autoFlush) {
-            scope.launch {
-                flushPendingEndCalls(ownerKey)
+            pendingEndCallRetryJob?.cancel()
+            pendingEndCallRetryJob = scope.launch {
+                val retryDelays = longArrayOf(0L, 5_000L, 15_000L, 45_000L)
+                for (waitMs in retryDelays) {
+                    if (waitMs > 0L) delay(waitMs)
+                    if (!pendingEndCalls.hasPending(ownerKey)) break
+                    flushPendingEndCalls(ownerKey)
+                }
+                if (!pendingEndCalls.paused) {
+                    _state.update { if (it.pairedOwnerKey == ownerKey) it.clearEndWarning() else it }
+                }
             }
         }
     }
@@ -2122,6 +2133,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         if (linkLoopJob?.isActive == true) return
         linkLoopJob = scope.launch {
             var backoffMs = 2000L
+            var idleBackoffMs = 3000L
+            var unreachableBackoffMs = 5000L
             val authGate = AuthRejectionGate()
             while (isActive) {
                 val st = store
@@ -2129,7 +2142,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 if (st == null || pairing == null) {
                     activeLinkOwnerKey = ""
                     _state.update { it.copy(linkConnected = false, linkStatusText = s(R.string.status_unpaired, "Unpaired")) }
-                    delay(3000L)
+                    delay(idleBackoffMs)
+                    idleBackoffMs = (idleBackoffMs * 2).coerceAtMost(30_000L)
                     continue
                 }
                 val ownerKey = pairing.pairingId
@@ -2145,9 +2159,11 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                             )
                         }
                     }
-                    delay(4000L)
+                    delay(idleBackoffMs)
+                    idleBackoffMs = (idleBackoffMs * 2).coerceAtMost(30_000L)
                     continue
                 }
+                idleBackoffMs = 3000L
 
                 val apiRoot = ServerHosts.apiRoot(pairing.apiUrlV2)
                 val (vms, status) = MuseApi.fetchVmsWithStatus(pairing.accessToken, apiRoot)
@@ -2228,14 +2244,21 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                     }
                     LinkOutcome.UNREACHABLE -> {
                         st.wake(pairing, vmId)
-                        delay(5000L)
+                        val jitter = java.util.concurrent.ThreadLocalRandom.current().nextLong(0L, 1_500L)
+                        delay(unreachableBackoffMs + jitter)
+                        unreachableBackoffMs = (unreachableBackoffMs * 2).coerceAtMost(60_000L)
                     }
                     LinkOutcome.FORBIDDEN -> {
+                        unreachableBackoffMs = 5000L
                         backoffMs = (backoffMs * 2).coerceIn(15_000L, 60_000L)
                         delay(backoffMs)
                     }
-                    LinkOutcome.STOPPED -> delay(500L)
+                    LinkOutcome.STOPPED -> {
+                        unreachableBackoffMs = 5000L
+                        delay(500L)
+                    }
                     else -> {
+                        unreachableBackoffMs = 5000L
                         val livedMs = SystemClock.elapsedRealtime() - sessionStartMs
                         backoffMs = if (livedMs >= 30_000L) 1500L else (backoffMs * 2).coerceAtMost(60_000L)
                         delay(backoffMs)
@@ -2248,12 +2271,23 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
     private fun ensureTokenRotationLoop() {
         if (tokenRotateJob?.isActive == true) return
         tokenRotateJob = scope.launch {
+            var failBackoffMs = 60_000L
             while (isActive) {
-                delay(60_000L)
-                val pairing = store?.loadPairing() ?: continue
+                delay(failBackoffMs)
+                val pairing = store?.loadPairing() ?: run {
+                    failBackoffMs = 120_000L
+                    continue
+                }
                 val ageSec = (System.currentTimeMillis() / 1000L) - pairing.accessTokenSavedAt
                 if (ageSec >= 3 * 3600L && isNetworkOnline()) {
-                    rotateDeviceTokenWithStatus(pairing)
+                    val (ok, code) = rotateDeviceTokenWithStatus(pairing)
+                    failBackoffMs = if (ok || code == 401) {
+                        60_000L
+                    } else {
+                        (failBackoffMs * 2).coerceAtMost(15 * 60_000L)
+                    }
+                } else {
+                    failBackoffMs = 60_000L
                 }
             }
         }
@@ -2335,15 +2369,18 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         }
     }
 
-    private suspend fun rotateDeviceTokenWithStatus(pairing: SavedPairing): Pair<Boolean, Int?> {
-        val st = store ?: return false to null
-        val result = st.refresh(pairing)
-        if (result.first || result.second == 401) links.clearPrewarmedVoiceLink(clearVmCache = true)
-        if (result.second == 401 && st.loadPairing() == null) {
-            handleAuthUnpaired("refresh_rejected", s(R.string.error_device_token_rejected, "Device token rejected. Please pair again."))
+    private suspend fun rotateDeviceTokenWithStatus(pairing: SavedPairing): Pair<Boolean, Int?> =
+        tokenRotationMutex.withLock {
+            val st = store ?: return@withLock false to null
+            val latest = st.loadPairing() ?: return@withLock false to null
+            if (latest.pairingId != pairing.pairingId) return@withLock false to null
+            val result = st.refresh(latest)
+            if (result.first || result.second == 401) links.clearPrewarmedVoiceLink(clearVmCache = true)
+            if (result.second == 401 && st.loadPairing() == null) {
+                handleAuthUnpaired("refresh_rejected", s(R.string.error_device_token_rejected, "Device token rejected. Please pair again."))
+            }
+            result
         }
-        return result
-    }
 
     internal fun levelForPercent(percent: Int, max: Int): Int = (percent * max / 100.0).roundToInt()
 
@@ -2540,25 +2577,45 @@ class EchoMuseService : Service() {
     }
 
     private var wifiLowLatencyLock: WifiManager.WifiLock? = null
+    private var wifiLockObserverJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
-        acquireLowLatencyWifiLock()
         EchoMuseRuntime.initialize(this)
+        observeCallWifiLock()
+    }
+
+    private fun observeCallWifiLock() {
+        wifiLockObserverJob?.cancel()
+        wifiLockObserverJob = CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            EchoMuseRuntime.state
+                .map { it.callPhase != CallPhase.IDLE }
+                .distinctUntilChanged()
+                .collect { inCall ->
+                    if (inCall) acquireLowLatencyWifiLock() else releaseLowLatencyWifiLock()
+                }
+        }
     }
 
     private fun acquireLowLatencyWifiLock() {
         try {
+            if (wifiLowLatencyLock?.isHeld == true) return
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
-            wifiLowLatencyLock = wm.createWifiLock(
+            wifiLowLatencyLock = (wifiLowLatencyLock ?: wm.createWifiLock(
                 WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
                 "echomuse:wifi_low_latency",
-            ).apply {
-                setReferenceCounted(false)
+            ).apply { setReferenceCounted(false) }).apply {
                 acquire()
             }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseLowLatencyWifiLock() {
+        try {
+            if (wifiLowLatencyLock?.isHeld == true) wifiLowLatencyLock?.release()
         } catch (_: Exception) {
         }
     }
@@ -2570,11 +2627,10 @@ class EchoMuseService : Service() {
     }
 
     override fun onDestroy() {
+        wifiLockObserverJob?.cancel()
+        wifiLockObserverJob = null
         EchoMuseRuntime.shutdownForServiceDestroy()
-        try {
-            if (wifiLowLatencyLock?.isHeld == true) wifiLowLatencyLock?.release()
-        } catch (_: Exception) {
-        }
+        releaseLowLatencyWifiLock()
         wifiLowLatencyLock = null
         super.onDestroy()
     }

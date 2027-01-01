@@ -39,12 +39,13 @@ class PendingEndCallsTest {
         assertFalse(queue.paused)
     }
 
-    @Test fun queueIsBoundedAndExpiresWithoutAssumingSuccess() {
+    @Test fun queueIsBoundedAndExpiresClearsPausedState() {
         repeat(5) { add(it.toString()) }
         assertEquals(listOf("1", "2", "3", "4"), queue.snapshot(owner, "vm").map { it.callId })
+        assertTrue(queue.paused)
         now = 600_001L
         assertTrue(queue.snapshot(owner, "vm").isEmpty())
-        assertTrue(queue.paused)
+        assertFalse(queue.paused)
     }
 
     @Test fun eachVmKeepsItsOwnEntryAndOwnerChangesDiscardBoth() {

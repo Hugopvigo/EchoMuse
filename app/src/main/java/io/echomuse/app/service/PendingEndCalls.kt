@@ -19,14 +19,23 @@ internal class PendingEndCalls(
     }
 
     private val queue = ArrayDeque<Item>()
-    // Expiration, rejection and retry exhaustion are not acknowledgements. In those
-    // cases the user must explicitly enable listening again.
     @Volatile private var waitingFor: Item? = null
-    val paused get() = waitingFor != null
+    val paused: Boolean
+        @Synchronized get() {
+            prune(currentOwner(), elapsedMs())
+            return waitingFor != null
+        }
 
     private fun prune(owner: String?, now: Long) {
-        queue.removeIf { (owner != null && it.ownerKey != owner) || now - it.createdAt > 10 * 60_000L }
-        if (owner != null && waitingFor?.ownerKey != owner) waitingFor = null
+        queue.removeIf { (owner != null && it.ownerKey != owner) || now - it.createdAt > EXPIRY_MS }
+        val w = waitingFor
+        if (w != null && ((owner != null && w.ownerKey != owner) || now - w.createdAt > EXPIRY_MS)) {
+            waitingFor = null
+        }
+    }
+
+    private companion object {
+        const val EXPIRY_MS = 10 * 60_000L
     }
 
     @Synchronized fun retainOwner(owner: String) {
