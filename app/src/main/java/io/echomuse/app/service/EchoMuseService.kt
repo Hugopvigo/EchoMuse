@@ -228,9 +228,18 @@ object EchoMuseRuntime {
 
     private fun isCallClosingBlocking(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Boolean {
         val job = closingCallJob ?: return false
-        if (job.isCompleted) return false
-        // Never let a stuck close (e.g. hanging DNS) block wake-word listening or new calls past 8s.
-        return nowElapsedMs - closingSinceElapsedMs < 8_000L
+        if (job.isCompleted) {
+            closingCallJob = null
+            return false
+        }
+        // Never let a stuck close (e.g. hanging DNS) block wake-word listening or new calls past 8s,
+        // and actively cancel the stuck job so it cannot overlap with a new call.
+        if (nowElapsedMs - closingSinceElapsedMs >= 8_000L) {
+            job.cancel()
+            closingCallJob = null
+            return false
+        }
+        return true
     }
 
     private val pendingEndCalls = PendingEndCalls(
@@ -1442,7 +1451,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             } else s
         }
 
-        val launchedJob = scope.launch {
+        val launchedJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val pm = appContext?.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "echomuse:voicecall")?.apply {
                 acquire(310_000L)
@@ -1800,12 +1809,17 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 }
             }
         }
-        synchronized(callLock) {
+        val shouldStart = synchronized(callLock) {
             if (activeCallGen == callGen) {
                 activeCallJob = launchedJob
+                true
             } else {
                 launchedJob.cancel()
+                false
             }
+        }
+        if (shouldStart) {
+            launchedJob.start()
         }
         return true
     }
@@ -2032,8 +2046,9 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         val oldStop = linkStopDeferred
         linkStopDeferred = null
         oldStop?.complete(Unit)
-        linkLoopJob?.cancel()
+        val oldJob = linkLoopJob
         linkLoopJob = null
+        oldJob?.cancel()
         activeControlLink.set(null)
         _state.update { s ->
             if (s.isPaired && s.linkConnected) {
@@ -2046,7 +2061,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             }
         }
         activeLinkOwnerKey = forOwnerKey
-        ensureLinkLoop()
+        ensureLinkLoop(previousJob = oldJob)
     }
 
     internal fun handleControlRegistered(
@@ -2128,10 +2143,13 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         triggerAvatarSync()
     }
 
-    private fun ensureLinkLoop() {
+    private fun ensureLinkLoop(previousJob: Job? = null) {
         if (appContext == null) return
         if (linkLoopJob?.isActive == true) return
         linkLoopJob = scope.launch {
+            if (previousJob != null && previousJob.isActive) {
+                runCatching { previousJob.join() }
+            }
             var backoffMs = 2000L
             var idleBackoffMs = 3000L
             var unreachableBackoffMs = 5000L
@@ -2542,10 +2560,30 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val net = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(net) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     internal fun shutdownForServiceDestroy() {
+        capture.stop()
+        stopBlePairing()
+        hangupCall("service_destroy")
+        linkStopDeferred?.complete(Unit)
+        linkStopDeferred = null
+        linkLoopJob?.cancel()
+        linkLoopJob = null
+        tokenRotateJob?.cancel()
+        tokenRotateJob = null
+        avatarSyncLoopJob?.cancel()
+        avatarSyncLoopJob = null
+        avatarSyncJob?.cancel()
+        avatarSyncJob = null
+        pendingEndCallRetryJob?.cancel()
+        pendingEndCallRetryJob = null
+        links.clearPrewarmedVoiceLink(clearVmCache = true)
+        activeControlLink.set(null)
+        activeLinkOwnerKey = ""
+        avatarSyncOwnerKey = ""
         closeSoundPlayer()
         runCatching { RadioStreamPlayer.stop() }
         runCatching { haClient?.stop() }

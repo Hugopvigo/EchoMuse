@@ -73,4 +73,18 @@ class PlaybackEchoGuardTest {
         now = 25_220L
         assertFalse(guard.isPlayingOrInEchoTail())
     }
+
+    @Test fun leakedBeginPlaybackExpiresAfterMaxTimeout() {
+        var now = 1_000L
+        val guard = PlaybackEchoGuard(echoTailMs = 220L, maxPlaybackMs = 5_000L, clock = { now })
+
+        guard.beginPlayback()
+        assertTrue(guard.isPlayingOrInEchoTail())
+
+        now = 5_999L
+        assertTrue(guard.isPlayingOrInEchoTail())
+
+        now = 6_000L
+        assertFalse(guard.isPlayingOrInEchoTail())
+    }
 }

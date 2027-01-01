@@ -8,15 +8,18 @@ import android.os.SystemClock
  */
 internal class PlaybackEchoGuard(
     private val echoTailMs: Long = DEFAULT_ECHO_TAIL_MS,
+    private val maxPlaybackMs: Long = DEFAULT_MAX_PLAYBACK_MS,
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     private val lock = Any()
     private var activePlaybacks = 0
+    private var lastBeginElapsedMs = Long.MIN_VALUE
     private var guardUntilElapsedMs = Long.MIN_VALUE
 
-    fun beginPlayback() {
+    fun beginPlayback(nowElapsedMs: Long = clock()) {
         synchronized(lock) {
             activePlaybacks++
+            lastBeginElapsedMs = nowElapsedMs
         }
     }
 
@@ -24,6 +27,9 @@ internal class PlaybackEchoGuard(
         synchronized(lock) {
             if (activePlaybacks > 0) {
                 activePlaybacks--
+            }
+            if (activePlaybacks == 0) {
+                lastBeginElapsedMs = Long.MIN_VALUE
             }
             extendGuardLocked(nowElapsedMs + echoTailMs)
         }
@@ -37,12 +43,19 @@ internal class PlaybackEchoGuard(
     }
 
     fun isPlayingOrInEchoTail(nowElapsedMs: Long = clock()): Boolean = synchronized(lock) {
+        if (activePlaybacks > 0 && lastBeginElapsedMs != Long.MIN_VALUE &&
+            nowElapsedMs - lastBeginElapsedMs >= maxPlaybackMs
+        ) {
+            activePlaybacks = 0
+            lastBeginElapsedMs = Long.MIN_VALUE
+        }
         activePlaybacks > 0 || nowElapsedMs < guardUntilElapsedMs
     }
 
     fun reset() {
         synchronized(lock) {
             activePlaybacks = 0
+            lastBeginElapsedMs = Long.MIN_VALUE
             guardUntilElapsedMs = Long.MIN_VALUE
         }
     }
@@ -55,5 +68,6 @@ internal class PlaybackEchoGuard(
 
     companion object {
         const val DEFAULT_ECHO_TAIL_MS = 220L
+        const val DEFAULT_MAX_PLAYBACK_MS = 45_000L
     }
 }

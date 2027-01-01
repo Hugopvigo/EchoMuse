@@ -51,6 +51,7 @@ internal class LinkCoordinator(
     var cachedVmTarget: CachedVmTarget? = null
     private var prewarmedVoiceLink: PrewarmedVoiceLink? = null
     private var prewarmLauncherJob: Job? = null
+    private var prewarmBackoffMs: Long = PREWARM_MIN_BACKOFF_MS
 
     fun cachedTarget(owner: String, connectedVm: String? = null): CachedVmTarget? =
         cachedVmTarget?.takeIf { it.usableBy(owner, connectedVm, SystemClock.elapsedRealtime()) }
@@ -137,18 +138,28 @@ internal class LinkCoordinator(
                 lateinit var holder: PrewarmedVoiceLink
                 val runJob = scope.launch(start = CoroutineStart.LAZY) {
                     val outcome = candidate.run(stopDef)
-                    var shouldRewarm = false
+                    var rewarmDelayMs: Long? = null
                     synchronized(prewarmLock) {
                         if (prewarmedVoiceLink === holder) {
                             prewarmedVoiceLink = null
-                            shouldRewarm = outcome == LinkOutcome.CLOSED &&
-                                connected() &&
-                                !isCallActive() &&
-                                (SystemClock.elapsedRealtime() - startedAt) >= 15_000L
+                            val livedMs = SystemClock.elapsedRealtime() - startedAt
+                            val canRewarm = connected() && !isCallActive() && isNetworkOnline() &&
+                                (outcome == LinkOutcome.CLOSED || outcome == LinkOutcome.UNREACHABLE)
+                            if (canRewarm) {
+                                if (livedMs >= 15_000L) {
+                                    prewarmBackoffMs = PREWARM_MIN_BACKOFF_MS
+                                    val jitter = java.util.concurrent.ThreadLocalRandom.current().nextLong(0L, 500L)
+                                    rewarmDelayMs = 1_000L + jitter
+                                } else {
+                                    val jitter = java.util.concurrent.ThreadLocalRandom.current().nextLong(0L, 1_000L)
+                                    rewarmDelayMs = prewarmBackoffMs + jitter
+                                    prewarmBackoffMs = (prewarmBackoffMs * 2).coerceAtMost(PREWARM_MAX_BACKOFF_MS)
+                                }
+                            }
                         }
                     }
-                    if (shouldRewarm) {
-                        ensurePrewarmedVoiceLink(delayMs = 300L)
+                    if (rewarmDelayMs != null) {
+                        ensurePrewarmedVoiceLink(delayMs = rewarmDelayMs)
                     }
                 }
                 holder = PrewarmedVoiceLink(
@@ -182,5 +193,10 @@ internal class LinkCoordinator(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val PREWARM_MIN_BACKOFF_MS = 2_000L
+        const val PREWARM_MAX_BACKOFF_MS = 60_000L
     }
 }
