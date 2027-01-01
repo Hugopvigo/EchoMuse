@@ -49,6 +49,9 @@ class ChatTargetsTest {
         val changed = runCatching { existing.create("Other", true, "other") { _, _ -> fail() } }.exceptionOrNull()
         assertTrue(changed is CommandFailure)
         assertThrows(CommandFailure::class.java) { existing.select("Missing") }
+        assertThrows(CommandFailure::class.java) { existing.select("Cooking", vm = "other") }
+        assertEquals(ChatTargets.MAIN, existing.select("Main", vm = "other").selected)
+        assertEquals(ChatTargets(), existing.reset())
         assertEquals("Cooking", existing.selected)
     }
 

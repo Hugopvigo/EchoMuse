@@ -20,9 +20,13 @@ import io.github.muserooms.muse.protocol.CommandFailure
 import io.github.muserooms.muse.protocol.JsonType
 import io.github.muserooms.muse.protocol.Parameter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -39,9 +43,13 @@ internal class ExtendedCommandRouter(
     private val sceneRunner: () -> SceneRunner?,
     private val configProvider: () -> EchoMuseConfig,
     private val focusController: FocusSessionController? = null,
+    private val ownerGuard: () -> Boolean = { true },
 ) {
     private val _activeCardFlow = MutableStateFlow<DisplayCard?>(null)
     val activeCardFlow: StateFlow<DisplayCard?> = _activeCardFlow.asStateFlow()
+
+    private data class DedupEntry(val atElapsedMs: Long, val response: String)
+    private val recentIdempotent = LinkedHashMap<String, DedupEntry>()
 
     fun showLocalCard(card: DisplayCard) {
         LastCardStore.keep(card)
@@ -188,9 +196,23 @@ internal class ExtendedCommandRouter(
     )
 
     suspend fun execute(name: String, params: JSONObject): JSONObject {
+        if (!ownerGuard()) throw CommandFailure("unpaired", "unpaired")
         val ctx = appContext() ?: throw CommandFailure("unavailable", "device unavailable")
+        val isIdempotentGuarded = name in IDEMPOTENCY_GUARDED_COMMANDS
+        val dedupKey = if (isIdempotentGuarded) "$name|${params}" else null
+        if (dedupKey != null) {
+            val now = SystemClock.elapsedRealtime()
+            val cached = synchronized(recentIdempotent) {
+                recentIdempotent.entries.removeAll { (_, v) -> now - v.atElapsedMs > IDEMPOTENCY_WINDOW_MS }
+                recentIdempotent[dedupKey]?.response
+            }
+            if (cached != null) {
+                return JSONObject(cached).put("deduplicated", true)
+            }
+        }
         return try {
-            when (name) {
+            val result = withTimeout(COMMAND_TIMEOUT_MS) {
+                when (name) {
                 "alarm.set" -> {
                     val time = params.optString("time", "").trim()
                     val days = parseCsv(params.optString("days", ""))
@@ -235,7 +257,7 @@ internal class ExtendedCommandRouter(
                     val title = sanitizeDisplayText(params.optString("title", "")).trim().take(120)
                     val text = sanitizeDisplayText(params.optString("text", "")).trim().take(1000)
                     val image = params.optString("image", "").trim().takeIf { raw ->
-                        raw.startsWith("https://", ignoreCase = true) && isSafePublicImageHost(raw)
+                        raw.startsWith("https://", ignoreCase = true) && isSafePublicHttpUrl(raw, requireHttps = true)
                     }
                     val ttlSec = params.optInt("ttl_s", 300).coerceIn(5, 43_200)
                     val buttons = parseButtons(params.opt("buttons"))
@@ -260,7 +282,8 @@ internal class ExtendedCommandRouter(
                     JSONObject().put("cleared", true)
                 }
                 "screen.status" -> {
-                    val active = _activeCardFlow.value
+                    val now = SystemClock.elapsedRealtime()
+                    val active = _activeCardFlow.value?.takeIf { it.expiresAtElapsedMs > now }
                     JSONObject()
                         .put("visible", active != null)
                         .put("card_id", active?.id ?: "")
@@ -272,7 +295,7 @@ internal class ExtendedCommandRouter(
                     val configured = cfg.haUrl.isNotBlank() && cfg.haToken.isNotBlank()
                     val res = if (configured) {
                         runCatching { ha.status() }.getOrElse {
-                            JSONObject().put("ok", false).put("error", it.message ?: "unreachable")
+                            JSONObject().put("ok", false).put("error", "unreachable")
                         }
                     } else {
                         JSONObject().put("ok", false).put("error", "not configured")
@@ -283,7 +306,29 @@ internal class ExtendedCommandRouter(
                 }
                 "home.states" -> {
                     val ha = haClient() ?: throw CommandFailure("unavailable", "Home Assistant not configured")
-                    ha.getStates(params.optString("entity_id", "").takeIf { it.isNotBlank() })
+                    val entityId = params.optString("entity_id", "").takeIf { it.isNotBlank() }
+                    if (entityId != null) {
+                        ha.getStates(entityId)
+                    } else {
+                        val raw = ha.getStates(null)
+                        val arr = raw.optJSONArray("states") ?: JSONArray()
+                        val summary = JSONArray()
+                        val cap = minOf(arr.length(), MAX_HOME_SUMMARY_ENTITIES)
+                        for (i in 0 until cap) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val attrs = obj.optJSONObject("attributes")
+                            summary.put(
+                                JSONObject()
+                                    .put("entity_id", obj.optString("entity_id"))
+                                    .put("state", obj.optString("state"))
+                                    .put("friendly_name", attrs?.optString("friendly_name").orEmpty()),
+                            )
+                        }
+                        JSONObject()
+                            .put("count", arr.length())
+                            .put("truncated", arr.length() > cap)
+                            .put("states", summary)
+                    }
                 }
                 "home.call" -> {
                     val ha = haClient() ?: throw CommandFailure("unavailable", "Home Assistant not configured")
@@ -310,17 +355,23 @@ internal class ExtendedCommandRouter(
                     val query = params.optString("query", "").trim()
                     val nameHint = params.optString("name", "").trim()
                     if (directUrl.isNotEmpty()) {
-                        if (!isSafePublicImageHost(directUrl)) {
-                            throw CommandFailure("invalid_params", "Blocked non-public radio stream host")
+                        if (!isSafePublicHttpUrl(directUrl, requireHttps = false)) {
+                            throw CommandFailure("invalid_params", "Blocked invalid or non-public radio stream URL")
                         }
                         RadioStreamPlayer.play(ctx, directUrl, nameHint.ifEmpty { "Radio" })
-                        JSONObject().put("status", "playing").put("name", nameHint.ifEmpty { directUrl }).put("url", directUrl)
+                        JSONObject()
+                            .put("status", "playing")
+                            .put("name", nameHint.ifEmpty { redactUrlForOutput(directUrl) })
+                            .put("url", redactUrlForOutput(directUrl))
                     } else if (query.isNotEmpty()) {
                         val stations = RadioStreamPlayer.searchRadioBrowser(query, limit = 3)
-                        val pick = stations.firstOrNull()
+                        val pick = stations.firstOrNull { isSafePublicHttpUrl(it.url, requireHttps = false) }
                             ?: throw CommandFailure("not_found", "No radio station found for '$query'")
                         RadioStreamPlayer.play(ctx, pick.url, pick.name)
-                        JSONObject().put("status", "playing").put("name", pick.name).put("url", pick.url)
+                        JSONObject()
+                            .put("status", "playing")
+                            .put("name", pick.name)
+                            .put("url", redactUrlForOutput(pick.url))
                     } else {
                         throw CommandFailure("invalid_params", "Provide either url or query")
                     }
@@ -379,30 +430,71 @@ internal class ExtendedCommandRouter(
                     fc.toStatusJson()
                 }
                 else -> throw CommandFailure("unsupported", "unknown extended command: $name")
+                }
             }
+            if (dedupKey != null) {
+                synchronized(recentIdempotent) {
+                    if (recentIdempotent.size >= 32) {
+                        recentIdempotent.remove(recentIdempotent.keys.first())
+                    }
+                    recentIdempotent[dedupKey] = DedupEntry(SystemClock.elapsedRealtime(), result.toString())
+                }
+            }
+            result
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            throw CommandFailure("timeout", "command timed out")
         } catch (e: CancellationException) {
             throw e
         } catch (e: CommandFailure) {
             throw e
         } catch (e: IllegalArgumentException) {
-            throw CommandFailure("invalid_params", e.message ?: "invalid parameters")
+            throw CommandFailure("invalid_params", sanitizeErrorMessage(e.message, "invalid parameters"))
         } catch (e: IllegalStateException) {
-            throw CommandFailure("rejected", e.message ?: "action rejected")
-        } catch (e: Exception) {
-            throw CommandFailure("failed", e.message ?: e.javaClass.simpleName)
+            throw CommandFailure("rejected", sanitizeErrorMessage(e.message, "action rejected"))
+        } catch (e: SecurityException) {
+            throw CommandFailure("forbidden", sanitizeErrorMessage(e.message, "action forbidden"))
+        } catch (_: Exception) {
+            throw CommandFailure("failed", "command execution failed")
         }
     }
 
-    private fun isSafePublicImageHost(rawUrl: String): Boolean {
-        val rawHost = runCatching { java.net.URI(rawUrl).host?.lowercase() }.getOrNull() ?: return false
+    private fun redactUrlForOutput(rawUrl: String): String = runCatching {
+        val uri = java.net.URI(rawUrl)
+        val portPart = if (uri.port > 0) ":${uri.port}" else ""
+        "${uri.scheme}://${uri.host}$portPart${uri.rawPath.orEmpty()}"
+    }.getOrDefault("")
+
+    private fun sanitizeErrorMessage(raw: String?, fallback: String): String {
+        val msg = raw?.trim().orEmpty()
+        if (msg.isEmpty() || msg.contains("://") || msg.contains("Bearer", ignoreCase = true)) {
+            return fallback
+        }
+        return msg.take(160)
+    }
+
+    private fun isSafePublicHttpUrl(rawUrl: String, requireHttps: Boolean): Boolean {
+        val uri = runCatching { java.net.URI(rawUrl.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (requireHttps && scheme != "https") return false
+        if (!requireHttps && scheme != "http" && scheme != "https") return false
+        if (uri.rawUserInfo != null || uri.userInfo != null) return false
+        val rawHost = uri.host?.lowercase() ?: return false
         val host = rawHost.removePrefix("[").removeSuffix("]")
         if (host.isBlank() || host == "localhost" || host == "::1" || host.endsWith(".local")) return false
         if (isPrivateOrSpecialHostLiteral(host)) return false
-        val addresses = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull()
-        if (addresses != null && addresses.any { !isPublicAddress(it) }) {
+        val addresses = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return false
+        if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) {
             return false
         }
         return true
+    }
+
+    private companion object {
+        const val COMMAND_TIMEOUT_MS = 20_000L
+        const val IDEMPOTENCY_WINDOW_MS = 5_000L
+        const val MAX_HOME_SUMMARY_ENTITIES = 100
+        val IDEMPOTENCY_GUARDED_COMMANDS = setOf("alarm.set", "timer.set", "call.request")
     }
 
     private fun isPrivateOrSpecialHostLiteral(host: String): Boolean {

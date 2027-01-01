@@ -2,18 +2,21 @@ package io.echomuse.app.service
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import io.echomuse.app.R
 import io.github.muserooms.muse.protocol.CommandFailure
 import io.github.muserooms.muse.protocol.LinkSession
 import io.github.muserooms.muse.protocol.sendChat
 import java.io.IOException
 import java.io.File
+import java.util.UUID
 
 internal class ChatController(
     private val _state: MutableStateFlow<EchoMuseUiState>,
@@ -24,6 +27,7 @@ internal class ChatController(
     private val s: (Int, String) -> String,
 ) {
     private val chatEdit = Mutex()
+    private val pendingCreates = LinkedHashMap<String, String>()
 
     fun chatsFor(owner: String, session: LinkSession?): ChatTargets {
         val state = _state.value
@@ -58,25 +62,45 @@ internal class ChatController(
         try {
             val current = chatsFor(owner, session)
             val dir = storeDir() ?: throw CommandFailure("unpaired", s(R.string.chat_error_unpaired, "Pairing has changed."))
-            val next = if (action == ChatAction.SELECT) {
-                localizedChatErrors { current.select(name, mainChatNames()) }
-            } else {
-                if (session == null) throw CommandFailure("disconnected", s(R.string.chat_error_disconnected, "Connect to Muse and try again."))
-                localizedChatErrors {
-                    current.create(
-                        name = name,
-                        switch = action == ChatAction.CREATE_AND_SELECT,
-                        vm = session.vmId,
-                        firstMessage = s(R.string.chat_first_message, ChatTargets.FIRST_MESSAGE),
-                        reservedNames = mainChatNames(),
-                    ) { message, id ->
-                        try {
-                            session.sendChat(message, sessionId = id)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            throw CommandFailure("create_unconfirmed", s(R.string.chat_error_create_unconfirmed, "Could not confirm creation. Please check in Muse."))
+            val next = when (action) {
+                ChatAction.RESET -> {
+                    pendingCreates.clear()
+                    current.reset()
+                }
+                ChatAction.SELECT -> {
+                    localizedChatErrors { current.select(name, mainChatNames(), vm = session?.vmId) }
+                }
+                ChatAction.CREATE, ChatAction.CREATE_AND_SELECT -> {
+                    if (session == null) throw CommandFailure("disconnected", s(R.string.chat_error_disconnected, "Connect to Muse and try again."))
+                    val pendingKey = "$owner|${session.vmId}|${name.trim()}"
+                    val reusedId = pendingCreates.getOrPut(pendingKey) { UUID.randomUUID().toString() }
+                    if (pendingCreates.size > 32) {
+                        pendingCreates.remove(pendingCreates.keys.first())
+                    }
+                    localizedChatErrors {
+                        current.create(
+                            name = name,
+                            switch = action == ChatAction.CREATE_AND_SELECT,
+                            vm = session.vmId,
+                            firstMessage = s(R.string.chat_first_message, ChatTargets.FIRST_MESSAGE),
+                            reservedNames = mainChatNames(),
+                            predeterminedId = reusedId,
+                        ) { message, id ->
+                            try {
+                                withTimeout(SEND_CHAT_TIMEOUT_MS) {
+                                    session.sendChat(message, sessionId = id)
+                                }
+                            } catch (e: TimeoutCancellationException) {
+                                currentCoroutineContext().ensureActive()
+                                throw CommandFailure("create_unconfirmed", s(R.string.chat_error_create_unconfirmed, "Could not confirm creation. Please check in Muse."))
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                throw CommandFailure("create_unconfirmed", s(R.string.chat_error_create_unconfirmed, "Could not confirm creation. Please check in Muse."))
+                            }
                         }
+                    }.also {
+                        pendingCreates.remove(pendingKey)
                     }
                 }
             }
@@ -94,5 +118,9 @@ internal class ChatController(
         } finally {
             chatEdit.unlock()
         }
+    }
+
+    private companion object {
+        const val SEND_CHAT_TIMEOUT_MS = 15_000L
     }
 }

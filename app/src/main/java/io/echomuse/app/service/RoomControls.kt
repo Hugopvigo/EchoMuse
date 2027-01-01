@@ -177,7 +177,9 @@ object RoomControls {
             actionsDir()
             val file = actionFile(name)
                 ?: throw CommandFailure("not_found", "No action named $name. Saved: ${actionNames().joinToString().ifEmpty { "none" }}")
-            _cues.tryEmit(RoomCue.Act(name, file))
+            if (!_cues.tryEmit(RoomCue.Act(name, file))) {
+                throw CommandFailure("busy", "room player busy")
+            }
             JSONObject().put("playing", name).put("plays", "once")
         },
         Command(

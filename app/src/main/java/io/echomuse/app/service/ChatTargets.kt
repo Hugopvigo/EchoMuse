@@ -7,7 +7,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-internal enum class ChatAction { SELECT, CREATE, CREATE_AND_SELECT }
+internal enum class ChatAction { SELECT, CREATE, CREATE_AND_SELECT, RESET }
 
 /** The label is local. Only the generated ID is used as a Muse thread ID. */
 data class ChatTargets(
@@ -17,15 +17,24 @@ data class ChatTargets(
 ) {
     val threadId: String? get() = if (selected == MAIN) null else threads.getValue(selected)
 
-    fun select(name: String, extraMainNames: Set<String> = emptySet()): ChatTargets {
+    fun select(
+        name: String,
+        extraMainNames: Set<String> = emptySet(),
+        vm: String? = null,
+    ): ChatTargets {
         val key = name.trim()
         // Existing user labels take priority even if the display language changes.
         if (key !in threads && (isMain(key) || key in extraMainNames)) return copy(selected = MAIN)
         if (key !in threads) {
             throw CommandFailure("unknown_chat", "Chat destination is not registered on this device")
         }
+        if (vm != null && vmId.isNotEmpty() && vm != vmId) {
+            throw CommandFailure("vm_changed", "The connected Muse has changed")
+        }
         return copy(selected = key)
     }
+
+    fun reset(): ChatTargets = ChatTargets()
 
     internal suspend fun create(
         name: String,
@@ -33,6 +42,7 @@ data class ChatTargets(
         vm: String,
         firstMessage: String = FIRST_MESSAGE,
         reservedNames: Set<String> = emptySet(),
+        predeterminedId: String? = null,
         send: suspend (String, String) -> Unit,
     ): ChatTargets {
         val key = name.trim()
@@ -41,7 +51,7 @@ data class ChatTargets(
         }
         if (key in threads) throw CommandFailure("duplicate_chat", "A chat destination with that name already exists")
         if (threads.isNotEmpty() && vm != vmId) throw CommandFailure("vm_changed", "The connected Muse has changed")
-        val id = UUID.randomUUID().toString()
+        val id = predeterminedId ?: UUID.randomUUID().toString()
         // Never forward dictated labels or previous conversations as a prompt.
         send(firstMessage, id)
         return ChatTargets(if (switch) key else selected, threads + (key to id), vm)

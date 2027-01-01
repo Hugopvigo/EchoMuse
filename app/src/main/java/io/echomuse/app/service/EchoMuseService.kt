@@ -63,6 +63,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import io.github.muserooms.muse.protocol.sendChat
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -269,7 +271,9 @@ object EchoMuseRuntime {
     )
     private const val CALL_AVATAR_SYNC_INTERVAL_MS = 10_000L
 
-    val eventStore = EventStore()
+    val eventStore = EventStore().apply {
+        onForwardRequested = { forwardPendingEvents() }
+    }
     val metersServer = MetersHttpServer()
     val mediaTracker = MediaSessionTracker()
     val bluetoothMusic = BluetoothMusic()
@@ -302,6 +306,7 @@ object EchoMuseRuntime {
         sceneRunner = { sceneRunner },
         configProvider = { appContext?.let { IntegrationSettings.load(it) } ?: EchoMuseConfig() },
         focusController = focus,
+        ownerGuard = { store?.loadPairing() != null },
     )
 
     @Volatile
@@ -375,6 +380,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 - Supports `call.request` (`reason`, optional `video`) to ring the device and let the user choose Answer or Decline (microphone stays off until answered).
 - Supports interactive display cards (`screen.show` with `title`, `text`, optional `image`, `buttons`, `ttl_s`; `screen.clear`; `screen.status`).
 - Supports Home Assistant (`home.status`, `home.states`, `home.call` with explicit entity IDs), Spotify/Music Assistant via Home Assistant (`ha.media_play`), and local internet radio (`radio.play`, `radio.stop`).
+- Supports `chat.reset` to clear stale side chats if the connected Muse VM changed.
+- Supports `events.list`, local automations (`automation.list`, `automation.run`), Focus/Pomodoro (`focus.start`, `focus.stop`, `focus.status`), custom local voice phrases (`quick.add`, `quick.list`, `quick.remove`), and room scenes (`display.set_scene`, `display.clear_scene`, `scene.add_action`, `scene.action`, `scene.list`, `scene.remove_action`, `scene.brief`).
 - On permission_required, explain the requested access and ask the user to allow it and return to Echo Muse. On permission_pending, wait for the user. Do not repeat the command or claim success. The device retries once on return and displays the result locally."""
 
     fun initialize(context: Context) {
@@ -2139,8 +2146,36 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 flushPendingEndCalls(ownerKey)
             }
         }
+        forwardPendingEvents()
         if (!isCallActive) links.ensurePrewarmedVoiceLink()
         triggerAvatarSync()
+    }
+
+    private val eventForwardMutex = Mutex()
+
+    private fun forwardPendingEvents() {
+        val ctx = appContext ?: return
+        if (!IntegrationSettings.load(ctx).forwardEventsToMuse) return
+        val link = activeControlLink.get() ?: return
+        val session = link.session
+        if (!session.isReadyAndOpen || store?.matchesPairing(link.ownerKey) != true) return
+        scope.launch(Dispatchers.IO) {
+            eventForwardMutex.withLock {
+                while (isActive) {
+                    val ev = eventStore.nextToForward() ?: break
+                    val liveLink = activeControlLink.get() ?: break
+                    if (!liveLink.session.isReadyAndOpen || store?.matchesPairing(liveLink.ownerKey) != true) break
+                    val msg = "[EchoMuse event: ${ev.type}] ${ev.payload}"
+                    val sent = runCatching {
+                        withTimeout(10_000L) {
+                            liveLink.session.sendChat(msg, sessionId = null)
+                        }
+                    }.isSuccess
+                    if (!sent) break
+                    eventStore.markForwarded(ev.id)
+                }
+            }
+        }
     }
 
     private fun ensureLinkLoop(previousJob: Job? = null) {
@@ -2468,6 +2503,12 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 val action = if (it.getBoolean("select")) ChatAction.CREATE_AND_SELECT else ChatAction.CREATE
                 status(changeChat(owner, it.getString("name"), action, session))
             },
+            Command(
+                "chat.reset",
+                "Clear saved side chat destinations on this Echo Muse and return to Main (useful after changing Muse VM).",
+            ) {
+                status(changeChat(owner, ChatTargets.MAIN, ChatAction.RESET, session))
+            },
         )
     }
 
@@ -2482,11 +2523,21 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             }
             return dispatchDeviceCommand(cmdName, params, ownerKey)
         }
+        val guardedPlayer = object : SoundPlayer {
+            override val state get() = player.state
+            override val interruptions get() = player.interruptions
+            override suspend fun play(mp3: ByteArray, limitMs: Int, beforeStart: () -> Unit): Int {
+                if (store?.matchesPairing(ownerKey) != true) {
+                    throw CommandFailure("unpaired", "unpaired")
+                }
+                return player.play(mp3, limitMs, beforeStart)
+            }
+        }
         val percentParam = mapOf(
             "percent" to Parameter(JsonType.INTEGER, "Absolute percentage from 0 to 100 inclusive."),
         )
         return listOf(
-            session.soundPlayCommand(player),
+            session.soundPlayCommand(guardedPlayer),
             Command(
                 name = "echomuse.health",
                 description = "Report muse-gadget-android sdk_version, uptime, JVM memory usage, and Hey Muse wake-word status on Echo Show 5.",

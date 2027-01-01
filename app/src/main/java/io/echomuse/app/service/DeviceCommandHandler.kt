@@ -18,6 +18,8 @@ internal class DeviceCommandHandler(
     private val appContext: () -> Context?,
     private val closeSoundPlayer: () -> Unit,
 ) {
+    private val lastMediaSkipAtMs = HashMap<String, Long>()
+
     private fun GadgetStateStore.matchesPairing(owner: String) = loadPairing()?.pairingId == owner
 
     internal fun executeDeviceCommand(
@@ -38,6 +40,21 @@ internal class DeviceCommandHandler(
                 requireAuthorized()
                 val ctx = appContext() ?: throw CommandFailure("unavailable", "device unavailable")
                 if (!MediaControls.hasAccess(ctx)) throw CommandPermissions.missingAccess()
+                if (name == "media.next" || name == "media.previous") {
+                    val now = SystemClock.elapsedRealtime()
+                    val deduped = synchronized(lastMediaSkipAtMs) {
+                        val prev = lastMediaSkipAtMs[name]
+                        if (prev != null && now - prev in 0 until 1_500L) {
+                            true
+                        } else {
+                            lastMediaSkipAtMs[name] = now
+                            false
+                        }
+                    }
+                    if (deduped) {
+                        return JSONObject().put("status", "ok").put("deduplicated", true)
+                    }
+                }
                 MediaControls.execute(ctx, name)
             }
             "audio.set_volume", "display.set_brightness" -> {

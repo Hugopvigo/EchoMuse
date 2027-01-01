@@ -25,6 +25,7 @@ class EventStore(
     private val pendingForwardIds = ArrayDeque<String>()
     private val lastSeenByKey = HashMap<String, Long>()
     private var lastForwardMs: Long? = null
+    @Volatile var onForwardRequested: (() -> Unit)? = null
 
     fun emit(type: String, payload: JSONObject, requestForward: Boolean = false): DeviceEvent? = synchronized(lock) {
         val cleanType = type.trim()
@@ -57,6 +58,7 @@ class EventStore(
             while (pendingForwardIds.size > maxEvents) {
                 pendingForwardIds.removeFirst()
             }
+            onForwardRequested?.invoke()
         }
         event
     }

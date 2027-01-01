@@ -1,5 +1,6 @@
 package io.echomuse.app.integrations
 
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -84,6 +85,8 @@ class SceneRunner(
             try {
                 val res = executor(command, params)
                 entry.put("ok", true).put("result", res)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 allOk = false
                 entry.put("ok", false).put("error", e.message ?: e.javaClass.simpleName)
