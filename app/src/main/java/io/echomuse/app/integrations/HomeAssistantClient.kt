@@ -110,6 +110,47 @@ class HomeAssistantClient(
         private val ENTITY_ID_REGEX = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
         private val DOMAIN_OR_SERVICE_REGEX = Regex("^[a-z0-9_]{1,80}$")
         private val FORBIDDEN_DATA_KEYS = setOf("target", "area_id", "device_id", "floor_id", "label_id")
+        val ALLOWED_SERVICE_DOMAINS: Set<String> = setOf(
+            "light",
+            "switch",
+            "scene",
+            "script",
+            "climate",
+            "cover",
+            "fan",
+            "media_player",
+            "input_boolean",
+            "input_number",
+            "input_select",
+            "input_button",
+            "humidifier",
+            "vacuum",
+            "water_heater",
+            "number",
+            "select",
+            "button",
+        )
+
+        private fun isPrivateOrLocalHost(host: String): Boolean {
+            val h = host.lowercase().removePrefix("[").removeSuffix("]")
+            if (h == "localhost" || h == "::1" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home")) {
+                return true
+            }
+            if (h.startsWith("127.") || h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("169.254.")) {
+                return true
+            }
+            if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")) return true
+            val parts = h.split('.')
+            if (parts.size == 4) {
+                val a = parts[0].toIntOrNull()
+                val b = parts[1].toIntOrNull()
+                if (a == 172 && b != null && b in 16..31) return true
+                if (a == 100 && b != null && b in 64..127) return true
+            }
+            // Single-label local hostnames (e.g. "homeassistant") without a dot
+            if (!h.contains('.') && !h.contains(':')) return true
+            return false
+        }
 
         fun validateBaseUrl(url: String): String {
             val trimmed = url.trim()
@@ -133,6 +174,9 @@ class HomeAssistantClient(
             if (uri.rawFragment != null) throw IllegalArgumentException("Home Assistant URL must not contain a fragment")
             val host = uri.host ?: throw IllegalArgumentException("Home Assistant URL must include a host")
             if (host.isBlank()) throw IllegalArgumentException("Home Assistant URL host is empty")
+            if (scheme == "http" && !isPrivateOrLocalHost(host)) {
+                throw IllegalArgumentException("Home Assistant HTTP is only allowed for private LAN or .local hosts; use HTTPS for public hosts")
+            }
             val port = uri.port
             if (port != -1 && port !in 1..65535) {
                 throw IllegalArgumentException("Home Assistant URL port is invalid")
@@ -166,6 +210,9 @@ class HomeAssistantClient(
             data: JSONObject?,
         ): Triple<String, String, List<String>> {
             val validDomain = validateDomainOrService(domain)
+            if (validDomain !in ALLOWED_SERVICE_DOMAINS) {
+                throw IllegalArgumentException("Home Assistant domain '$validDomain' is not allowed")
+            }
             val validService = validateDomainOrService(service)
             val entities = entityIdsRaw
                 .split(',')
@@ -657,6 +704,9 @@ class HomeAssistantClient(
         entityIdsRaw: String,
         data: JSONObject?,
     ): JSONObject = withContext(Dispatchers.IO) {
+        if (!configProvider().haActionsEnabled) {
+            throw SecurityException("Home Assistant actions are disabled in local settings")
+        }
         val (baseUrl, token) = requireConfig()
         val (validDomain, validService, entities) = validateServiceCall(domain, service, entityIdsRaw, data)
         val payload = JSONObject()

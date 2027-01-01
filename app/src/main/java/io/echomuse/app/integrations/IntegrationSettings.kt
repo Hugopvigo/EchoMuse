@@ -1,9 +1,18 @@
 package io.echomuse.app.integrations
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class EchoMuseConfig(
     val haUrl: String = "",
@@ -118,7 +127,7 @@ object IntegrationSettings {
         }
         val loaded = EchoMuseConfig(
             haUrl = prefs.getString(KEY_HA_URL, defaults.haUrl).orEmpty(),
-            haToken = prefs.getString(KEY_HA_TOKEN, defaults.haToken).orEmpty(),
+            haToken = unprotectSecret(prefs.getString(KEY_HA_TOKEN, defaults.haToken).orEmpty()),
             haActionsEnabled = prefs.getBoolean(KEY_HA_ACTIONS_ENABLED, defaults.haActionsEnabled),
             haEventsEnabled = prefs.getBoolean(KEY_HA_EVENTS_ENABLED, defaults.haEventsEnabled),
             haWeatherEntity = prefs.getString(KEY_HA_WEATHER_ENTITY, defaults.haWeatherEntity)
@@ -129,7 +138,7 @@ object IntegrationSettings {
             haQuickEntities = parseEntityList(prefs.getString(KEY_HA_QUICK_ENTITIES, "")),
             forwardEventsToMuse = prefs.getBoolean(KEY_FORWARD_EVENTS_TO_MUSE, defaults.forwardEventsToMuse),
             allowMuseCalls = prefs.getBoolean(KEY_ALLOW_MUSE_CALLS, defaults.allowMuseCalls),
-            metersKey = prefs.getString(KEY_METERS_KEY, defaults.metersKey).orEmpty(),
+            metersKey = unprotectSecret(prefs.getString(KEY_METERS_KEY, defaults.metersKey).orEmpty()),
             micGainDb = prefs.getInt(KEY_MIC_GAIN_DB, defaults.micGainDb),
             autoNightLight = prefs.getBoolean(KEY_AUTO_NIGHT_LIGHT, defaults.autoNightLight),
             clockStyle = prefs.getString(KEY_CLOCK_STYLE, defaults.clockStyle)
@@ -200,7 +209,7 @@ object IntegrationSettings {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_HA_URL, normalized.haUrl)
-            .putString(KEY_HA_TOKEN, normalized.haToken)
+            .putString(KEY_HA_TOKEN, protectSecret(normalized.haToken))
             .putBoolean(KEY_HA_ACTIONS_ENABLED, normalized.haActionsEnabled)
             .putBoolean(KEY_HA_EVENTS_ENABLED, normalized.haEventsEnabled)
             .putString(KEY_HA_WEATHER_ENTITY, normalized.haWeatherEntity)
@@ -209,7 +218,7 @@ object IntegrationSettings {
             .putString(KEY_HA_QUICK_ENTITIES, normalized.haQuickEntities.joinToString(","))
             .putBoolean(KEY_FORWARD_EVENTS_TO_MUSE, normalized.forwardEventsToMuse)
             .putBoolean(KEY_ALLOW_MUSE_CALLS, normalized.allowMuseCalls)
-            .putString(KEY_METERS_KEY, normalized.metersKey)
+            .putString(KEY_METERS_KEY, protectSecret(normalized.metersKey))
             .putInt(KEY_MIC_GAIN_DB, normalized.micGainDb)
             .putBoolean(KEY_AUTO_NIGHT_LIGHT, normalized.autoNightLight)
             .putString(KEY_CLOCK_STYLE, normalized.clockStyle)
@@ -247,4 +256,55 @@ object IntegrationSettings {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+
+    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+    private const val KEYSTORE_ALIAS = "echomuse_secrets_v1"
+    private const val ENC_PREFIX = "enc:v1:"
+
+    private fun getOrCreateSecretKey(): SecretKey? = runCatching {
+        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        (ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey) ?: run {
+            val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+            gen.init(
+                KeyGenParameterSpec.Builder(
+                    KEYSTORE_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build(),
+            )
+            gen.generateKey()
+        }
+    }.getOrNull()
+
+    private fun protectSecret(plain: String): String {
+        if (plain.isEmpty()) return ""
+        val key = getOrCreateSecretKey() ?: return plain
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val ct = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
+            val enc = Base64.getEncoder()
+            "$ENC_PREFIX${enc.encodeToString(iv)}:${enc.encodeToString(ct)}"
+        }.getOrElse { plain }
+    }
+
+    private fun unprotectSecret(stored: String): String {
+        if (stored.isEmpty() || !stored.startsWith(ENC_PREFIX)) return stored
+        val body = stored.removePrefix(ENC_PREFIX)
+        val sep = body.indexOf(':')
+        if (sep <= 0) return ""
+        val key = getOrCreateSecretKey() ?: return ""
+        return runCatching {
+            val dec = Base64.getDecoder()
+            val iv = dec.decode(body.substring(0, sep))
+            val ct = dec.decode(body.substring(sep + 1))
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), StandardCharsets.UTF_8)
+        }.getOrDefault("")
+    }
 }

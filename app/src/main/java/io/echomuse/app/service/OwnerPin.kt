@@ -28,7 +28,7 @@ object OwnerPin {
     internal const val MAX_BACKOFF_SEC = 15 * 60
     internal const val MAX_BACKOFF_MS = MAX_BACKOFF_SEC * 1000L
 
-    private val PIN_REGEX = Regex("^[0-9]{4,8}$")
+    private val PIN_REGEX = Regex("^[0-9]{6,8}$")
     private val random = SecureRandom()
 
     sealed class VerifyResult {
@@ -48,7 +48,7 @@ object OwnerPin {
 
     fun setPin(ctx: Context, pin: String) {
         if (!PIN_REGEX.matches(pin)) {
-            throw IllegalArgumentException("PIN must be 4 to 8 digits")
+            throw IllegalArgumentException("PIN must be 6 to 8 digits")
         }
         val salt = ByteArray(SALT_BYTES)
         random.nextBytes(salt)

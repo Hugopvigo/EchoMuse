@@ -1012,7 +1012,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 PackageManager.PERMISSION_GRANTED
         } ?: _state.value.hasMicPermission
         val masked = if (!token.isNullOrBlank() && token.length >= 16) {
-            "${token.take(9)}••••${token.takeLast(4)}"
+            "••••${token.takeLast(4)}"
         } else {
             ""
         }

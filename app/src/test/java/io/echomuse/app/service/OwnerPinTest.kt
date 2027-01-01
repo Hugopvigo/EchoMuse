@@ -22,13 +22,13 @@ class OwnerPinTest {
     @Test
     fun setVerifyAndClearPin_worksWithPbkdf2() {
         assertFalse(OwnerPin.isSet(ctx))
-        assertEquals(OwnerPin.VerifyResult.OK, OwnerPin.verify(ctx, "0000", nowElapsedMs = 1_000L))
+        assertEquals(OwnerPin.VerifyResult.OK, OwnerPin.verify(ctx, "000000", nowElapsedMs = 1_000L))
 
-        OwnerPin.setPin(ctx, "4829")
+        OwnerPin.setPin(ctx, "482913")
         assertTrue(OwnerPin.isSet(ctx))
-        assertEquals(OwnerPin.VerifyResult.OK, OwnerPin.verify(ctx, "4829", nowElapsedMs = 2_000L))
+        assertEquals(OwnerPin.VerifyResult.OK, OwnerPin.verify(ctx, "482913", nowElapsedMs = 2_000L))
 
-        val wrong = OwnerPin.verify(ctx, "9999", nowElapsedMs = 3_000L)
+        val wrong = OwnerPin.verify(ctx, "999999", nowElapsedMs = 3_000L)
         assertEquals(OwnerPin.VerifyResult.WRONG(30), wrong)
 
         OwnerPin.clearPin(ctx)
@@ -38,7 +38,7 @@ class OwnerPinTest {
 
     @Test
     fun setPin_rejectsInvalidPinFormats() {
-        val badPins = listOf("", "123", "123456789", "12a4", " 1234", "1234 ")
+        val badPins = listOf("", "123", "1234", "12345", "123456789", "12a456", " 123456", "123456 ")
         for (pin in badPins) {
             try {
                 OwnerPin.setPin(ctx, pin)
@@ -54,33 +54,33 @@ class OwnerPinTest {
 
     @Test
     fun verify_exponentialBackoffDoublesAndCapsAtFifteenMinutes() {
-        OwnerPin.setPin(ctx, "1357")
+        OwnerPin.setPin(ctx, "135791")
         val expectedWaits = listOf(30, 60, 120, 240, 480, 900, 900)
         var nowMs = 10_000L
 
         for (expectedSec in expectedWaits) {
-            val res = OwnerPin.verify(ctx, "0000", nowElapsedMs = nowMs)
+            val res = OwnerPin.verify(ctx, "000000", nowElapsedMs = nowMs)
             assertEquals(OwnerPin.VerifyResult.WRONG(expectedSec), res)
 
             // Attempting again mid-lockout returns LOCKED with remaining seconds
-            val midRes = OwnerPin.verify(ctx, "1357", nowElapsedMs = nowMs + 10_000L)
+            val midRes = OwnerPin.verify(ctx, "135791", nowElapsedMs = nowMs + 10_000L)
             assertEquals(OwnerPin.VerifyResult.LOCKED(expectedSec - 10), midRes)
 
             nowMs += expectedSec * 1000L
         }
 
         // After lockout expires, correct PIN succeeds and resets backoff to 30s
-        assertEquals(OwnerPin.VerifyResult.OK, OwnerPin.verify(ctx, "1357", nowElapsedMs = nowMs))
-        assertEquals(OwnerPin.VerifyResult.WRONG(30), OwnerPin.verify(ctx, "9999", nowElapsedMs = nowMs + 1_000L))
+        assertEquals(OwnerPin.VerifyResult.OK, OwnerPin.verify(ctx, "135791", nowElapsedMs = nowMs))
+        assertEquals(OwnerPin.VerifyResult.WRONG(30), OwnerPin.verify(ctx, "999999", nowElapsedMs = nowMs + 1_000L))
     }
 
     @Test
     fun verify_capsRemainingLockoutAtFifteenMinutesIfElapsedClockResets() {
-        OwnerPin.setPin(ctx, "2468")
-        assertEquals(OwnerPin.VerifyResult.WRONG(30), OwnerPin.verify(ctx, "0000", nowElapsedMs = 50_000_000L))
+        OwnerPin.setPin(ctx, "246810")
+        assertEquals(OwnerPin.VerifyResult.WRONG(30), OwnerPin.verify(ctx, "000000", nowElapsedMs = 50_000_000L))
 
         // Simulate device reboot where elapsedRealtime() resets to a small value
-        val res = OwnerPin.verify(ctx, "2468", nowElapsedMs = 5_000L)
+        val res = OwnerPin.verify(ctx, "246810", nowElapsedMs = 5_000L)
         assertEquals(OwnerPin.VerifyResult.LOCKED(900), res)
     }
 

@@ -59,6 +59,7 @@ class EndWordsAndQuickActionsTest {
         // Non-end phrases must not trigger.
         assertFalse(EndWords.matches("Gracias"))
         assertFalse(EndWords.matches("Por favor"))
+        assertFalse(EndWords.matches("Fin"))
         assertFalse(EndWords.matches("¿Qué tal el fin de semana?"))
         assertFalse(EndWords.matches(""))
     }

@@ -18,7 +18,6 @@ object EndWords {
         "cuelga",
         "colgar",
         "termina",
-        "fin",
         "finaliza",
         "bye",
         "byebye",

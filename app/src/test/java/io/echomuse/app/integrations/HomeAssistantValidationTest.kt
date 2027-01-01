@@ -16,16 +16,18 @@ class HomeAssistantValidationTest {
     @Test
     fun validateBaseUrl_acceptsValidHttpAndHttps() {
         assertEquals("http://192.168.1.10:8123", HomeAssistantClient.validateBaseUrl("http://192.168.1.10:8123/"))
+        assertEquals("http://homeassistant.local:8123", HomeAssistantClient.validateBaseUrl("http://homeassistant.local:8123/"))
         assertEquals("https://ha.example.com", HomeAssistantClient.validateBaseUrl("  https://ha.example.com///  "))
         assertEquals("https://ha.example.com/hass", HomeAssistantClient.validateBaseUrl("https://ha.example.com/hass/"))
     }
 
     @Test
-    fun validateBaseUrl_rejectsCredsQueryFragmentAndBadSchemes() {
+    fun validateBaseUrl_rejectsCredsQueryFragmentPublicHttpAndBadSchemes() {
         val badUrls = listOf(
             "",
             "   ",
             "ftp://ha.example.com",
+            "http://ha.example.com:8123",
             "http://user:pass@ha.example.com:8123",
             "https://token@ha.example.com",
             "https://ha.example.com?token=secret",
@@ -35,6 +37,15 @@ class HomeAssistantValidationTest {
         for (url in badUrls) {
             expectIllegalArgument("URL should be rejected: $url") {
                 HomeAssistantClient.validateBaseUrl(url)
+            }
+        }
+    }
+
+    @Test
+    fun validateServiceCall_rejectsDisallowedDomains() {
+        for (domain in listOf("shell_command", "homeassistant", "hassio", "lock", "alarm_control_panel")) {
+            expectIllegalArgument("domain '$domain' must be rejected") {
+                HomeAssistantClient.validateServiceCall(domain, "turn_off", "light.desk", null)
             }
         }
     }
