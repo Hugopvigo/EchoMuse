@@ -112,15 +112,67 @@ class MetersHttpServerTest {
         val badResp = request("GET", server.boundPort, "/api/config", bearer = "000000".takeIf { it != pin } ?: "999999")
         assertEquals(401, badResp.code)
 
-        // Advance past expiry -> PIN expires and HTTP rejects it
+        // Advance past expiry -> PIN expires and server socket closes when metersKey is blank
         fakeNowMs += 15_000L
         assertNull(server.activeCompanionPin(fakeNowMs))
-        val expiredResp = request("GET", server.boundPort, "/api/config", bearer = pin)
-        assertEquals(401, expiredResp.code)
-
-        // Close window stops server when meters key is blank
-        server.closeCompanionWindow()
         assertEquals(-1, server.boundPort)
+    }
+
+    @Test
+    fun metersKey_isScopedToMetersOnlyAndRejectedOnCompanionApi() {
+        val bridge = FakeCompanionBridge(tempFolder.newFolder("photos_scope"))
+        server.setCompanionBridge(bridge)
+        server.start(port = 0, keyProvider = { secretKey })
+
+        // metersKey works on /meters
+        val metersBody = JSONObject().put("title", "OK").put("rows", JSONArray()).toString()
+        assertEquals(204, post(server.boundPort, "/meters", secretKey, metersBody))
+
+        // metersKey is NEVER accepted on /api/*
+        assertEquals(401, request("GET", server.boundPort, "/api/config", bearer = secretKey).code)
+
+        // Opening companion window allows PIN on /api/*, while metersKey is still rejected
+        val pin = server.openCompanionWindow(durationMs = 15_000L, nowElapsedMs = fakeNowMs)
+        assertEquals(200, request("GET", server.boundPort, "/api/config", bearer = pin).code)
+        assertEquals(401, request("GET", server.boundPort, "/api/config", bearer = secretKey).code)
+
+        // PIN expiry rejects /api/* while server stays open for /meters
+        fakeNowMs += 15_000L
+        assertNull(server.activeCompanionPin(fakeNowMs))
+        assertTrue(server.boundPort > 0)
+        assertEquals(401, request("GET", server.boundPort, "/api/config", bearer = pin).code)
+        assertEquals(204, post(server.boundPort, "/meters", secretKey, metersBody))
+    }
+
+    @Test
+    fun companionPin_rateLimitsAndRejectsDnsRebindingHostOrOrigin() {
+        val bridge = FakeCompanionBridge(tempFolder.newFolder("photos_rl"))
+        server.setCompanionBridge(bridge)
+        server.start(port = 0, keyProvider = { "" })
+        val pin = server.openCompanionWindow(durationMs = 60_000L, nowElapsedMs = fakeNowMs)
+        val wrong = if (pin == "000000") "999999" else "000000"
+
+        // DNS rebinding Host or cross-origin Origin -> 403
+        assertEquals(403, rawHttpStatus(server.boundPort, "GET", "/api/config", pin, host = "evil.example.com"))
+        assertEquals(
+            403,
+            rawHttpStatus(server.boundPort, "GET", "/api/config", pin, host = "127.0.0.1", origin = "http://evil.example.com"),
+        )
+
+        // 4 wrong attempts -> 401; 5th triggers 429 rate-limit
+        repeat(MetersHttpServer.MAX_PIN_FAILURES_PER_IP - 1) {
+            assertEquals(401, request("GET", server.boundPort, "/api/config", bearer = wrong).code)
+        }
+        val limited = request("GET", server.boundPort, "/api/config", bearer = wrong)
+        assertEquals(429, limited.code)
+        assertNotNull(limited.headers["retry-after"])
+
+        // Even the real PIN is blocked during backoff
+        assertEquals(429, request("GET", server.boundPort, "/api/config", bearer = pin).code)
+
+        // After backoff expires, valid PIN succeeds
+        fakeNowMs += 10_000L
+        assertEquals(200, request("GET", server.boundPort, "/api/config", bearer = pin).code)
     }
 
     @Test
@@ -145,12 +197,13 @@ class MetersHttpServerTest {
         val bridge = FakeCompanionBridge(tempFolder.newFolder("photos_cfg"))
         server.setCompanionBridge(bridge)
         server.start(port = 0, keyProvider = { secretKey })
+        val pin = server.openCompanionWindow(durationMs = 60_000L, nowElapsedMs = fakeNowMs)
 
         // Unauthenticated -> 401
         assertEquals(401, request("GET", server.boundPort, "/api/config", bearer = null).code)
 
         // Authenticated -> 200 and raw secrets stripped
-        val getResp = request("GET", server.boundPort, "/api/config", bearer = secretKey)
+        val getResp = request("GET", server.boundPort, "/api/config", bearer = pin)
         assertEquals(200, getResp.code)
         val cfg = JSONObject(getResp.bodyText)
         assertFalse(cfg.has("haToken"))
@@ -161,7 +214,7 @@ class MetersHttpServerTest {
 
         // POST update
         val patch = JSONObject().put("clockStyle", "NIXIE").toString()
-        val postResp = request("POST", server.boundPort, "/api/config", bearer = secretKey, body = patch.toByteArray())
+        val postResp = request("POST", server.boundPort, "/api/config", bearer = pin, body = patch.toByteArray())
         assertEquals(200, postResp.code)
         val updated = JSONObject(postResp.bodyText)
         assertEquals("NIXIE", updated.getString("clockStyle"))
@@ -177,13 +230,14 @@ class MetersHttpServerTest {
         val bridge = FakeCompanionBridge(dir)
         server.setCompanionBridge(bridge)
         server.start(port = 0, keyProvider = { secretKey })
+        val pin = server.openCompanionWindow(durationMs = 60_000L, nowElapsedMs = fakeNowMs)
 
         // Raw socket requests so URL normalization does not rewrite `..` before hitting the server.
-        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/../secret.txt", secretKey))
-        assertEquals(400, rawHttpStatus(server.boundPort, "DELETE", "/api/photos/../secret.txt", secretKey))
-        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/..%2Fsecret.txt", secretKey))
-        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/nested/a.jpg", secretKey))
-        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/bad.exe", secretKey))
+        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/../secret.txt", pin))
+        assertEquals(400, rawHttpStatus(server.boundPort, "DELETE", "/api/photos/../secret.txt", pin))
+        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/..%2Fsecret.txt", pin))
+        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/nested/a.jpg", pin))
+        assertEquals(400, rawHttpStatus(server.boundPort, "GET", "/api/photos/bad.exe", pin))
         assertTrue(outside.exists())
     }
 
@@ -193,13 +247,14 @@ class MetersHttpServerTest {
         val bridge = FakeCompanionBridge(dir)
         server.setCompanionBridge(bridge)
         server.start(port = 0, keyProvider = { secretKey })
+        val pin = server.openCompanionWindow(durationMs = 60_000L, nowElapsedMs = fakeNowMs)
 
         // Reject non-image bytes
         val badUpload = request(
             "POST",
             server.boundPort,
             "/api/photos",
-            bearer = secretKey,
+            bearer = pin,
             body = "not-an-image".toByteArray(StandardCharsets.UTF_8),
             contentType = "image/jpeg",
         )
@@ -211,7 +266,7 @@ class MetersHttpServerTest {
             "POST",
             server.boundPort,
             "/api/photos",
-            bearer = secretKey,
+            bearer = pin,
             body = jpegBytes,
             contentType = "image/jpeg",
         )
@@ -222,24 +277,24 @@ class MetersHttpServerTest {
         assertEquals(jpegBytes.size, created.getInt("size"))
 
         // List photos
-        val listResp = request("GET", server.boundPort, "/api/photos", bearer = secretKey)
+        val listResp = request("GET", server.boundPort, "/api/photos", bearer = pin)
         assertEquals(200, listResp.code)
         val list = JSONArray(listResp.bodyText)
         assertEquals(1, list.length())
         assertEquals(name, list.getJSONObject(0).getString("name"))
 
         // Download photo
-        val getResp = request("GET", server.boundPort, "/api/photos/$name", bearer = secretKey)
+        val getResp = request("GET", server.boundPort, "/api/photos/$name", bearer = pin)
         assertEquals(200, getResp.code)
         assertEquals("image/jpeg", getResp.headers["content-type"])
         assertArrayEquals(jpegBytes, getResp.bodyBytes)
 
         // Delete photo
-        val delResp = request("DELETE", server.boundPort, "/api/photos/$name", bearer = secretKey)
+        val delResp = request("DELETE", server.boundPort, "/api/photos/$name", bearer = pin)
         assertEquals(204, delResp.code)
 
         // Verify empty after delete
-        val afterDel = request("GET", server.boundPort, "/api/photos", bearer = secretKey)
+        val afterDel = request("GET", server.boundPort, "/api/photos", bearer = pin)
         assertEquals(200, afterDel.code)
         assertEquals(0, JSONArray(afterDel.bodyText).length())
     }
@@ -249,20 +304,21 @@ class MetersHttpServerTest {
         val bridge = FakeCompanionBridge(tempFolder.newFolder("photos_misc"))
         server.setCompanionBridge(bridge)
         server.start(port = 0, keyProvider = { secretKey })
+        val pin = server.openCompanionWindow(durationMs = 60_000L, nowElapsedMs = fakeNowMs)
 
-        val haResp = request("GET", server.boundPort, "/api/ha/discover", bearer = secretKey)
+        val haResp = request("GET", server.boundPort, "/api/ha/discover", bearer = pin)
         assertEquals(200, haResp.code)
         assertEquals("light.desk", JSONArray(haResp.bodyText).getJSONObject(0).getString("entity_id"))
 
-        val weatherResp = request("GET", server.boundPort, "/api/weather/search?q=Vigo", bearer = secretKey)
+        val weatherResp = request("GET", server.boundPort, "/api/weather/search?q=Vigo", bearer = pin)
         assertEquals(200, weatherResp.code)
         assertEquals("Vigo", JSONArray(weatherResp.bodyText).getJSONObject(0).getString("name"))
 
-        val radioResp = request("GET", server.boundPort, "/api/radio/search?q=jazz", bearer = secretKey)
+        val radioResp = request("GET", server.boundPort, "/api/radio/search?q=jazz", bearer = pin)
         assertEquals(200, radioResp.code)
         assertEquals("Jazz FM", JSONArray(radioResp.bodyText).getJSONObject(0).getString("name"))
 
-        val expResp = request("GET", server.boundPort, "/api/backup", bearer = secretKey)
+        val expResp = request("GET", server.boundPort, "/api/backup", bearer = pin)
         assertEquals(200, expResp.code)
         assertTrue(JSONObject(expResp.bodyText).getBoolean("backup"))
 
@@ -270,7 +326,7 @@ class MetersHttpServerTest {
             "POST",
             server.boundPort,
             "/api/backup",
-            bearer = secretKey,
+            bearer = pin,
             body = JSONObject().put("version", 2).toString().toByteArray(StandardCharsets.UTF_8),
         )
         assertEquals(200, impResp.code)
@@ -323,10 +379,18 @@ class MetersHttpServerTest {
         }
     }
 
-    private fun rawHttpStatus(port: Int, method: String, rawPath: String, bearer: String): Int {
+    private fun rawHttpStatus(
+        port: Int,
+        method: String,
+        rawPath: String,
+        bearer: String,
+        host: String = "127.0.0.1",
+        origin: String? = null,
+    ): Int {
         Socket("127.0.0.1", port).use { sock ->
             sock.soTimeout = 3_000
-            val req = "$method $rawPath HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer $bearer\r\nConnection: close\r\n\r\n"
+            val originLine = if (origin != null) "Origin: $origin\r\n" else ""
+            val req = "$method $rawPath HTTP/1.1\r\nHost: $host\r\n${originLine}Authorization: Bearer $bearer\r\nConnection: close\r\n\r\n"
             sock.getOutputStream().write(req.toByteArray(StandardCharsets.ISO_8859_1))
             sock.getOutputStream().flush()
             val out = ByteArrayOutputStream()

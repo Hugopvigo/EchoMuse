@@ -15,15 +15,19 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class MetersHttpServer(
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
@@ -53,9 +57,16 @@ class MetersHttpServer(
         private const val MAX_PHOTO_SERVE_BYTES = 2 * 1024 * 1024
         private const val MAX_ROWS = 4
         private const val SOCKET_TIMEOUT_MS = 10_000
+        private const val ACCEPT_POLL_MS = 2_000
+        private const val MAX_CONCURRENT_PER_IP = 4
+        internal const val MAX_PIN_FAILURES_PER_IP = 5
+        internal const val MAX_GLOBAL_PIN_FAILURES = 10
+        private const val PIN_BASE_BACKOFF_MS = 5_000L
+        private const val PIN_MAX_BACKOFF_MS = 15L * 60_000L
         private const val CSP_HEADER =
             "default-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'"
         private val PHOTO_NAME_REGEX = Regex("^[a-zA-Z0-9_-]{1,48}\\.(jpg|jpeg|webp|png)$")
+        private val IPV4_LITERAL_REGEX = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
     }
 
     private val _boardFlow = MutableStateFlow<JSONObject?>(null)
@@ -76,6 +87,10 @@ class MetersHttpServer(
 
     private var companionPin: String? = null
     private var companionPinExpiryElapsedMs: Long = 0L
+    private var globalPinFailures: Int = 0
+    private data class IpAuthState(var failures: Int = 0, var lockedUntilMs: Long = 0L)
+    private val ipAuthFailures = HashMap<String, IpAuthState>()
+    private val activePerIp = ConcurrentHashMap<String, AtomicInteger>()
 
     val boundPort: Int
         get() = serverSocket?.localPort ?: -1
@@ -100,6 +115,8 @@ class MetersHttpServer(
         synchronized(pinLock) {
             companionPin = pin
             companionPinExpiryElapsedMs = nowElapsedMs + durationMs
+            globalPinFailures = 0
+            ipAuthFailures.clear()
         }
         synchronized(lock) {
             if (!running || serverSocket == null || serverSocket?.isClosed == true) {
@@ -109,20 +126,36 @@ class MetersHttpServer(
         return pin
     }
 
-    fun activeCompanionPin(nowElapsedMs: Long = clock()): String? = synchronized(pinLock) {
-        val pin = companionPin ?: return null
-        if (nowElapsedMs >= companionPinExpiryElapsedMs) {
-            companionPin = null
-            companionPinExpiryElapsedMs = 0L
-            return null
+    fun activeCompanionPin(nowElapsedMs: Long = clock()): String? {
+        var expiredNow = false
+        val pin = synchronized(pinLock) {
+            val current = companionPin ?: return@synchronized null
+            if (nowElapsedMs >= companionPinExpiryElapsedMs) {
+                companionPin = null
+                companionPinExpiryElapsedMs = 0L
+                globalPinFailures = 0
+                ipAuthFailures.clear()
+                expiredNow = true
+                return@synchronized null
+            }
+            current
         }
-        pin
+        if (expiredNow) {
+            synchronized(lock) {
+                if (configuredKeyProvider().isBlank()) {
+                    stopLocked()
+                }
+            }
+        }
+        return pin
     }
 
     fun closeCompanionWindow() {
         synchronized(pinLock) {
             companionPin = null
             companionPinExpiryElapsedMs = 0L
+            globalPinFailures = 0
+            ipAuthFailures.clear()
         }
         synchronized(lock) {
             if (configuredKeyProvider().isBlank()) {
@@ -135,6 +168,8 @@ class MetersHttpServer(
         synchronized(pinLock) {
             companionPin = null
             companionPinExpiryElapsedMs = 0L
+            globalPinFailures = 0
+            ipAuthFailures.clear()
         }
         stopLocked()
     }
@@ -146,6 +181,7 @@ class MetersHttpServer(
     private fun bindAndStartLocked(port: Int, keyProvider: () -> String) {
         val socket = ServerSocket()
         socket.reuseAddress = true
+        socket.soTimeout = ACCEPT_POLL_MS
         socket.bind(InetSocketAddress(port))
         serverSocket = socket
         running = true
@@ -188,28 +224,57 @@ class MetersHttpServer(
         while (running && !server.isClosed) {
             val client = try {
                 server.accept()
+            } catch (_: SocketTimeoutException) {
+                // Periodically reap expired companion windows and close socket when idle.
+                if (activeCompanionPin() == null && keyProvider().isBlank()) {
+                    synchronized(lock) {
+                        if (serverSocket === server && activeCompanionPin() == null && keyProvider().isBlank()) {
+                            running = false
+                            serverSocket = null
+                            runCatching { server.close() }
+                        }
+                    }
+                    break
+                }
+                continue
             } catch (_: IOException) {
                 if (!running) break
+                continue
+            }
+            val remoteIp = client.inetAddress?.hostAddress ?: "unknown"
+            val counter = activePerIp.computeIfAbsent(remoteIp) { AtomicInteger(0) }
+            if (counter.incrementAndGet() > MAX_CONCURRENT_PER_IP) {
+                counter.decrementAndGet()
+                runCatching {
+                    writeResponse(client.getOutputStream(), 429, "Too Many Requests")
+                    client.close()
+                }
                 continue
             }
             try {
                 pool.execute {
                     try {
                         client.soTimeout = SOCKET_TIMEOUT_MS
-                        handleClient(client, keyProvider)
+                        handleClient(client, remoteIp, keyProvider)
                     } catch (_: Exception) {
                         // Ignore malformed/aborted client connections.
                     } finally {
+                        if (counter.decrementAndGet() <= 0) {
+                            activePerIp.remove(remoteIp, counter)
+                        }
                         runCatching { client.close() }
                     }
                 }
             } catch (_: RejectedExecutionException) {
+                if (counter.decrementAndGet() <= 0) {
+                    activePerIp.remove(remoteIp, counter)
+                }
                 runCatching { client.close() }
             }
         }
     }
 
-    private fun handleClient(client: Socket, keyProvider: () -> String) {
+    private fun handleClient(client: Socket, remoteIp: String, keyProvider: () -> String) {
         val input = BufferedInputStream(client.getInputStream())
         val output = client.getOutputStream()
 
@@ -227,6 +292,12 @@ class MetersHttpServer(
 
         val headers = readHeaders(input, requestLine.length) ?: run {
             writeResponse(output, 400, "Bad Request")
+            return
+        }
+
+        if (!isAllowedHostAndOrigin(headers["host"], headers["origin"])) {
+            drainPending(input, headers["content-length"]?.toIntOrNull())
+            writeResponse(output, 403, "Forbidden")
             return
         }
 
@@ -263,12 +334,24 @@ class MetersHttpServer(
             return
         }
 
-        val expectedKey = keyProvider().trim()
-        val activePin = activeCompanionPin()
-        if (!isAuthorized(headers["authorization"], expectedKey, activePin)) {
-            drainPending(input, headers["content-length"]?.toIntOrNull())
-            writeJsonResponse(output, 401, "Unauthorized", JSONObject().put("error", "unauthorized").toString())
-            return
+        when (val auth = checkCompanionPinAuth(remoteIp, headers["authorization"])) {
+            is CompanionAuthResult.Ok -> Unit
+            is CompanionAuthResult.RateLimited -> {
+                drainPending(input, headers["content-length"]?.toIntOrNull())
+                writeJsonResponse(
+                    output,
+                    429,
+                    "Too Many Requests",
+                    JSONObject().put("error", "rate_limited").put("retry_after", auth.retryAfterSec).toString(),
+                    extraHeaders = "Retry-After: ${auth.retryAfterSec}\r\n",
+                )
+                return
+            }
+            is CompanionAuthResult.Unauthorized -> {
+                drainPending(input, headers["content-length"]?.toIntOrNull())
+                writeJsonResponse(output, 401, "Unauthorized", JSONObject().put("error", "unauthorized").toString())
+                return
+            }
         }
 
         try {
@@ -285,6 +368,13 @@ class MetersHttpServer(
                     writeResponse(output, 404, "Not Found")
                 }
             }
+        } catch (e: SecurityException) {
+            writeJsonResponse(
+                output,
+                403,
+                "Forbidden",
+                JSONObject().put("error", e.message ?: "forbidden").toString(),
+            )
         } catch (_: IllegalArgumentException) {
             writeJsonResponse(output, 400, "Bad Request", JSONObject().put("error", "bad_request").toString())
         } catch (_: JSONException) {
@@ -309,8 +399,7 @@ class MetersHttpServer(
         }
 
         val expectedKey = keyProvider().trim()
-        val activePin = activeCompanionPin()
-        if (!isAuthorized(headers["authorization"], expectedKey, activePin)) {
+        if (!matchesBearerSecret(headers["authorization"], expectedKey)) {
             drainPending(input, headers["content-length"]?.toIntOrNull())
             writeResponse(output, 403, "Forbidden")
             return
@@ -833,18 +922,88 @@ class MetersHttpServer(
             .put("updated_at", System.currentTimeMillis() / 1000L)
     }
 
-    private fun isAuthorized(authHeader: String?, expectedKey: String, activePin: String?): Boolean {
-        if (authHeader == null) return false
+    private sealed class CompanionAuthResult {
+        data object Ok : CompanionAuthResult()
+        data object Unauthorized : CompanionAuthResult()
+        data class RateLimited(val retryAfterSec: Int) : CompanionAuthResult()
+    }
+
+    private fun checkCompanionPinAuth(remoteIp: String, authHeader: String?): CompanionAuthResult {
+        val now = clock()
+        val activePin = activeCompanionPin(now) ?: return CompanionAuthResult.Unauthorized
+        synchronized(pinLock) {
+            val state = ipAuthFailures[remoteIp]
+            if (state != null && state.lockedUntilMs > now) {
+                val retrySec = (((state.lockedUntilMs - now) + 999L) / 1000L).toInt().coerceAtLeast(1)
+                return CompanionAuthResult.RateLimited(retrySec)
+            }
+            if (matchesBearerSecret(authHeader, activePin)) {
+                ipAuthFailures.remove(remoteIp)
+                globalPinFailures = 0
+                return CompanionAuthResult.Ok
+            }
+            val next = state ?: IpAuthState().also {
+                if (ipAuthFailures.size >= 64) ipAuthFailures.clear()
+                ipAuthFailures[remoteIp] = it
+            }
+            next.failures += 1
+            globalPinFailures += 1
+            if (globalPinFailures >= MAX_GLOBAL_PIN_FAILURES) {
+                companionPin = null
+                companionPinExpiryElapsedMs = 0L
+                globalPinFailures = 0
+                ipAuthFailures.clear()
+                return CompanionAuthResult.Unauthorized
+            }
+            if (next.failures >= MAX_PIN_FAILURES_PER_IP) {
+                val exp = (next.failures - MAX_PIN_FAILURES_PER_IP).coerceIn(0, 8)
+                val backoffMs = (PIN_BASE_BACKOFF_MS * (1L shl exp)).coerceAtMost(PIN_MAX_BACKOFF_MS)
+                next.lockedUntilMs = now + backoffMs
+                val retrySec = ((backoffMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+                return CompanionAuthResult.RateLimited(retrySec)
+            }
+            return CompanionAuthResult.Unauthorized
+        }
+    }
+
+    private fun matchesBearerSecret(authHeader: String?, expectedSecret: String): Boolean {
+        if (authHeader == null || expectedSecret.isEmpty()) return false
         val prefix = "Bearer "
         if (!authHeader.startsWith(prefix, ignoreCase = true)) return false
         val provided = authHeader.substring(prefix.length).trim()
         if (provided.isEmpty()) return false
-        val providedBytes = provided.toByteArray(StandardCharsets.UTF_8)
-        val keyMatch = expectedKey.isNotEmpty() &&
-            MessageDigest.isEqual(providedBytes, expectedKey.toByteArray(StandardCharsets.UTF_8))
-        val pinMatch = !activePin.isNullOrEmpty() &&
-            MessageDigest.isEqual(providedBytes, activePin.toByteArray(StandardCharsets.UTF_8))
-        return keyMatch || pinMatch
+        return MessageDigest.isEqual(
+            provided.toByteArray(StandardCharsets.UTF_8),
+            expectedSecret.toByteArray(StandardCharsets.UTF_8),
+        )
+    }
+
+    private fun isAllowedHostAndOrigin(hostHeader: String?, originHeader: String?): Boolean {
+        val rawHost = hostHeader?.trim()?.lowercase(Locale.US) ?: return true
+        val hostOnly = extractHostName(rawHost) ?: return false
+        val hostAllowed = hostOnly == "localhost" ||
+            hostOnly.endsWith(".local") ||
+            IPV4_LITERAL_REGEX.matches(hostOnly) ||
+            hostOnly.contains(':')
+        if (!hostAllowed) return false
+
+        if (!originHeader.isNullOrBlank()) {
+            val originUri = runCatching { URI(originHeader.trim()) }.getOrNull() ?: return false
+            val originHost = originUri.host?.lowercase(Locale.US)?.trim('[', ']') ?: return false
+            if (originHost != hostOnly) return false
+        }
+        return true
+    }
+
+    private fun extractHostName(hostHeader: String): String? {
+        if (hostHeader.isEmpty()) return null
+        if (hostHeader.startsWith("[")) {
+            val end = hostHeader.indexOf(']')
+            if (end <= 1) return null
+            return hostHeader.substring(1, end)
+        }
+        val colon = hostHeader.indexOf(':')
+        return (if (colon >= 0) hostHeader.substring(0, colon) else hostHeader).ifEmpty { null }
     }
 
     private fun readLineCapped(input: BufferedInputStream, maxLen: Int): String? {

@@ -568,7 +568,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
 
             override fun updateConfigJson(body: JSONObject): JSONObject {
                 val cur = IntegrationSettings.load(ctx)
-                val updated = mergeConfigJson(cur, body, allowSecrets = true)
+                val updated = mergeConfigJson(cur, body, allowSecrets = true, ctx = ctx)
                 applyConfigChanges(ctx, updated)
                 return configToSafeJson(IntegrationSettings.load(ctx))
             }
@@ -680,9 +680,32 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         .put("standbyMiniPlayerEnabled", cfg.standbyMiniPlayerEnabled)
         .put("dynamicBackgroundEnabled", cfg.dynamicBackgroundEnabled)
 
-    private fun mergeConfigJson(cur: EchoMuseConfig, body: JSONObject, allowSecrets: Boolean): EchoMuseConfig {
-        fun optStr(key: String, fallback: String): String =
-            if (body.has(key) && !body.isNull(key)) body.optString(key, fallback).trim() else fallback
+    private fun normalizedOrigin(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        return runCatching {
+            val uri = java.net.URI(trimmed)
+            val scheme = (uri.scheme ?: "").lowercase(java.util.Locale.US)
+            val host = (uri.host ?: "").lowercase(java.util.Locale.US)
+            val port = when {
+                uri.port > 0 -> uri.port
+                scheme == "https" -> 443
+                scheme == "http" -> 80
+                else -> -1
+            }
+            if (scheme.isEmpty() || host.isEmpty()) trimmed.lowercase(java.util.Locale.US)
+            else "$scheme://$host:$port"
+        }.getOrElse { trimmed.lowercase(java.util.Locale.US) }
+    }
+
+    private fun mergeConfigJson(
+        cur: EchoMuseConfig,
+        body: JSONObject,
+        allowSecrets: Boolean,
+        ctx: Context? = null,
+    ): EchoMuseConfig {
+        fun optStr(key: String, fallback: String, maxLen: Int = 256): String =
+            if (body.has(key) && !body.isNull(key)) body.optString(key, fallback).trim().take(maxLen) else fallback
 
         fun optBool(key: String, fallback: Boolean): Boolean =
             if (body.has(key) && !body.isNull(key)) body.optBoolean(key, fallback) else fallback
@@ -696,34 +719,57 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             return if (v.isFinite()) v else fallback
         }
 
-        fun optStrList(key: String, fallback: List<String>): List<String> {
+        fun optStrList(key: String, fallback: List<String>, maxItems: Int = 64, maxItemLen: Int = 128): List<String> {
             if (!body.has(key) || body.isNull(key)) return fallback
             val raw = body.opt(key)
             return when (raw) {
                 is JSONArray -> buildList {
                     for (i in 0 until raw.length()) {
-                        val s = raw.optString(i, "").trim()
+                        val s = raw.optString(i, "").trim().take(maxItemLen)
                         if (s.isNotEmpty()) add(s)
                     }
-                }.distinct()
-                is String -> raw.split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                }.distinct().take(maxItems)
+                is String -> raw.split(',', '\n', ';')
+                    .map { it.trim().take(maxItemLen) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(maxItems)
                 else -> fallback
             }
         }
 
-        val newHaToken = if (allowSecrets && body.has("haToken") && !body.isNull("haToken")) {
-            body.optString("haToken", "").trim().ifEmpty { cur.haToken }
+        val newHaUrl = optStr("haUrl", cur.haUrl, maxLen = 512)
+        val haOriginChanged = normalizedOrigin(newHaUrl) != normalizedOrigin(cur.haUrl)
+        val suppliedHaToken = if (allowSecrets && body.has("haToken") && !body.isNull("haToken")) {
+            body.optString("haToken", "").trim().take(1024)
         } else {
-            cur.haToken
+            ""
         }
-        val newMetersKey = if (allowSecrets && body.has("metersKey") && !body.isNull("metersKey")) {
-            body.optString("metersKey", "").trim().ifEmpty { cur.metersKey }
+        val suppliedMetersKey = if (allowSecrets && body.has("metersKey") && !body.isNull("metersKey")) {
+            body.optString("metersKey", "").trim().take(256)
         } else {
-            cur.metersKey
+            ""
         }
 
+        // If OwnerPin is configured, require it before changing sensitive credentials or endpoints.
+        val touchesCredentials = haOriginChanged || suppliedHaToken.isNotEmpty() || suppliedMetersKey.isNotEmpty()
+        if (touchesCredentials && ctx != null && OwnerPin.isSet(ctx)) {
+            val suppliedPin = body.optString("ownerPin", "").trim()
+            if (suppliedPin.isEmpty() || OwnerPin.verify(ctx, suppliedPin) !is OwnerPin.VerifyResult.OK) {
+                throw SecurityException("owner_pin_required")
+            }
+        }
+
+        // Never carry over an existing HA token to a different HA origin (prevents token exfiltration).
+        val newHaToken = when {
+            suppliedHaToken.isNotEmpty() -> suppliedHaToken
+            haOriginChanged -> ""
+            else -> cur.haToken
+        }
+        val newMetersKey = if (suppliedMetersKey.isNotEmpty()) suppliedMetersKey else cur.metersKey
+
         return cur.copy(
-            haUrl = optStr("haUrl", cur.haUrl),
+            haUrl = newHaUrl,
             haToken = newHaToken,
             haActionsEnabled = optBool("haActionsEnabled", cur.haActionsEnabled),
             haEventsEnabled = optBool("haEventsEnabled", cur.haEventsEnabled),
@@ -734,25 +780,25 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             forwardEventsToMuse = optBool("forwardEventsToMuse", cur.forwardEventsToMuse),
             allowMuseCalls = optBool("allowMuseCalls", cur.allowMuseCalls),
             metersKey = newMetersKey,
-            micGainDb = optIntVal("micGainDb", cur.micGainDb),
+            micGainDb = optIntVal("micGainDb", cur.micGainDb).coerceIn(-1, 24),
             autoNightLight = optBool("autoNightLight", cur.autoNightLight),
-            clockStyle = optStr("clockStyle", cur.clockStyle),
-            clockSkin = optStr("clockSkin", cur.clockSkin),
+            clockStyle = optStr("clockStyle", cur.clockStyle, maxLen = 64),
+            clockSkin = optStr("clockSkin", cur.clockSkin, maxLen = 64),
             kioskLauncherEnabled = optBool("kioskLauncherEnabled", cur.kioskLauncherEnabled),
-            appLanguage = optStr("appLanguage", cur.appLanguage),
+            appLanguage = optStr("appLanguage", cur.appLanguage, maxLen = 16),
             morningBriefingEnabled = optBool("morningBriefingEnabled", cur.morningBriefingEnabled),
-            weatherLat = optDoubleVal("weatherLat", cur.weatherLat),
-            weatherLon = optDoubleVal("weatherLon", cur.weatherLon),
-            weatherCityName = optStr("weatherCityName", cur.weatherCityName),
+            weatherLat = optDoubleVal("weatherLat", cur.weatherLat).coerceIn(-90.0, 90.0),
+            weatherLon = optDoubleVal("weatherLon", cur.weatherLon).coerceIn(-180.0, 180.0),
+            weatherCityName = optStr("weatherCityName", cur.weatherCityName, maxLen = 120),
             weatherUseHaLocation = optBool("weatherUseHaLocation", cur.weatherUseHaLocation),
             enabledClockStyles = optStrList("enabledClockStyles", cur.enabledClockStyles),
             tapAnywhereToTalk = optBool("tapAnywhereToTalk", cur.tapAnywhereToTalk),
             analogSweepSeconds = optBool("analogSweepSeconds", cur.analogSweepSeconds),
             quickActionsEnabled = optBool("quickActionsEnabled", cur.quickActionsEnabled),
-            customRadioStationsJson = optStr("customRadioStationsJson", cur.customRadioStationsJson),
+            customRadioStationsJson = optStr("customRadioStationsJson", cur.customRadioStationsJson, maxLen = 16_384),
             phoneGateEnabled = optBool("phoneGateEnabled", cur.phoneGateEnabled),
-            phoneGateAddress = optStr("phoneGateAddress", cur.phoneGateAddress),
-            phoneGateName = optStr("phoneGateName", cur.phoneGateName),
+            phoneGateAddress = optStr("phoneGateAddress", cur.phoneGateAddress, maxLen = 64),
+            phoneGateName = optStr("phoneGateName", cur.phoneGateName, maxLen = 120),
             callSilencePreset = optIntVal("callSilencePreset", cur.callSilencePreset).coerceIn(0, 2),
             callLimitMinutes = optIntVal("callLimitMinutes", cur.callLimitMinutes).coerceIn(1, 60),
             callFullAvatarMode = optBool("callFullAvatarMode", cur.callFullAvatarMode),
