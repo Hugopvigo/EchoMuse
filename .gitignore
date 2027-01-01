@@ -17,3 +17,7 @@ keystore/
 *.jks
 *.keystore
 
+# Local review / internal docs (not pushed to GitHub)
+/docs/revision-*.md
+
+
