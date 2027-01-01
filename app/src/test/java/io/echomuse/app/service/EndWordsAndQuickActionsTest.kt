@@ -149,9 +149,9 @@ class EndWordsAndQuickActionsTest {
         val storeFile = File(tmp.root, QuickActions.FILE_NAME)
         val qa = QuickActions(storeFile)
 
-        // Add via Muse command quick.add
+        // Add via Muse command quick.add (only allowlisted safe local commands)
         val stepsJson = JSONArray()
-            .put(JSONObject().put("command", "home.call").put("params", JSONObject().put("domain", "light")))
+            .put(JSONObject().put("command", "audio.set_volume").put("params", JSONObject().put("percent", 30)))
             .put(JSONObject().put("command", "radio.stop"))
         val addRes = qa.executeCommand(
             "quick.add",
@@ -168,7 +168,7 @@ class EndWordsAndQuickActionsTest {
         val custom = matched as QuickActionMatch.Custom
         assertEquals("Buenas noches", custom.phrase)
         assertEquals(2, custom.steps.size)
-        assertEquals("home.call", custom.steps[0].command)
+        assertEquals("audio.set_volume", custom.steps[0].command)
         assertEquals("radio.stop", custom.steps[1].command)
 
         // List via Muse command quick.list
@@ -180,5 +180,45 @@ class EndWordsAndQuickActionsTest {
         assertTrue(rmRes.getBoolean("removed"))
         assertTrue(reloaded.list().isEmpty())
         assertNull(reloaded.match("buenas noches"))
+    }
+
+    @Test
+    fun quickActionsRejectsDisallowedCommandsAndClearsOnUnpair() {
+        val storeFile = File(tmp.root, QuickActions.FILE_NAME)
+        val qa = QuickActions(storeFile)
+
+        // Disallowed command (e.g. home.call) is rejected via Muse command
+        val forbiddenSteps = JSONArray()
+            .put(JSONObject().put("command", "home.call").put("params", JSONObject().put("domain", "lock")))
+        val ex = runCatching {
+            qa.executeCommand(
+                "quick.add",
+                JSONObject().put("phrase", "Abre la puerta").put("steps", forbiddenSteps),
+            )
+        }.exceptionOrNull()
+        assertTrue(ex is io.github.muserooms.muse.protocol.CommandFailure)
+        assertEquals("forbidden_command", (ex as io.github.muserooms.muse.protocol.CommandFailure).code)
+        assertTrue(qa.list().isEmpty())
+
+        // Disallowed commands tampered on disk are filtered out on load
+        storeFile.writeText(
+            JSONObject().put(
+                "actions",
+                JSONArray().put(
+                    JSONObject()
+                        .put("phrase", "Tampered")
+                        .put("steps", forbiddenSteps),
+                ),
+            ).toString(),
+        )
+        val reloaded = QuickActions(storeFile)
+        assertTrue(reloaded.list().isEmpty())
+
+        // Valid action is cleared on clear()
+        reloaded.add("Noche", listOf(QuickStep("radio.stop")))
+        assertEquals(1, reloaded.list().size)
+        reloaded.clear()
+        assertTrue(reloaded.list().isEmpty())
+        assertFalse(storeFile.exists())
     }
 }

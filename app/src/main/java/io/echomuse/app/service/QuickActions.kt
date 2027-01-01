@@ -8,6 +8,10 @@ import io.github.muserooms.muse.protocol.Parameter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.Normalizer
 import java.util.Locale
 
@@ -57,10 +61,22 @@ class QuickActions(private val file: File) {
         val key = normalizePhrase(trimmed)
         require(key.isNotEmpty()) { "phrase must not be blank" }
         require(steps.isNotEmpty()) { "steps must not be empty" }
+        require(steps.size <= MAX_STEPS_PER_ACTION) { "too many steps (max $MAX_STEPS_PER_ACTION)" }
         require(steps.all { it.command.isNotBlank() }) { "every step must have a non-blank command" }
+        val disallowed = steps.firstOrNull { !isAllowedStepCommand(it.command) }
+        require(disallowed == null) { "command not allowed in quick action: ${disallowed?.command}" }
+        if (key !in entries && entries.size >= MAX_ACTIONS) {
+            throw IllegalStateException("maximum of $MAX_ACTIONS custom quick actions reached")
+        }
         val entry = CustomQuickAction(trimmed, steps.toList())
+        val previous = entries[key]
         entries[key] = entry
-        saveToDisk()
+        try {
+            saveToDisk()
+        } catch (e: IOException) {
+            if (previous != null) entries[key] = previous else entries.remove(key)
+            throw e
+        }
         return entry
     }
 
@@ -68,9 +84,23 @@ class QuickActions(private val file: File) {
     fun remove(phrase: String): Boolean {
         val key = normalizePhrase(phrase)
         if (key.isEmpty()) return false
-        val removed = entries.remove(key) != null
-        if (removed) saveToDisk()
-        return removed
+        val previous = entries.remove(key) ?: return false
+        try {
+            saveToDisk()
+        } catch (e: IOException) {
+            entries[key] = previous
+            throw e
+        }
+        return true
+    }
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+        runCatching {
+            if (file.exists()) file.delete()
+            File(file.parentFile, "${file.name}.tmp").delete()
+        }
     }
 
     @Synchronized
@@ -137,7 +167,22 @@ class QuickActions(private val file: File) {
             if (phrase.isEmpty() || steps.isEmpty()) {
                 throw CommandFailure("invalid_params", "phrase and non-empty steps are required")
             }
-            val saved = add(phrase, steps)
+            val disallowed = steps.firstOrNull { !isAllowedStepCommand(it.command) }
+            if (disallowed != null) {
+                throw CommandFailure(
+                    "forbidden_command",
+                    "command '${disallowed.command}' is not allowed in local quick actions",
+                )
+            }
+            val saved = try {
+                add(phrase, steps)
+            } catch (e: IllegalArgumentException) {
+                throw CommandFailure("invalid_params", e.message ?: "invalid quick action")
+            } catch (e: IllegalStateException) {
+                throw CommandFailure("limit_reached", e.message ?: "quick action limit reached")
+            } catch (_: IOException) {
+                throw CommandFailure("storage_error", "failed to save quick action")
+            }
             JSONObject()
                 .put("added", true)
                 .put("phrase", saved.phrase)
@@ -155,7 +200,11 @@ class QuickActions(private val file: File) {
             if (phrase.isEmpty()) {
                 throw CommandFailure("invalid_params", "phrase is required")
             }
-            val removed = remove(phrase)
+            val removed = try {
+                remove(phrase)
+            } catch (_: IOException) {
+                throw CommandFailure("storage_error", "failed to update quick actions")
+            }
             JSONObject()
                 .put("removed", removed)
                 .put("phrase", phrase)
@@ -214,6 +263,7 @@ class QuickActions(private val file: File) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val phrase = obj.optString("phrase", "").trim()
                 val steps = parseSteps(obj.optJSONArray("steps"))
+                    .filter { isAllowedStepCommand(it.command) }
                 val key = normalizePhrase(phrase)
                 if (key.isNotEmpty() && steps.isNotEmpty()) {
                     entries[key] = CustomQuickAction(phrase, steps)
@@ -224,20 +274,34 @@ class QuickActions(private val file: File) {
     }
 
     private fun saveToDisk() {
+        val parent = file.parentFile
+        if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.exists()) {
+            throw IOException("failed to create directory ${parent.absolutePath}")
+        }
+        val arr = JSONArray()
+        for (action in entries.values) {
+            arr.put(actionToJson(action))
+        }
+        val payload = JSONObject().put("actions", arr).toString(2).toByteArray(Charsets.UTF_8)
+        val tmp = File(parent, "${file.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(payload)
+            out.flush()
+            out.fd.sync()
+        }
         try {
-            file.parentFile?.mkdirs()
-            val arr = JSONArray()
-            for (action in entries.values) {
-                arr.put(actionToJson(action))
-            }
-            val payload = JSONObject().put("actions", arr).toString(2)
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(payload)
-            if (!tmp.renameTo(file)) {
-                file.writeText(payload)
-                tmp.delete()
-            }
+            Files.move(
+                tmp.toPath(),
+                file.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
         } catch (_: Throwable) {
+            Files.move(
+                tmp.toPath(),
+                file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
         }
     }
 
@@ -283,6 +347,33 @@ class QuickActions(private val file: File) {
 
     companion object {
         const val FILE_NAME = "quick-actions.json"
+        const val MAX_ACTIONS = 50
+        const val MAX_STEPS_PER_ACTION = 5
+
+        /**
+         * Commands allowed in voice-triggered custom quick actions.
+         * Sensitive commands (Home Assistant actions, automations, call requests, chat/quick management)
+         * are excluded because anyone near the device can trigger a quick phrase without authentication.
+         */
+        val ALLOWED_STEP_COMMANDS: Set<String> = setOf(
+            "audio.set_volume",
+            "display.set_brightness",
+            "display.card",
+            "media.play",
+            "media.pause",
+            "media.next",
+            "media.previous",
+            "radio.play",
+            "radio.stop",
+            "focus.start",
+            "focus.stop",
+            "screen.show",
+            "screen.clear",
+            "alarm.stop",
+            "timer.set",
+        )
+
+        fun isAllowedStepCommand(command: String): Boolean = command.trim() in ALLOWED_STEP_COMMANDS
 
         private val QUESTION_PREFIXES = listOf(
             "que",

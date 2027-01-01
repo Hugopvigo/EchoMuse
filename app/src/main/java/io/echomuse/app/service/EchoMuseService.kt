@@ -820,16 +820,16 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             is QuickActionMatch.Media -> {
                 when (match.action) {
                     QuickMediaAction.PLAY -> if (!bluetoothMusic.play()) {
-                        runCatching { executeDeviceCommand("media.play", JSONObject()) }
+                        runCatching { executeDeviceCommand("media.play", JSONObject(), allowLocal = true) }
                     }
                     QuickMediaAction.PAUSE -> if (!bluetoothMusic.pause()) {
-                        runCatching { executeDeviceCommand("media.pause", JSONObject()) }
+                        runCatching { executeDeviceCommand("media.pause", JSONObject(), allowLocal = true) }
                     }
                     QuickMediaAction.NEXT -> if (!bluetoothMusic.next()) {
-                        runCatching { executeDeviceCommand("media.next", JSONObject()) }
+                        runCatching { executeDeviceCommand("media.next", JSONObject(), allowLocal = true) }
                     }
                     QuickMediaAction.PREVIOUS -> if (!bluetoothMusic.previous()) {
-                        runCatching { executeDeviceCommand("media.previous", JSONObject()) }
+                        runCatching { executeDeviceCommand("media.previous", JSONObject(), allowLocal = true) }
                     }
                     QuickMediaAction.RESTART -> {
                         bluetoothMusic.restart()
@@ -847,18 +847,27 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 val delta = if (match.small) 25 else 64
                 val nextPct = (((if (match.up) cur + delta else cur - delta).coerceIn(5, 255)) * 100) / 255
                 runCatching {
-                    executeDeviceCommand("display.set_brightness", JSONObject().put("percent", nextPct))
+                    executeDeviceCommand("display.set_brightness", JSONObject().put("percent", nextPct), allowLocal = true)
                 }
             }
             QuickActionMatch.NightMode -> toggleNightDim()
             QuickActionMatch.RadioStop -> RadioStreamPlayer.stop()
             is QuickActionMatch.Custom -> {
+                val ownerKey = store?.loadPairing()?.pairingId ?: return
                 for (step in match.steps) {
+                    if (!QuickActions.isAllowedStepCommand(step.command)) continue
+                    if (store?.matchesPairing(ownerKey) != true) break
                     runCatching { extendedCommands.execute(step.command, step.params) }
-                        .recoverCatching { executeDeviceCommand(step.command, step.params) }
+                        .recoverCatching { executeDeviceCommand(step.command, step.params, ownerKey = ownerKey) }
                 }
             }
         }
+    }
+
+    private fun clearOwnerScopedLocalState() {
+        quickActions?.clear()
+        eventStore.clear()
+        sceneRunner?.clear()
     }
 
     internal fun onConfigurationChanged() = refreshStateFromDisk()
@@ -945,11 +954,15 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         }
         onDuringDiskLoadForTest?.invoke()
 
+        var ownerChanged = false
         _state.update { prev ->
             if ((st.loadPairing()?.pairingId ?: "") != ownerKey) {
                 return@update prev
             }
             val sameOwner = ownerKey.isNotEmpty() && prev.pairedOwnerKey == ownerKey
+            if (prev.pairedOwnerKey.isNotEmpty() && prev.pairedOwnerKey != ownerKey) {
+                ownerChanged = true
+            }
             val hasLiveSession = ownerKey.isNotEmpty() && hasLiveControlSession(ownerKey)
             val effectiveConnected = sameOwner && hasLiveSession && prev.linkConnected
             val effectiveName = if (sameOwner) prev.museName else "Muse"
@@ -994,6 +1007,9 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
                 errorSeverity = if (pairing != null && prev.errorSeverity == ErrorSeverity.AUTH_REQUIRED) ErrorSeverity.NONE else prev.errorSeverity,
                 errorMessage = if (pairing != null && prev.errorSeverity == ErrorSeverity.AUTH_REQUIRED) "" else prev.errorMessage,
             )
+        }
+        if (ownerChanged) {
+            clearOwnerScopedLocalState()
         }
     }
 
@@ -2249,6 +2265,7 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             avatarSyncJob?.cancel()
             avatarSyncJob = null
             avatarSyncOwnerKey = ""
+            clearOwnerScopedLocalState()
             hangupCall(hangupReason)
         }
         refreshStateFromDisk()
@@ -2434,7 +2451,8 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
         params: JSONObject,
         ownerKey: String? = null,
         onBeforeStateUpdateForTest: (() -> Unit)? = null,
-    ): JSONObject = deviceCommands.executeDeviceCommand(name, params, ownerKey, onBeforeStateUpdateForTest)
+        allowLocal: Boolean = false,
+    ): JSONObject = deviceCommands.executeDeviceCommand(name, params, ownerKey, onBeforeStateUpdateForTest, allowLocal)
 
     private fun isNetworkOnline(): Boolean {
         val ctx = appContext ?: return false

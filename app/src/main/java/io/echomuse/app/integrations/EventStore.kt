@@ -103,6 +103,13 @@ class EventStore(
         lastForwardMs = clockMs()
     }
 
+    fun clear() = synchronized(lock) {
+        events.clear()
+        pendingForwardIds.clear()
+        lastSeenByKey.clear()
+        lastForwardMs = null
+    }
+
     private fun canonicalize(value: Any?): String = when (value) {
         is JSONObject -> {
             val sorted = TreeMap<String, String>()

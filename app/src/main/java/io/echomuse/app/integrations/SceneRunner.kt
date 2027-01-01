@@ -66,6 +66,11 @@ class SceneRunner(
         scenes.remove(cleanId) != null
     }
 
+    fun clear() = synchronized(lock) {
+        scenes.clear()
+        lastRunMs.clear()
+    }
+
     suspend fun run(id: String): JSONObject {
         val scene = synchronized(lock) {
             val found = scenes[id.trim()] ?: throw NoSuchElementException("Scene not found: $id")

@@ -25,12 +25,17 @@ internal class DeviceCommandHandler(
         params: JSONObject,
         ownerKey: String? = null,
         onBeforeStateUpdateForTest: (() -> Unit)? = null,
+        allowLocal: Boolean = false,
     ): JSONObject {
+        fun requireAuthorized() {
+            if (allowLocal) return
+            if (ownerKey == null || store()?.matchesPairing(ownerKey) != true) {
+                throw CommandFailure("unpaired", "unpaired")
+            }
+        }
         return when (name) {
             in MediaControls.descriptions -> {
-                if (ownerKey == null || store()?.matchesPairing(ownerKey) != true) {
-                    throw CommandFailure("unpaired", "unpaired")
-                }
+                requireAuthorized()
                 val ctx = appContext() ?: throw CommandFailure("unavailable", "device unavailable")
                 if (!MediaControls.hasAccess(ctx)) throw CommandPermissions.missingAccess()
                 MediaControls.execute(ctx, name)
@@ -40,9 +45,7 @@ internal class DeviceCommandHandler(
                 if (value == null || value !in 0.0..100.0 || value % 1.0 != 0.0) {
                     throw CommandFailure("invalid_params", "percent must be an integer from 0 to 100")
                 }
-                if (ownerKey == null || store()?.matchesPairing(ownerKey) != true) {
-                    throw CommandFailure("unpaired", "unpaired")
-                }
+                requireAuthorized()
                 val ctx = appContext() ?: throw CommandFailure("unavailable", "device unavailable")
                 val payload = JSONObject()
                 if (name == "audio.set_volume") {
@@ -64,12 +67,15 @@ internal class DeviceCommandHandler(
                     if (!Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, level) ||
                         !Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
                     ) throw CommandFailure("failed", "could not set manual brightness")
-                    payload.put("percent", value.toInt()).put("level", level)
+                    payload.put("percent", (level * 100.0 / 255.0).roundToInt()).put("level", level)
                         .put("night_dim_enabled", _state.value.nightDimEnabled)
                 }
                 payload
             }
             "echomuse.health" -> {
+                if (ownerKey != null && store()?.matchesPairing(ownerKey) != true) {
+                    throw CommandFailure("unpaired", "unpaired")
+                }
                 val rt = Runtime.getRuntime()
                 val s = _state.value
                 JSONObject()
