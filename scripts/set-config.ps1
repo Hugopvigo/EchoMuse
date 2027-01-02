@@ -24,10 +24,31 @@ function Resolve-Adb {
         "C:\echo-unlock\platform-tools\adb.exe",
         "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
     )
+    $wingetPkg = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Google.PlatformTools*" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($wingetPkg) {
+        $fallback += (Join-Path $wingetPkg.FullName "platform-tools\adb.exe")
+    }
     foreach ($f in $fallback) {
         if (Test-Path $f) { return $f }
     }
-    throw "adb.exe not found."
+    throw "adb.exe not found in PATH, WinGet, or Android SDK."
+}
+
+function Invoke-Adb {
+    param([string[]]$Arguments, [switch]$Capture)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        if ($Capture) {
+            $out = & $adb @adbArgs @Arguments 2>&1
+            return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($out -join "`n").Trim() }
+        } else {
+            & $adb @adbArgs @Arguments
+            return $LASTEXITCODE
+        }
+    } finally {
+        $ErrorActionPreference = $prev
+    }
 }
 
 function Quote-ShArg([string]$Value) {
@@ -69,9 +90,8 @@ if ($Interactive) {
 
 if ($MuseToken) {
     Write-Host "==> Registrando Muse SDK Token..."
-    & $adb @adbArgs shell am broadcast -n "$appId/io.echomuse.app.service.AdminCommandReceiver" `
-        -a "$appId.ACTION_SET_TOKEN" --es token (Quote-ShArg $MuseToken)
-    if ($LASTEXITCODE -ne 0) { throw "ADB broadcast failed (ACTION_SET_TOKEN)" }
+    $rc = Invoke-Adb @("shell", "am", "broadcast", "-n", "$appId/io.echomuse.app.service.AdminCommandReceiver", "-a", "$appId.ACTION_SET_TOKEN", "--es", "token", (Quote-ShArg $MuseToken))
+    if ($rc -ne 0) { throw "ADB broadcast failed (ACTION_SET_TOKEN)" }
 }
 
 $cfgArgs = @("shell", "am", "broadcast", "-n", "$appId/io.echomuse.app.service.AdminCommandReceiver", "-a", "$appId.ACTION_CONFIG_INTEGRATIONS")
@@ -88,15 +108,22 @@ if ($null -ne $MicGainDb) { $cfgArgs += @("--ei", "mic_gain_db", $MicGainDb.ToSt
 
 if ($hasAnyCfg) {
     Write-Host "==> Aplicando configuración de Home Assistant / Meters / Audio..."
-    & $adb @adbArgs @cfgArgs
-    if ($LASTEXITCODE -ne 0) { throw "ADB broadcast failed (ACTION_CONFIG_INTEGRATIONS)" }
+    if ((Invoke-Adb $cfgArgs) -ne 0) { throw "ADB broadcast failed (ACTION_CONFIG_INTEGRATIONS)" }
 }
 
 if ($OpenPairing) {
+    $loc = Invoke-Adb @("shell", "settings", "get", "secure", "location_mode") -Capture
+    if ($loc.ExitCode -eq 0 -and $loc.Output -eq "0") {
+        Write-Warning "Location está desactivado (location_mode=0). En Android 11 esto puede hacer que el pairing BLE solo muestre 'Otro' en la lista Wi-Fi."
+        $enableLoc = (Read-Host "¿Activar Location (location_mode=3) automáticamente antes de emparejar? (S/n)").Trim().ToLower()
+        if ($enableLoc -ne "n") {
+            [void](Invoke-Adb @("shell", "settings", "put", "secure", "location_mode", "3"))
+            Write-Host "==> Location activado (location_mode=3)."
+        }
+    }
     Write-Host "==> Abriendo ventana BLE Pairing (10 min)..."
-    & $adb @adbArgs shell am broadcast -n "$appId/io.echomuse.app.service.AdminCommandReceiver" `
-        -a "$appId.ACTION_START_PAIRING"
-    if ($LASTEXITCODE -ne 0) { throw "ADB broadcast failed (ACTION_START_PAIRING)" }
+    $rc = Invoke-Adb @("shell", "am", "broadcast", "-n", "$appId/io.echomuse.app.service.AdminCommandReceiver", "-a", "$appId.ACTION_START_PAIRING")
+    if ($rc -ne 0) { throw "ADB broadcast failed (ACTION_START_PAIRING)" }
 }
 
 Write-Host "==> Listo."

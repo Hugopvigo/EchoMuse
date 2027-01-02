@@ -131,6 +131,7 @@ class StandbyClockView(context: Context) : View(context) {
     private var skin: ClockSkin = ClockSkin.OBSIDIAN
     private var palette: ThemePalette = ClockThemeEngine.palette(skin)
     private var data: StandbyClockData = StandbyClockData("00:00", "00", "")
+    var musicLevelProvider: (() -> Float?)? = null
 
     private var hoursText: String = "00"
     private var minutesText: String = "00"
@@ -475,8 +476,10 @@ class StandbyClockView(context: Context) : View(context) {
             ClockStyle.NIGHT_RED -> drawNightRed(canvas, w, ch, progress, nowMs, canAnimate)
             ClockStyle.USAGE_METERS -> drawOverlap(canvas, w, ch, progress)
             ClockStyle.VU_METER -> {
+                val liveMusic = if (data.nowPlayingActive) musicLevelProvider?.invoke() else null
                 val vuLevel = when {
                     data.voiceLevel > 0.02f -> data.voiceLevel
+                    liveMusic != null -> liveMusic
                     data.nowPlayingActive -> (0.34f + 0.18f * sin(nowMs * 0.0045) + 0.10f * sin(nowMs * 0.011)).toFloat().coerceIn(0f, 1f)
                     else -> data.voiceLevel
                 }

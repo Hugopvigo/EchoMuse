@@ -43,6 +43,7 @@ import io.echomuse.app.integrations.EchoMuseConfig
 import io.echomuse.app.integrations.ForecastSnapshot
 import io.echomuse.app.integrations.HourlyForecast
 import io.echomuse.app.integrations.IntegrationSettings
+import io.echomuse.app.media.MusicLevel
 import io.echomuse.app.service.CallPhase
 import io.echomuse.app.service.EchoMuseRuntime
 import io.echomuse.app.service.EchoMuseUiState
@@ -111,7 +112,10 @@ internal class EchoMuseOverlayHost(
         setBackgroundColor(0xFF000000.toInt())
         visibility = View.GONE
     }
-    private val clockView = StandbyClockView(context)
+    private val musicLevel = MusicLevel()
+    private val clockView = StandbyClockView(context).apply {
+        musicLevelProvider = musicLevel::now
+    }
     private val metersView = UsageMetersView(context).apply { visibility = View.GONE }
     private val nowPlayingView = NowPlayingView(context).apply { visibility = View.GONE }
     private val quickDockOverlay = StandbyQuickDockOverlay(context).apply { visibility = View.GONE }
@@ -607,11 +611,12 @@ internal class EchoMuseOverlayHost(
         }
         quickDrawer.onPlayRadio = { name, url ->
             radioSessionActive = true
+            quickDrawer.setPlayingRadio(url, true)
             RadioStreamPlayer.play(context, url, name)
-            quickDrawer.close()
         }
         quickDrawer.onStopRadio = {
             radioSessionActive = false
+            quickDrawer.setPlayingRadio("", false)
             RadioStreamPlayer.stop()
         }
         quickDrawer.onSearchRadio = { query ->
@@ -671,7 +676,13 @@ internal class EchoMuseOverlayHost(
         if (resumed && standbyLayer.visibility == View.VISIBLE) {
             renderStandby()
             restartTickLoop()
+        } else if (!resumed) {
+            musicLevel.listen(false)
         }
+    }
+
+    fun destroy() {
+        musicLevel.end()
     }
 
     fun handleBack(): Boolean {
@@ -718,6 +729,7 @@ internal class EchoMuseOverlayHost(
         val wasVisible = standbyLayer.visibility == View.VISIBLE
         standbyLayer.visibility = if (showEnhancedStandby) View.VISIBLE else View.GONE
         if (!showEnhancedStandby) {
+            musicLevel.listen(false)
             hudBar.hideNow()
             if (state.effectiveStage == ScreenStage.CALL) {
                 if (faceStudio.visibility == View.VISIBLE) faceStudio.close()
@@ -1054,9 +1066,11 @@ internal class EchoMuseOverlayHost(
         }
         uiScope.launch {
             RadioStreamPlayer.state.collect { rs ->
-                if (!rs.playing && !rs.buffering) {
+                val active = rs.playing || rs.buffering
+                if (!active) {
                     radioSessionActive = false
                 }
+                quickDrawer.setPlayingRadio(rs.streamUrl, active)
                 if (standbyLayer.visibility == View.VISIBLE) {
                     if (showingNowPlaying) renderNowPlaying() else renderStandby()
                 }
@@ -1237,6 +1251,17 @@ internal class EchoMuseOverlayHost(
         val suppressDock = enterScreensaver || showingNowPlaying || !isMuseDock
         val nowPlayingUi = buildNowPlayingUi()
         val effectiveMirrored = mirrored && !isMuseDock
+
+        val localAudioPlaying = RadioStreamPlayer.state.value.playing ||
+            (bluetoothMusic.state.value.connected && bluetoothMusic.state.value.playing) ||
+            EchoMuseRuntime.mediaTracker.stateFlow.value.playing
+        musicLevel.listen(
+            activityResumed &&
+                standbyLayer.visibility == View.VISIBLE &&
+                !showingNowPlaying &&
+                effectiveStyle == ClockStyle.VU_METER &&
+                localAudioPlaying,
+        )
 
         clockView.update(
             style = effectiveStyle,

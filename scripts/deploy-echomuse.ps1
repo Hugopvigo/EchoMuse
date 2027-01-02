@@ -16,10 +16,32 @@ function Resolve-Adb {
         "C:\echo-unlock\platform-tools\adb.exe",
         "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
     )
+    $wingetPkg = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Google.PlatformTools*" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($wingetPkg) {
+        $fallback += (Join-Path $wingetPkg.FullName "platform-tools\adb.exe")
+    }
     foreach ($f in $fallback) {
         if (Test-Path $f) { return $f }
     }
-    throw "adb.exe not found in PATH or Android SDK."
+    throw "adb.exe not found in PATH, WinGet, or Android SDK."
+}
+
+function Invoke-Adb {
+    param([string[]]$Arguments, [switch]$Capture)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        if ($Capture) {
+            $out = & $adb @adbArgs @Arguments 2>&1
+            $code = $LASTEXITCODE
+            return [pscustomobject]@{ ExitCode = $code; Output = ($out -join "`n").Trim() }
+        } else {
+            & $adb @adbArgs @Arguments
+            return $LASTEXITCODE
+        }
+    } finally {
+        $ErrorActionPreference = $prev
+    }
 }
 
 $adb = Resolve-Adb
@@ -44,30 +66,40 @@ $apk = if ($Variant -eq "release") {
 if (-not (Test-Path $apk)) { throw "APK not found at $apk" }
 
 Write-Host "==> Installing $apk on device..."
-& $adb @adbArgs install -r -g $apk
-if ($LASTEXITCODE -ne 0) { throw "adb install failed." }
+if ((Invoke-Adb @("install", "-r", "-g", $apk)) -ne 0) { throw "adb install failed." }
 
 Write-Host "==> Granting overlay, system settings, and media notification listener permissions..."
-& $adb @adbArgs shell appops set $appId SYSTEM_ALERT_WINDOW allow
-& $adb @adbArgs shell appops set $appId WRITE_SETTINGS allow
-& $adb @adbArgs shell cmd notification allow_listener "$appId/io.echomuse.app.service.MediaAccessService"
+[void](Invoke-Adb @("shell", "appops", "set", $appId, "SYSTEM_ALERT_WINDOW", "allow"))
+[void](Invoke-Adb @("shell", "appops", "set", $appId, "WRITE_SETTINGS", "allow"))
+[void](Invoke-Adb @("shell", "cmd", "notification", "allow_listener", "$appId/io.echomuse.app.service.MediaAccessService"))
 
 if ($PushKeylayout) {
-    $device = (& $adb @adbArgs shell getprop ro.product.device).Trim()
+    $devRes = Invoke-Adb @("shell", "getprop", "ro.product.device") -Capture
+    $device = $devRes.Output
     Write-Host "==> Detected device: $device"
-    if ($device -eq "cronos" -or $device -eq "checkers") {
-        & $adb @adbArgs root
+    if ($device -eq "checkers" -or $device -eq "cronos") {
+        $klSrc = if ($device -eq "checkers") {
+            Join-Path $PSScriptRoot "gpio-privacy-button.kl"
+        } else {
+            Join-Path $PSScriptRoot "keylayout\gpio-privacy-button.kl"
+        }
+        $klDst = if ($device -eq "checkers") {
+            "/system/usr/keylayout/gating.kl"
+        } else {
+            "/system/usr/keylayout/gpio-privacy-button.kl"
+        }
+        [void](Invoke-Adb @("root"))
         Start-Sleep -Seconds 2
-        & $adb @adbArgs remount
-        $kl = Join-Path $PSScriptRoot "keylayout\gpio-privacy-button.kl"
-        & $adb @adbArgs push $kl /system/usr/keylayout/gpio-privacy-button.kl
-        & $adb @adbArgs shell chmod 644 /system/usr/keylayout/gpio-privacy-button.kl
-        Write-Host "==> Keylayout pushed. Reboot device to apply."
+        [void](Invoke-Adb @("wait-for-device"))
+        [void](Invoke-Adb @("remount"))
+        if ((Invoke-Adb @("push", $klSrc, $klDst)) -ne 0) { throw "Failed to push keylayout to $klDst" }
+        [void](Invoke-Adb @("shell", "chmod", "644", $klDst))
+        Write-Host "==> Keylayout pushed ($klDst). Reboot device to apply."
     } else {
         Write-Host "==> Skipping Echo Show keylayout on device '$device'."
     }
 }
 
 Write-Host "==> Launching EchoMuse..."
-& $adb @adbArgs shell am start -n "$appId/io.echomuse.app.ui.MainActivity"
+[void](Invoke-Adb @("shell", "am", "start", "-n", "$appId/io.echomuse.app.ui.MainActivity"))
 Write-Host "==> Done! Check RAM with: adb shell dumpsys meminfo $appId"
