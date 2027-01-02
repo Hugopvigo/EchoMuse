@@ -197,29 +197,25 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
     }
 
     fun applyPalette(palette: ThemePalette) {
-        accentColor = palette.accent
-        primaryTextColor = palette.primaryText
-        secondaryTextColor = palette.secondaryText
-        secondaryBtnFill = palette.cardBg
-        secondaryBtnStroke = palette.divider
+        // Unified Obsidian Mint chrome across all overlays
+        accentColor = EchoUiTokens.ACCENT
+        accentTextColor = EchoUiTokens.ON_ACCENT
+        primaryTextColor = EchoUiTokens.TEXT_PRIMARY
+        secondaryTextColor = EchoUiTokens.TEXT_MUTED
+        secondaryBtnFill = EchoUiTokens.SURFACE_PILL
+        secondaryBtnStroke = EchoUiTokens.BORDER
 
-        val r = (accentColor ushr 16) and 0xFF
-        val g = (accentColor ushr 8) and 0xFF
-        val b = accentColor and 0xFF
-        val isBrightAccent = (r * 299 + g * 587 + b * 114) > 135000
-        accentTextColor = if (isBrightAccent) 0xFF071318.toInt() else 0xFFFFFFFF.toInt()
-
-        setBackgroundColor(ClockThemeEngine.withAlpha(palette.bgTop, 0xF5))
+        setBackgroundColor(EchoUiTokens.BG)
         timerView.setTextColor(primaryTextColor)
         dndView.setTextColor(secondaryTextColor)
         subtitleView.setTextColor(secondaryTextColor)
 
         progressBar.progressTintList = ColorStateList.valueOf(accentColor)
-        progressBar.progressBackgroundTintList = ColorStateList.valueOf(palette.divider)
+        progressBar.progressBackgroundTintList = ColorStateList.valueOf(EchoUiTokens.BORDER)
 
         if (lastPhase == FocusPhase.IDLE || lastPhase == FocusPhase.FOCUS) {
             badgeView.setTextColor(accentTextColor)
-            badgeView.background = rounded(accentColor, 14f, accentColor)
+            badgeView.background = rounded(accentColor, EchoUiTokens.RADIUS_PILL, accentColor)
         }
 
         styleButton(preset25Btn, primary = true)
@@ -228,6 +224,7 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
         styleButton(preset50Btn, primary = false)
         styleButton(presetBreakBtn, primary = false)
         styleButton(breakBtn, primary = false)
+        styleButton(stopBtn, primary = false, danger = true)
     }
 
     fun render(state: FocusState) {
@@ -302,13 +299,12 @@ class FocusPanelView(context: Context) : FrameLayout(context) {
     }
 
     private fun styleButton(view: TextView, primary: Boolean, danger: Boolean = false) {
-        val (fill, stroke, textCol) = when {
-            primary -> Triple(accentColor, accentColor, accentTextColor)
-            danger -> Triple(0xFF3A1A1A.toInt(), 0xFF7D2E2A.toInt(), 0xFFFFB4AB.toInt())
-            else -> Triple(secondaryBtnFill, secondaryBtnStroke, primaryTextColor)
+        val style = when {
+            primary -> EchoPillStyle.PRIMARY
+            danger -> EchoPillStyle.DANGER
+            else -> EchoPillStyle.SECONDARY
         }
-        view.setTextColor(textCol)
-        view.background = rippleRounded(fill, 16f, stroke)
+        EchoUiKit.stylePillButton(context, view, style)
     }
 
     private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =

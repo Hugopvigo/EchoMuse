@@ -104,38 +104,55 @@ class SettingsSheetView(
     private var sensitivityValueView: TextView? = null
     private var pairStatusView: TextView? = null
     private var tokenStatusView: TextView? = null
-    private var callModeSegmentView: SegmentedPillView? = null
+    private var voiceTileView: EchoUiKit.ModeTileView? = null
+    private var videoTileView: EchoUiKit.ModeTileView? = null
     private var micGainLabelView: TextView? = null
+    private var callLimitLabelView: TextView? = null
 
     init {
-        setBackgroundColor(COLOR_BG)
+        setBackgroundColor(EchoUiTokens.BG)
         isClickable = true
         isFocusable = true
 
-        // Main split: frameless left sidebar + right scrollable flat-row content
+        // Main split: left sidebar (with circular close button + title) + right scrollable card content
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
         }
 
         sidebar.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(14), dp(8), dp(12))
+            setPadding(dp(14), dp(14), dp(10), dp(14))
         }
+        val sidebarHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(4), dp(12))
+        }
+        val closeBtn = EchoUiKit.closeButton(context) { onClose() }
+        sidebarHeader.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+            ).apply { marginEnd = dp(12) },
+        )
         val title = TextView(context).apply {
             text = context.getString(R.string.settings_title)
-            textSize = 19f
+            textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(COLOR_TEXT_PRIMARY)
-            setPadding(dp(12), 0, dp(12), dp(10))
+            setTextColor(EchoUiTokens.TEXT_PRIMARY)
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
         }
-        sidebar.addView(title, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        sidebarHeader.addView(title, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        sidebar.addView(sidebarHeader, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         for (cat in SettingsCategory.values()) {
             val item = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(40)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                minimumHeight = dp(46)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { selectCategory(cat) }
@@ -152,14 +169,14 @@ class SettingsSheetView(
             }
             item.addView(
                 icon,
-                LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(10) },
+                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(10) },
             )
             item.addView(label, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             tabHolders[cat] = TabHolder(item, icon, label)
             sidebar.addView(
                 item,
                 LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(2)
+                    bottomMargin = dp(4)
                 },
             )
         }
@@ -167,11 +184,11 @@ class SettingsSheetView(
             isVerticalScrollBarEnabled = false
             addView(sidebar)
         }
-        body.addView(sidebarScroll, LinearLayout.LayoutParams(dp(208), LayoutParams.MATCH_PARENT))
+        body.addView(sidebarScroll, LinearLayout.LayoutParams(dp(220), LayoutParams.MATCH_PARENT))
 
         contentBox.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(54), dp(22), dp(28))
+            setPadding(dp(10), dp(14), dp(18), dp(24))
         }
         contentScroll.apply {
             isVerticalScrollBarEnabled = false
@@ -179,30 +196,6 @@ class SettingsSheetView(
         }
         body.addView(contentScroll, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-
-        // Floating circular close button (top-right)
-        val closeBtn = FrameLayout(context).apply {
-            contentDescription = context.getString(R.string.cd_close)
-            isClickable = true
-            isFocusable = true
-            background = rippleCircle(COLOR_SURFACE_PILL, COLOR_BORDER_SUBTLE)
-            setOnClickListener { onClose() }
-            addView(
-                ImageView(context).apply {
-                    setImageResource(R.drawable.ic_close)
-                    imageTintList = ColorStateList.valueOf(COLOR_TEXT_SECONDARY_LIGHT)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                },
-                LayoutParams(dp(18), dp(18), Gravity.CENTER),
-            )
-        }
-        addView(
-            closeBtn,
-            LayoutParams(dp(42), dp(42), Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(12)
-                marginEnd = dp(18)
-            },
-        )
 
         selectCategory(SettingsCategory.MUSE_VOICE)
     }
@@ -237,9 +230,9 @@ class SettingsSheetView(
                 if (selected) COLOR_ACCENT else COLOR_TEXT_MUTED,
             )
             holder.container.background = if (selected) {
-                rippleRounded(COLOR_TAB_ACTIVE, 12f, 0x00000000)
+                EchoUiKit.rippleRounded(context, EchoUiTokens.TAB_ACTIVE, EchoUiTokens.RADIUS_TAB, EchoUiTokens.BORDER)
             } else {
-                rippleRounded(0x00000000, 12f, 0x00000000)
+                EchoUiKit.rippleRounded(context, 0x00000000, EchoUiTokens.RADIUS_TAB, 0x00000000)
             }
         }
         rebuildContent()
@@ -252,8 +245,10 @@ class SettingsSheetView(
         sensitivityValueView = null
         pairStatusView = null
         tokenStatusView = null
-        callModeSegmentView = null
+        voiceTileView = null
+        videoTileView = null
         micGainLabelView = null
+        callLimitLabelView = null
 
         when (activeCategory) {
             SettingsCategory.MUSE_VOICE -> buildMuseVoiceTab()
@@ -270,157 +265,210 @@ class SettingsSheetView(
     private fun buildMuseVoiceTab() {
         val cfg = IntegrationSettings.load(context)
 
-        // Wake word toggle
-        val wakeRow = addSettingRow(context.getString(R.string.settings_row_wake_voice))
-        val sw = PillSwitchView(context).apply {
-            isChecked = latestState.wakeWordEnabled
-            onCheckedChange = { checked ->
-                if (checked != latestState.wakeWordEnabled) {
-                    EchoMuseRuntime.setWakeWordEnabled(checked)
+        // Card 1: Conversation & Wake word
+        addCard(context.getString(R.string.settings_cat_muse_voice)) { card ->
+            val wakeRow = addCardRow(card, context.getString(R.string.settings_row_wake_voice), showDivider = false)
+            val sw = PillSwitchView(context).apply {
+                isChecked = latestState.wakeWordEnabled
+                onCheckedChange = { checked ->
+                    if (checked != latestState.wakeWordEnabled) {
+                        EchoMuseRuntime.setWakeWordEnabled(checked)
+                    }
                 }
             }
+            wakeSwitchView = sw
+            wakeRow.addView(sw)
+
+            val chatRow = addCardRow(card, context.getString(R.string.settings_row_chat))
+            val chatBtn = pillButton("${context.getString(R.string.chat_main)} ▾", primary = false) { onOpenChatPicker() }
+            chatValueView = chatBtn
+            chatRow.addView(chatBtn)
+
+            val sensRow = addCardRow(card, context.getString(R.string.settings_row_calibrate_3s))
+            val sensBtn = pillButton("${context.getString(R.string.settings_sensitivity_default)} ›", primary = false) { onOpenWakeTuning() }
+            sensitivityValueView = sensBtn
+            sensRow.addView(sensBtn)
         }
-        wakeSwitchView = sw
-        wakeRow.addView(sw)
 
-        // Chat target picker
-        val chatRow = addSettingRow(context.getString(R.string.settings_row_chat))
-        val chatBtn = pillButton("${context.getString(R.string.chat_main)} ▾", primary = false) { onOpenChatPicker() }
-        chatValueView = chatBtn
-        chatRow.addView(chatBtn)
+        // Card 2: Call mode (large squircle tiles) + Call layout + Call limit circular stepper + Silence
+        addCard(context.getString(R.string.settings_row_call_mode)) { card ->
+            val modeTilesRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val vTile = EchoUiKit.ModeTileView(
+                context = context,
+                iconRes = R.drawable.ic_mic,
+                label = context.getString(R.string.settings_mode_voice),
+                initialSelected = !latestState.videoCallEnabled,
+            ) {
+                if (latestState.videoCallEnabled) {
+                    EchoMuseRuntime.toggleVideoCallMode()
+                }
+            }
+            val vidTile = EchoUiKit.ModeTileView(
+                context = context,
+                iconRes = R.drawable.ic_display,
+                label = context.getString(R.string.settings_mode_video),
+                initialSelected = latestState.videoCallEnabled,
+            ) {
+                if (!latestState.videoCallEnabled) {
+                    EchoMuseRuntime.toggleVideoCallMode()
+                }
+            }
+            voiceTileView = vTile
+            videoTileView = vidTile
+            modeTilesRow.addView(
+                vTile,
+                LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) },
+            )
+            modeTilesRow.addView(
+                vidTile,
+                LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
+            )
+            card.addView(
+                modeTilesRow,
+                LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                },
+            )
 
-        // Call mode unified segmented pill
-        val modeRow = addSettingRow(context.getString(R.string.settings_row_call_mode))
-        val modeSeg = SegmentedPillView(
-            context = context,
-            labels = listOf(
-                context.getString(R.string.settings_mode_voice),
-                context.getString(R.string.settings_mode_video),
-            ),
-            initialIndex = if (latestState.videoCallEnabled) 1 else 0,
-        ) { idx ->
-            val wantVideo = idx == 1
-            if (wantVideo != latestState.videoCallEnabled) {
-                EchoMuseRuntime.toggleVideoCallMode()
+            // Call layout: Classic vs Large Avatar
+            val callViewRow = addCardRow(card, context.getString(R.string.settings_row_call_view))
+            callViewRow.addView(
+                SegmentedPillView(
+                    context = context,
+                    labels = listOf(
+                        context.getString(R.string.settings_call_view_classic),
+                        context.getString(R.string.settings_call_view_full_avatar),
+                    ),
+                    initialIndex = if (cfg.callFullAvatarMode) 1 else 0,
+                ) { idx ->
+                    saveAndNotify(IntegrationSettings.load(context).copy(callFullAvatarMode = idx == 1))
+                },
+            )
+
+            // Call time limit circular stepper (5 / 10 / 15 / 30 / 60 min; preserves custom values)
+            val limitPresets = listOf(5, 10, 15, 30, 60)
+            var currentLimitMin = cfg.callLimitMinutes.coerceIn(1, 60)
+            val limitRow = addCardRow(card, context.getString(R.string.settings_row_call_limit))
+            val limitLbl = TextView(context).apply {
+                text = "$currentLimitMin min"
+                textSize = 18f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(EchoUiTokens.ACCENT)
+                gravity = Gravity.CENTER
+                minWidth = dp(76)
+            }
+            callLimitLabelView = limitLbl
+            val limitStepper = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    EchoUiKit.circleButton(context, "−") {
+                        val next = limitPresets.lastOrNull { it < currentLimitMin } ?: limitPresets.first()
+                        currentLimitMin = next
+                        saveAndNotify(IntegrationSettings.load(context).copy(callLimitMinutes = next))
+                        limitLbl.text = "$next min"
+                    },
+                    LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)),
+                )
+                addView(limitLbl, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+                addView(
+                    EchoUiKit.circleButton(context, "+") {
+                        val next = limitPresets.firstOrNull { it > currentLimitMin } ?: limitPresets.last()
+                        currentLimitMin = next
+                        saveAndNotify(IntegrationSettings.load(context).copy(callLimitMinutes = next))
+                        limitLbl.text = "$next min"
+                    },
+                    LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)),
+                )
+            }
+            limitRow.addView(limitStepper)
+
+            // Auto-hangup on silence unified segmented pill
+            val silenceRow = addCardRow(card, context.getString(R.string.settings_row_silence_hangup))
+            silenceRow.addView(
+                SegmentedPillView(
+                    context = context,
+                    labels = listOf(
+                        context.getString(R.string.settings_silence_fast),
+                        context.getString(R.string.settings_silence_normal),
+                        context.getString(R.string.settings_silence_relaxed),
+                    ),
+                    initialIndex = cfg.callSilencePreset.coerceIn(0, 2),
+                ) { presetIdx ->
+                    saveAndNotify(IntegrationSettings.load(context).copy(callSilencePreset = presetIdx))
+                },
+            )
+        }
+
+        // Card 3: Audio & Quick actions
+        addCard { card ->
+            val currentGain = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
+            val gainRow = addCardRow(card, context.getString(R.string.settings_row_mic_preamp), showDivider = false)
+            val gainLbl = TextView(context).apply {
+                text = "+$currentGain dB"
+                textSize = 16f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(EchoUiTokens.ACCENT)
+                gravity = Gravity.CENTER
+                minWidth = dp(70)
+            }
+            micGainLabelView = gainLbl
+            val gainStepper = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    EchoUiKit.circleButton(context, "−") {
+                        val c = IntegrationSettings.load(context)
+                        val g = ((if (c.micGainDb >= 0) c.micGainDb else MicPreampProcessor.defaultGainDbForDevice()) - 1).coerceIn(0, 15)
+                        saveAndNotify(c.copy(micGainDb = g))
+                        micGainLabelView?.text = "+$g dB"
+                    },
+                    LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)),
+                )
+                addView(gainLbl)
+                addView(
+                    EchoUiKit.circleButton(context, "+") {
+                        val c = IntegrationSettings.load(context)
+                        val g = ((if (c.micGainDb >= 0) c.micGainDb else MicPreampProcessor.defaultGainDbForDevice()) + 1).coerceIn(0, 15)
+                        saveAndNotify(c.copy(micGainDb = g))
+                        micGainLabelView?.text = "+$g dB"
+                    },
+                    LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)),
+                )
+            }
+            gainRow.addView(gainStepper)
+
+            addCardToggleRow(card, context.getString(R.string.settings_toggle_quick_actions), cfg.quickActionsEnabled) { checked ->
+                saveAndNotify(IntegrationSettings.load(context).copy(quickActionsEnabled = checked))
+            }
+            val phoneGateLabel = if (cfg.phoneGateName.isNotBlank()) {
+                context.getString(R.string.settings_toggle_phone_gate_named, cfg.phoneGateName)
+            } else {
+                context.getString(R.string.settings_toggle_phone_gate)
+            }
+            addCardToggleRow(card, phoneGateLabel, cfg.phoneGateEnabled) { checked ->
+                saveAndNotify(IntegrationSettings.load(context).copy(phoneGateEnabled = checked))
             }
         }
-        callModeSegmentView = modeSeg
-        modeRow.addView(modeSeg)
 
-        // Auto-hangup on silence unified segmented pill
-        val silenceRow = addSettingRow(context.getString(R.string.settings_row_silence_hangup))
-        val silenceSeg = SegmentedPillView(
-            context = context,
-            labels = listOf(
-                context.getString(R.string.settings_silence_fast),
-                context.getString(R.string.settings_silence_normal),
-                context.getString(R.string.settings_silence_relaxed),
-            ),
-            initialIndex = cfg.callSilencePreset.coerceIn(0, 2),
-        ) { presetIdx ->
-            saveAndNotify(IntegrationSettings.load(context).copy(callSilencePreset = presetIdx))
-        }
-        silenceRow.addView(silenceSeg)
+        // Card 4: Connection
+        addCard(context.getString(R.string.settings_card_muse_link)) { card ->
+            val pairRow = addCardRow(card, context.getString(R.string.settings_row_pairing), showDivider = false)
+            val pairTxt = subtitleText("")
+            pairStatusView = pairTxt
+            pairRow.addView(pairTxt)
+            pairRow.addView(spacer(10))
+            pairRow.addView(pillButton(context.getString(R.string.settings_action_repair), primary = false) { onOpenRepair() })
 
-        // Call time limit presets (5 / 10 / 15 / 30 / 60 min)
-        val limitPresets = listOf(5, 10, 15, 30, 60)
-        val currentLimitIdx = limitPresets.indexOf(cfg.callLimitMinutes).let { if (it >= 0) it else 0 }
-        val limitRow = addSettingRow(context.getString(R.string.settings_row_call_limit))
-        limitRow.addView(
-            SegmentedPillView(
-                context = context,
-                labels = limitPresets.map { "${it}m" },
-                initialIndex = currentLimitIdx,
-            ) { idx ->
-                saveAndNotify(IntegrationSettings.load(context).copy(callLimitMinutes = limitPresets[idx]))
-            },
-        )
-
-        // Call layout: Classic (with captions) vs Large Avatar (no text, centered)
-        val callViewRow = addSettingRow(context.getString(R.string.settings_row_call_view))
-        callViewRow.addView(
-            SegmentedPillView(
-                context = context,
-                labels = listOf(
-                    context.getString(R.string.settings_call_view_classic),
-                    context.getString(R.string.settings_call_view_full_avatar),
-                ),
-                initialIndex = if (cfg.callFullAvatarMode) 1 else 0,
-            ) { idx ->
-                saveAndNotify(IntegrationSettings.load(context).copy(callFullAvatarMode = idx == 1))
-            },
-        )
-
-        // Wake sensitivity calibration
-        val sensRow = addSettingRow(context.getString(R.string.settings_row_calibrate_3s))
-        val sensBtn = pillButton("${context.getString(R.string.settings_sensitivity_default)} ›", primary = false) { onOpenWakeTuning() }
-        sensitivityValueView = sensBtn
-        sensRow.addView(sensBtn)
-
-        // Mic preamp inline pill stepper
-        val currentGain = if (cfg.micGainDb >= 0) cfg.micGainDb else MicPreampProcessor.defaultGainDbForDevice()
-        val gainRow = addSettingRow(context.getString(R.string.settings_row_mic_preamp))
-        val stepper = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = rounded(COLOR_SURFACE_PILL, 999f, COLOR_BORDER_SUBTLE)
+            val tokRow = addCardRow(card, context.getString(R.string.settings_row_token))
+            val tokTxt = subtitleText("")
+            tokenStatusView = tokTxt
+            tokRow.addView(tokTxt)
+            tokRow.addView(spacer(10))
+            tokRow.addView(pillButton(context.getString(R.string.settings_action_change), primary = false) { onOpenTokenDialog() })
         }
-        val minusBtn = stepperBtn("−") {
-            val c = IntegrationSettings.load(context)
-            val g = ((if (c.micGainDb >= 0) c.micGainDb else MicPreampProcessor.defaultGainDbForDevice()) - 1).coerceIn(0, 15)
-            saveAndNotify(c.copy(micGainDb = g))
-            micGainLabelView?.text = "+$g dB"
-        }
-        val gainLbl = TextView(context).apply {
-            text = "+$currentGain dB"
-            textSize = 14f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(COLOR_ACCENT)
-            gravity = Gravity.CENTER
-            minWidth = dp(58)
-            setPadding(dp(8), 0, dp(8), 0)
-        }
-        micGainLabelView = gainLbl
-        val plusBtn = stepperBtn("+") {
-            val c = IntegrationSettings.load(context)
-            val g = ((if (c.micGainDb >= 0) c.micGainDb else MicPreampProcessor.defaultGainDbForDevice()) + 1).coerceIn(0, 15)
-            saveAndNotify(c.copy(micGainDb = g))
-            micGainLabelView?.text = "+$g dB"
-        }
-        stepper.addView(minusBtn)
-        stepper.addView(gainLbl)
-        stepper.addView(plusBtn)
-        gainRow.addView(stepper)
-
-        // Quick actions & Phone gate toggles
-        addToggleRow(context.getString(R.string.settings_toggle_quick_actions), cfg.quickActionsEnabled) { checked ->
-            saveAndNotify(IntegrationSettings.load(context).copy(quickActionsEnabled = checked))
-        }
-        val phoneGateLabel = if (cfg.phoneGateName.isNotBlank()) {
-            context.getString(R.string.settings_toggle_phone_gate_named, cfg.phoneGateName)
-        } else {
-            context.getString(R.string.settings_toggle_phone_gate)
-        }
-        addToggleRow(phoneGateLabel, cfg.phoneGateEnabled) { checked ->
-            saveAndNotify(IntegrationSettings.load(context).copy(phoneGateEnabled = checked))
-        }
-
-        // Connection section
-        addSectionKicker(context.getString(R.string.settings_card_muse_link))
-        val pairRow = addSettingRow(context.getString(R.string.settings_row_pairing))
-        val pairTxt = subtitleText("")
-        pairStatusView = pairTxt
-        pairRow.addView(pairTxt)
-        pairRow.addView(spacer(10))
-        pairRow.addView(pillButton(context.getString(R.string.settings_action_repair), primary = false) { onOpenRepair() })
-
-        val tokRow = addSettingRow(context.getString(R.string.settings_row_token))
-        val tokTxt = subtitleText("")
-        tokenStatusView = tokTxt
-        tokRow.addView(tokTxt)
-        tokRow.addView(spacer(10))
-        tokRow.addView(pillButton(context.getString(R.string.settings_action_change), primary = false) { onOpenTokenDialog() })
 
         refreshMuseVoiceDynamicViews()
     }
@@ -449,7 +497,8 @@ class SettingsSheetView(
         sensitivityValueView?.text = "$sensLabel ›"
         sensitivityValueView?.isEnabled = st.wakeWordEnabled
         sensitivityValueView?.alpha = if (st.wakeWordEnabled) 1f else 0.45f
-        callModeSegmentView?.setSelectedIndex(if (st.videoCallEnabled) 1 else 0)
+        voiceTileView?.setSelectedState(!st.videoCallEnabled)
+        videoTileView?.setSelectedState(st.videoCallEnabled)
         pairStatusView?.text = if (st.isPaired) {
             val connText = if (st.linkConnected) {
                 context.getString(R.string.settings_status_connected)
@@ -472,208 +521,210 @@ class SettingsSheetView(
         var selectedStyle = runCatching { ClockStyle.valueOf(cfg.clockStyle) }.getOrDefault(ClockStyle.DASHBOARD)
         var selectedSkin = runCatching { ClockSkin.valueOf(cfg.clockSkin) }.getOrDefault(ClockSkin.OBSIDIAN)
 
-        // Live 2:1 clock mini-preview on top + Style/Palette segmented switcher
-        contentBox.addView(hairlineDivider())
-        val previewRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-        }
-
-        val previewFrame = FrameLayout(context).apply {
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, 12f * density)
-                }
+        // Live 2:1 clock mini-preview on top + Style/Palette segmented switcher inside a unified glass card
+        addCard { card ->
+            val previewRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(2), 0, dp(10))
             }
-        }
-        val previewClock = StandbyClockView(context)
-        val previewBorder = View(context).apply {
-            background = rounded(0x00000000, 12f, COLOR_BORDER_SUBTLE)
-        }
-        previewFrame.addView(previewClock, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        previewFrame.addView(previewBorder, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        val previewSummary = TextView(context).apply {
-            textSize = 16.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(COLOR_TEXT_PRIMARY)
-            setSingleLine(true)
-            ellipsize = TextUtils.TruncateAt.END
-        }
-
-        fun updateLivePreview() {
-            val latestCfg = IntegrationSettings.load(context)
-            previewClock.update(selectedStyle, selectedSkin, buildPreviewClockData(latestCfg))
-            previewSummary.text = "${clockStyleLabel(selectedStyle)} · ${clockSkinLabel(selectedSkin)}"
-        }
-
-        val pickerGridContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(10), 0, dp(8))
-        }
-
-        fun renderPickerGrid() {
-            pickerGridContainer.removeAllViews()
-            if (!displayPickerShowingPalettes) {
-                val styles = ClockStyle.values().toList()
-                addPillGrid(
-                    container = pickerGridContainer,
-                    items = styles.map { clockStyleLabel(it) to (it == selectedStyle) },
-                    columns = 4,
-                ) { index ->
-                    val next = styles[index]
-                    if (next != selectedStyle) {
-                        selectedStyle = next
-                        saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = next.name))
-                        updateLivePreview()
-                        renderPickerGrid()
-                    }
-                }
-            } else {
-                val skins = ClockSkin.values().toList()
-                addPalettePillGrid(
-                    container = pickerGridContainer,
-                    skins = skins,
-                    selected = selectedSkin,
-                    columns = 4,
-                ) { next ->
-                    if (next != selectedSkin) {
-                        selectedSkin = next
-                        saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = next.name))
-                        updateLivePreview()
-                        renderPickerGrid()
+            val previewFrame = FrameLayout(context).apply {
+                clipToOutline = true
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, 14f * density)
                     }
                 }
             }
-        }
+            val previewClock = StandbyClockView(context)
+            val previewBorder = View(context).apply {
+                background = EchoUiKit.rounded(context, 0x00000000, 14f, EchoUiTokens.BORDER)
+            }
+            previewFrame.addView(previewClock, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            previewFrame.addView(previewBorder, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        val previewMetaCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        previewMetaCol.addView(
-            TextView(context).apply {
-                text = context.getString(R.string.settings_preview_live).uppercase(Locale.getDefault())
-                textSize = 11f
+            val previewSummary = TextView(context).apply {
+                textSize = 16.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                letterSpacing = 0.1f
-                setTextColor(COLOR_ACCENT_MUTED)
-            },
-        )
-        previewMetaCol.addView(
-            previewSummary,
-            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(10)
-            },
-        )
-        previewMetaCol.addView(
-            SegmentedPillView(
-                context = context,
-                labels = listOf(
-                    context.getString(R.string.settings_picker_style),
-                    context.getString(R.string.settings_picker_palette),
-                ),
-                initialIndex = if (displayPickerShowingPalettes) 1 else 0,
-            ) { idx ->
-                displayPickerShowingPalettes = idx == 1
-                renderPickerGrid()
-            },
-            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
-        )
+                setTextColor(EchoUiTokens.TEXT_PRIMARY)
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.END
+            }
 
-        previewRow.addView(previewFrame, LinearLayout.LayoutParams(dp(228), dp(114)))
-        previewRow.addView(
-            previewMetaCol,
-            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(16) },
-        )
-        contentBox.addView(previewRow)
-        contentBox.addView(hairlineDivider())
-        contentBox.addView(pickerGridContainer)
+            fun updateLivePreview() {
+                val latestCfg = IntegrationSettings.load(context)
+                previewClock.update(selectedStyle, selectedSkin, buildPreviewClockData(latestCfg))
+                previewSummary.text = "${clockStyleLabel(selectedStyle)} · ${clockSkinLabel(selectedSkin)}"
+            }
 
-        updateLivePreview()
-        renderPickerGrid()
+            val pickerGridContainer = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(10), 0, dp(2))
+            }
 
-        // Clock background: Normal vs Dynamic (time of day + weather)
-        val bgRow = addSettingRow(context.getString(R.string.settings_row_clock_bg))
-        bgRow.addView(
-            SegmentedPillView(
-                context = context,
-                labels = listOf(
-                    context.getString(R.string.settings_clock_bg_normal),
-                    context.getString(R.string.settings_clock_bg_dynamic),
-                ),
-                initialIndex = if (cfg.dynamicBackgroundEnabled) 1 else 0,
-            ) { idx ->
-                saveAndNotify(IntegrationSettings.load(context).copy(dynamicBackgroundEnabled = idx == 1))
-                updateLivePreview()
-            },
-        )
+            fun renderPickerGrid() {
+                pickerGridContainer.removeAllViews()
+                if (!displayPickerShowingPalettes) {
+                    val styles = ClockStyle.values().toList()
+                    addPillGrid(
+                        container = pickerGridContainer,
+                        items = styles.map { clockStyleLabel(it) to (it == selectedStyle) },
+                        columns = 4,
+                    ) { index ->
+                        val next = styles[index]
+                        if (next != selectedStyle) {
+                            selectedStyle = next
+                            saveAndNotify(IntegrationSettings.load(context).copy(clockStyle = next.name))
+                            updateLivePreview()
+                            renderPickerGrid()
+                        }
+                    }
+                } else {
+                    val skins = ClockSkin.values().toList()
+                    addPalettePillGrid(
+                        container = pickerGridContainer,
+                        skins = skins,
+                        selected = selectedSkin,
+                        columns = 4,
+                    ) { next ->
+                        if (next != selectedSkin) {
+                            selectedSkin = next
+                            saveAndNotify(IntegrationSettings.load(context).copy(clockSkin = next.name))
+                            updateLivePreview()
+                            renderPickerGrid()
+                        }
+                    }
+                }
+            }
 
-        // Inline mini-player (on Muse Dock) and analog sweep
-        addToggleRow(context.getString(R.string.settings_toggle_standby_mini_player), cfg.standbyMiniPlayerEnabled) { checked ->
-            saveAndNotify(IntegrationSettings.load(context).copy(standbyMiniPlayerEnabled = checked))
-        }
-        addToggleRow(context.getString(R.string.settings_toggle_analog_sweep), cfg.analogSweepSeconds) { checked ->
-            saveAndNotify(IntegrationSettings.load(context).copy(analogSweepSeconds = checked))
+            val previewMetaCol = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            previewMetaCol.addView(
+                TextView(context).apply {
+                    text = context.getString(R.string.settings_preview_live).uppercase(Locale.getDefault())
+                    textSize = 11f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    letterSpacing = 0.1f
+                    setTextColor(EchoUiTokens.ACCENT_MUTED)
+                },
+            )
+            previewMetaCol.addView(
+                previewSummary,
+                LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(2)
+                    bottomMargin = dp(10)
+                },
+            )
+            previewMetaCol.addView(
+                SegmentedPillView(
+                    context = context,
+                    labels = listOf(
+                        context.getString(R.string.settings_picker_style),
+                        context.getString(R.string.settings_picker_palette),
+                    ),
+                    initialIndex = if (displayPickerShowingPalettes) 1 else 0,
+                ) { idx ->
+                    displayPickerShowingPalettes = idx == 1
+                    renderPickerGrid()
+                },
+                LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+            )
+
+            previewRow.addView(previewFrame, LinearLayout.LayoutParams(dp(228), dp(114)))
+            previewRow.addView(
+                previewMetaCol,
+                LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(16) },
+            )
+            card.addView(previewRow)
+            card.addView(hairlineDivider())
+            card.addView(pickerGridContainer)
+
+            updateLivePreview()
+            renderPickerGrid()
+
+            // Clock background: Normal vs Dynamic (time of day + weather)
+            val bgRow = addCardRow(card, context.getString(R.string.settings_row_clock_bg))
+            bgRow.addView(
+                SegmentedPillView(
+                    context = context,
+                    labels = listOf(
+                        context.getString(R.string.settings_clock_bg_normal),
+                        context.getString(R.string.settings_clock_bg_dynamic),
+                    ),
+                    initialIndex = if (cfg.dynamicBackgroundEnabled) 1 else 0,
+                ) { idx ->
+                    saveAndNotify(IntegrationSettings.load(context).copy(dynamicBackgroundEnabled = idx == 1))
+                    updateLivePreview()
+                },
+            )
+
+            // Inline mini-player (on Muse Dock) and analog sweep
+            addCardToggleRow(card, context.getString(R.string.settings_toggle_standby_mini_player), cfg.standbyMiniPlayerEnabled) { checked ->
+                saveAndNotify(IntegrationSettings.load(context).copy(standbyMiniPlayerEnabled = checked))
+            }
+            addCardToggleRow(card, context.getString(R.string.settings_toggle_analog_sweep), cfg.analogSweepSeconds) { checked ->
+                saveAndNotify(IntegrationSettings.load(context).copy(analogSweepSeconds = checked))
+            }
         }
 
         // Standby swipe rotation selector (all new clocks auto-included unless disabled)
-        addSectionKicker(context.getString(R.string.settings_card_clock_rotation))
-        val allStyles = ClockStyle.values().toList()
-        var disabledSet = cfg.disabledClockStyles.toMutableSet()
-        val rotSummary = subtitleText("")
-        val rotHeaderRow = addSettingRow(context.getString(R.string.settings_card_clock_rotation))
-        rotHeaderRow.addView(rotSummary)
-        rotHeaderRow.addView(spacer(10))
-        val rotGridContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-        }
-
-        fun renderRotationGrid() {
-            val activeCount = allStyles.count { it.name !in disabledSet }
-            rotSummary.text = context.getString(R.string.settings_rotation_summary, activeCount, allStyles.size)
-            rotGridContainer.removeAllViews()
-            addPillGrid(
-                container = rotGridContainer,
-                items = allStyles.map { clockStyleLabel(it) to (it.name !in disabledSet) },
-                columns = 4,
-            ) { index ->
-                val target = allStyles[index]
-                val wasEnabled = target.name !in disabledSet
-                if (wasEnabled) {
-                    if (allStyles.count { it.name !in disabledSet } > 1) {
-                        disabledSet.add(target.name)
-                    }
-                } else {
-                    disabledSet.remove(target.name)
-                }
-                saveAndNotify(
-                    IntegrationSettings.load(context).copy(
-                        enabledClockStyles = emptyList(),
-                        disabledClockStyles = disabledSet.toList(),
-                    ),
-                )
-                renderRotationGrid()
+        addCard(context.getString(R.string.settings_card_clock_rotation)) { card ->
+            val allStyles = ClockStyle.values().toList()
+            val disabledSet = cfg.disabledClockStyles.toMutableSet()
+            val rotSummary = subtitleText("")
+            val rotHeaderRow = addCardRow(card, context.getString(R.string.settings_card_clock_rotation), showDivider = false)
+            rotHeaderRow.addView(rotSummary)
+            rotHeaderRow.addView(spacer(10))
+            val rotGridContainer = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(2))
             }
-        }
 
-        rotHeaderRow.addView(
-            pillButton(context.getString(R.string.settings_rotation_enable_all), primary = false) {
-                disabledSet.clear()
-                saveAndNotify(
-                    IntegrationSettings.load(context).copy(
-                        enabledClockStyles = emptyList(),
-                        disabledClockStyles = emptyList(),
-                    ),
-                )
-                renderRotationGrid()
-            },
-        )
-        contentBox.addView(rotGridContainer)
-        renderRotationGrid()
+            fun renderRotationGrid() {
+                val activeCount = allStyles.count { it.name !in disabledSet }
+                rotSummary.text = context.getString(R.string.settings_rotation_summary, activeCount, allStyles.size)
+                rotGridContainer.removeAllViews()
+                addPillGrid(
+                    container = rotGridContainer,
+                    items = allStyles.map { clockStyleLabel(it) to (it.name !in disabledSet) },
+                    columns = 4,
+                ) { index ->
+                    val target = allStyles[index]
+                    val wasEnabled = target.name !in disabledSet
+                    if (wasEnabled) {
+                        if (allStyles.count { it.name !in disabledSet } > 1) {
+                            disabledSet.add(target.name)
+                        }
+                    } else {
+                        disabledSet.remove(target.name)
+                    }
+                    saveAndNotify(
+                        IntegrationSettings.load(context).copy(
+                            enabledClockStyles = emptyList(),
+                            disabledClockStyles = disabledSet.toList(),
+                        ),
+                    )
+                    renderRotationGrid()
+                }
+            }
+
+            rotHeaderRow.addView(
+                pillButton(context.getString(R.string.settings_rotation_enable_all), primary = false) {
+                    disabledSet.clear()
+                    saveAndNotify(
+                        IntegrationSettings.load(context).copy(
+                            enabledClockStyles = emptyList(),
+                            disabledClockStyles = emptyList(),
+                        ),
+                    )
+                    renderRotationGrid()
+                },
+            )
+            card.addView(rotGridContainer)
+            renderRotationGrid()
+        }
     }
 
     private fun buildDisplayTab() {
@@ -982,10 +1033,14 @@ class SettingsSheetView(
                 r.addView(enableSwitch)
                 r.addView(spacer(10))
                 r.addView(
-                    pillButton(context.getString(R.string.drawer_alarms_delete), primary = false) {
+                    EchoUiKit.pillButton(
+                        context,
+                        context.getString(R.string.drawer_alarms_delete),
+                        style = EchoPillStyle.DANGER,
+                    ) {
                         AlarmScheduler.delete(context, alarm.id)
                         rebuildContent()
-                    }.apply { setTextColor(COLOR_DANGER) },
+                    },
                 )
             }
         }
@@ -1106,11 +1161,15 @@ class SettingsSheetView(
         if (pinSet) {
             pinRow.addView(spacer(8))
             pinRow.addView(
-                pillButton(context.getString(R.string.settings_owner_pin_clear_btn), primary = false) {
+                EchoUiKit.pillButton(
+                    context,
+                    context.getString(R.string.settings_owner_pin_clear_btn),
+                    style = EchoPillStyle.DANGER,
+                ) {
                     OwnerPin.clearPin(context)
                     Toast.makeText(context, R.string.settings_owner_pin_cleared, Toast.LENGTH_SHORT).show()
                     rebuildContent()
-                }.apply { setTextColor(COLOR_DANGER) },
+                },
             )
         }
 
@@ -1209,19 +1268,21 @@ class SettingsSheetView(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(
-                pillButton("−", primary = false) {
+                EchoUiKit.circleButton(context, "−") {
                     selectedHour = (selectedHour + 23) % 24
                     AppUpdater.setAutoHour(selectedHour)
                     hourLabel.text = String.format(java.util.Locale.US, "%02d:00", selectedHour)
                 },
+                LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)),
             )
             addView(hourLabel)
             addView(
-                pillButton("+", primary = false) {
+                EchoUiKit.circleButton(context, "+") {
                     selectedHour = (selectedHour + 1) % 24
                     AppUpdater.setAutoHour(selectedHour)
                     hourLabel.text = String.format(java.util.Locale.US, "%02d:00", selectedHour)
                 },
+                LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)),
             )
         }
         hourRow.addView(hourControls)
@@ -1543,9 +1604,87 @@ class SettingsSheetView(
     private fun parseCsv(raw: String): List<String> =
         raw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
-    private fun hairlineDivider(): View = View(context).apply {
-        setBackgroundColor(COLOR_DIVIDER)
-        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1))
+    private fun hairlineDivider(): View = EchoUiKit.hairlineDivider(context)
+
+    private fun addCard(title: String? = null, block: (LinearLayout) -> Unit) {
+        val card = EchoUiKit.glassCard(context, paddingHDp = 16, paddingVDp = 14)
+        if (!title.isNullOrBlank()) {
+            card.addView(
+                TextView(context).apply {
+                    text = title.uppercase(Locale.getDefault())
+                    textSize = 11.5f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    letterSpacing = 0.1f
+                    setTextColor(EchoUiTokens.ACCENT_MUTED)
+                    setPadding(0, 0, 0, dp(8))
+                },
+            )
+        }
+        block(card)
+        contentBox.addView(
+            card,
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            },
+        )
+    }
+
+    private fun addCardRow(
+        card: LinearLayout,
+        labelText: String,
+        subtitle: String? = null,
+        showDivider: Boolean = true,
+    ): LinearLayout {
+        if (showDivider) card.addView(hairlineDivider())
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val textCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        textCol.addView(
+            TextView(context).apply {
+                text = labelText
+                textSize = 15f
+                setTextColor(EchoUiTokens.TEXT_PRIMARY)
+            },
+        )
+        if (!subtitle.isNullOrBlank()) {
+            textCol.addView(
+                TextView(context).apply {
+                    text = subtitle
+                    textSize = 12.5f
+                    setTextColor(EchoUiTokens.TEXT_MUTED)
+                    setPadding(0, dp(2), 0, 0)
+                },
+            )
+        }
+        row.addView(
+            textCol,
+            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) },
+        )
+        card.addView(row)
+        return row
+    }
+
+    private fun addCardToggleRow(
+        card: LinearLayout,
+        labelText: String,
+        initial: Boolean,
+        subtitle: String? = null,
+        showDivider: Boolean = true,
+        onChange: (Boolean) -> Unit,
+    ): PillSwitchView {
+        val row = addCardRow(card, labelText, subtitle, showDivider)
+        val sw = PillSwitchView(context).apply {
+            isChecked = initial
+            onCheckedChange = onChange
+        }
+        row.addView(sw)
+        return sw
     }
 
     private fun addSectionKicker(heading: String, topPaddingDp: Int = 18) {
@@ -1555,7 +1694,7 @@ class SettingsSheetView(
                 textSize = 11.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 letterSpacing = 0.1f
-                setTextColor(COLOR_ACCENT_MUTED)
+                setTextColor(EchoUiTokens.ACCENT_MUTED)
                 setPadding(0, dp(topPaddingDp), 0, dp(6))
             },
         )
@@ -1576,7 +1715,7 @@ class SettingsSheetView(
             TextView(context).apply {
                 text = labelText
                 textSize = 15f
-                setTextColor(COLOR_TEXT_PRIMARY)
+                setTextColor(EchoUiTokens.TEXT_PRIMARY)
             },
         )
         if (!subtitle.isNullOrBlank()) {
@@ -1584,7 +1723,7 @@ class SettingsSheetView(
                 TextView(context).apply {
                     text = subtitle
                     textSize = 12.5f
-                    setTextColor(COLOR_TEXT_MUTED)
+                    setTextColor(EchoUiTokens.TEXT_MUTED)
                     setPadding(0, dp(2), 0, 0)
                 },
             )
@@ -1613,16 +1752,7 @@ class SettingsSheetView(
     }
 
     private fun inputField(hintText: String, initial: String, secret: Boolean = false): EditText =
-        EditText(context).apply {
-            hint = hintText
-            setText(initial)
-            textSize = 14f
-            setTextColor(COLOR_TEXT_PRIMARY)
-            setHintTextColor(0xFF6B7D9E.toInt())
-            background = rounded(0xFF10182B.toInt(), 10f, COLOR_BORDER_SUBTLE)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            isSingleLine = true
-            if (secret) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        EchoUiKit.inputField(context, hintText, initial, secret).apply {
             layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
             }
@@ -1631,77 +1761,29 @@ class SettingsSheetView(
     private fun subtitleText(text: String): TextView = TextView(context).apply {
         this.text = text
         textSize = 13.5f
-        setTextColor(COLOR_TEXT_MUTED)
+        setTextColor(EchoUiTokens.TEXT_MUTED)
         setPadding(0, dp(2), 0, dp(2))
     }
 
-    private fun stepperBtn(symbol: String, onClick: () -> Unit): TextView =
-        TextView(context).apply {
-            text = symbol
-            textSize = 16f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(COLOR_TEXT_SECONDARY_LIGHT)
-            gravity = Gravity.CENTER
-            minWidth = dp(40)
-            minHeight = dp(36)
-            isClickable = true
-            isFocusable = true
-            background = rippleRounded(0x00000000, 999f, 0x00000000)
-            setOnClickListener { onClick() }
-        }
-
     private fun pillButton(text: String, primary: Boolean, onClick: () -> Unit): TextView =
-        TextView(context).apply {
-            this.text = text
-            textSize = 13.5f
-            typeface = Typeface.create(
-                Typeface.DEFAULT,
-                if (primary) Typeface.BOLD else Typeface.NORMAL,
-            )
-            gravity = Gravity.CENTER
-            minHeight = dp(42)
-            minWidth = dp(48)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            isClickable = true
-            isFocusable = true
-            stylePill(this, primary)
-            setOnClickListener { onClick() }
-        }
-
-    private fun stylePill(view: TextView?, primary: Boolean) {
-        if (view == null) return
-        view.setTextColor(if (primary) COLOR_ON_ACCENT else COLOR_TEXT_SECONDARY_LIGHT)
-        view.background = rippleRounded(
-            if (primary) COLOR_ACCENT else COLOR_SURFACE_PILL,
-            999f,
-            if (primary) COLOR_ACCENT else COLOR_BORDER_SUBTLE,
+        EchoUiKit.pillButton(
+            context = context,
+            label = text,
+            style = if (primary) EchoPillStyle.PRIMARY else EchoPillStyle.SECONDARY,
+            minHeightDp = EchoUiTokens.TOUCH_MIN_HEIGHT_DP,
+            textSizeSp = 13.5f,
+            onClick = onClick,
         )
-    }
 
     private fun rippleRounded(fill: Int, radiusDp: Float, stroke: Int): Drawable =
-        RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(fill, radiusDp, stroke), null)
-
-    private fun rippleCircle(fill: Int, stroke: Int): Drawable =
-        RippleDrawable(
-            ColorStateList.valueOf(0x33FFFFFF),
-            GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(fill)
-                setStroke(dp(1), stroke)
-            },
-            null,
-        )
+        EchoUiKit.rippleRounded(context, fill, radiusDp, stroke)
 
     private fun spacer(dpWidth: Int): View = View(context).apply {
         layoutParams = LinearLayout.LayoutParams(dp(dpWidth), 1)
     }
 
-    private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = radiusDp * density
-        setColor(fill)
-        if (stroke != 0) setStroke(dp(1), stroke)
-    }
+    private fun rounded(fill: Int, radiusDp: Float, stroke: Int): GradientDrawable =
+        EchoUiKit.rounded(context, fill, radiusDp, stroke)
 
     private fun localIpv4Address(): String? = try {
         NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
@@ -1714,17 +1796,17 @@ class SettingsSheetView(
     }
 
     companion object {
-        private const val COLOR_BG = 0xFF0B1120.toInt()
-        private const val COLOR_TAB_ACTIVE = 0xFF1A253D.toInt()
-        private const val COLOR_SURFACE_PILL = 0xFF141E33.toInt()
-        private const val COLOR_BORDER_SUBTLE = 0xFF283652.toInt()
-        private const val COLOR_DIVIDER = 0x2294A3B8.toInt()
-        private const val COLOR_ACCENT = 0xFF58E4D3.toInt()
-        private const val COLOR_ACCENT_MUTED = 0xD958E4D3.toInt()
-        private const val COLOR_ON_ACCENT = 0xFF071318.toInt()
-        private const val COLOR_TEXT_PRIMARY = 0xFFF1F5F9.toInt()
-        private const val COLOR_TEXT_SECONDARY_LIGHT = 0xFFE2E8F0.toInt()
-        private const val COLOR_TEXT_MUTED = 0xFF8B9BB8.toInt()
-        private const val COLOR_DANGER = 0xFFF87171.toInt()
+        private const val COLOR_BG = EchoUiTokens.BG
+        private const val COLOR_TAB_ACTIVE = EchoUiTokens.TAB_ACTIVE
+        private const val COLOR_SURFACE_PILL = EchoUiTokens.SURFACE_PILL
+        private const val COLOR_BORDER_SUBTLE = EchoUiTokens.BORDER
+        private const val COLOR_DIVIDER = EchoUiTokens.DIVIDER
+        private const val COLOR_ACCENT = EchoUiTokens.ACCENT
+        private const val COLOR_ACCENT_MUTED = EchoUiTokens.ACCENT_MUTED
+        private const val COLOR_ON_ACCENT = EchoUiTokens.ON_ACCENT
+        private const val COLOR_TEXT_PRIMARY = EchoUiTokens.TEXT_PRIMARY
+        private const val COLOR_TEXT_SECONDARY_LIGHT = EchoUiTokens.TEXT_SECONDARY
+        private const val COLOR_TEXT_MUTED = EchoUiTokens.TEXT_MUTED
+        private const val COLOR_DANGER = EchoUiTokens.DANGER_TEXT
     }
 }

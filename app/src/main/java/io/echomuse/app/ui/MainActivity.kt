@@ -705,6 +705,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::overlayHost.isInitialized) overlayHost.destroy()
         releaseClip()
         EchoMuseRuntime.attachVideoSurface(null)
         callLiveSurface?.release()
@@ -1715,7 +1716,8 @@ class MainActivity : Activity() {
 
         val showSuspended = stage == ScreenStage.STANDBY && st.suspendedVmId != null
         val roomActive = ::roomView.isInitialized && roomView.hasScene
-        val showRoom = roomActive && (stage == ScreenStage.CALL || isResting || showSuspended)
+        // VideoCall needs the hardware H.264 decoder exclusively; pause MuseRoomView during video calls.
+        val showRoom = roomActive && ((stage == ScreenStage.CALL && !st.videoCallEnabled) || isResting || showSuspended)
         if (::roomView.isInitialized) {
             roomView.visibility = if (showRoom) View.VISIBLE else View.GONE
             roomView.setActive(showRoom)
@@ -1737,9 +1739,9 @@ class MainActivity : Activity() {
         }
         if (::callGlassCard.isInitialized) {
             val fullAvatarMode = IntegrationSettings.load(this).callFullAvatarMode
-            val useFrostedCall = stage == ScreenStage.CALL && roomActive && !fullAvatarMode
+            val useFrostedCall = stage == ScreenStage.CALL && showRoom && !fullAvatarMode
             callContainer.setBackgroundColor(if (useFrostedCall) Color.TRANSPARENT else 0xFF11172E.toInt())
-            callBodyFrameView.visibility = if (useFrostedCall && !st.liveVideoActive) View.GONE else View.VISIBLE
+            callBodyFrameView.visibility = if (useFrostedCall && !st.videoCallEnabled && !st.liveVideoActive) View.GONE else View.VISIBLE
             callGlassCard.visibility = if (useFrostedCall) View.VISIBLE else View.GONE
             if (useFrostedCall) {
                 callGlassCard.post { frostedGlass.refresh(force = true) }

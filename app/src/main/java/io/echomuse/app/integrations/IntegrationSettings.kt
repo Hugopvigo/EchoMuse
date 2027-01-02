@@ -51,6 +51,8 @@ data class EchoMuseConfig(
     val callLimitMinutes: Int = 5,
     /** Optional centered large-avatar no-text call layout. */
     val callFullAvatarMode: Boolean = false,
+    /** Persist Voice vs Video call mode across restarts. */
+    val videoCallEnabled: Boolean = false,
     /** Clock styles explicitly excluded from Standby swipe rotation (new styles auto-included). */
     val disabledClockStyles: List<String> = emptyList(),
     /** Show quick circular dock + 3x red Mute button on Standby clock. */
@@ -97,6 +99,7 @@ object IntegrationSettings {
     private const val KEY_CALL_SILENCE_PRESET = "call_silence_preset"
     private const val KEY_CALL_LIMIT_MINUTES = "call_limit_minutes"
     private const val KEY_CALL_FULL_AVATAR_MODE = "call_full_avatar_mode"
+    private const val KEY_VIDEO_CALL_ENABLED = "video_call_enabled"
     private const val KEY_DISABLED_CLOCK_STYLES = "disabled_clock_styles"
     private const val KEY_STANDBY_DOCK_ENABLED = "standby_dock_enabled"
     private const val KEY_STANDBY_MINI_PLAYER_ENABLED = "standby_mini_player_enabled"
@@ -172,6 +175,7 @@ object IntegrationSettings {
             callSilencePreset = prefs.getInt(KEY_CALL_SILENCE_PRESET, defaults.callSilencePreset).coerceIn(0, 2),
             callLimitMinutes = prefs.getInt(KEY_CALL_LIMIT_MINUTES, defaults.callLimitMinutes).coerceIn(1, 60),
             callFullAvatarMode = prefs.getBoolean(KEY_CALL_FULL_AVATAR_MODE, defaults.callFullAvatarMode),
+            videoCallEnabled = prefs.getBoolean(KEY_VIDEO_CALL_ENABLED, defaults.videoCallEnabled),
             disabledClockStyles = parseEntityList(prefs.getString(KEY_DISABLED_CLOCK_STYLES, "")),
             standbyDockEnabled = prefs.getBoolean(KEY_STANDBY_DOCK_ENABLED, defaults.standbyDockEnabled),
             standbyMiniPlayerEnabled = prefs.getBoolean(KEY_STANDBY_MINI_PLAYER_ENABLED, defaults.standbyMiniPlayerEnabled),
@@ -241,6 +245,7 @@ object IntegrationSettings {
             .putInt(KEY_CALL_SILENCE_PRESET, normalized.callSilencePreset)
             .putInt(KEY_CALL_LIMIT_MINUTES, normalized.callLimitMinutes)
             .putBoolean(KEY_CALL_FULL_AVATAR_MODE, normalized.callFullAvatarMode)
+            .putBoolean(KEY_VIDEO_CALL_ENABLED, normalized.videoCallEnabled)
             .putString(KEY_DISABLED_CLOCK_STYLES, normalized.disabledClockStyles.joinToString(","))
             .putBoolean(KEY_STANDBY_DOCK_ENABLED, normalized.standbyDockEnabled)
             .putBoolean(KEY_STANDBY_MINI_PLAYER_ENABLED, normalized.standbyMiniPlayerEnabled)

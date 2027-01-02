@@ -89,7 +89,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     private val density = context.resources.displayMetrics.density
     private val drawerPanel = LinearLayout(context)
     private val headerTitle = TextView(context)
-    private val closeBtn = TextView(context)
+    private val closeBtn = EchoUiKit.closeButton(context) { onClose?.invoke() }
     private val contentContainer = LinearLayout(context)
     private val tabHome = TextView(context)
     private val tabMedia = TextView(context)
@@ -101,6 +101,8 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     private var radioStations: List<QuickRadioStation> = emptyList()
     private var radioSearchResults: List<RadioBrowserClient.RadioStation> = emptyList()
     private var radioSearchQuery: String = ""
+    private var playingRadioUrl: String = ""
+    private var radioActive: Boolean = false
     private var alarms: List<QuickAlarmItem> = emptyList()
 
     private val pendingBrightnessRunnables = HashMap<String, Runnable>()
@@ -128,16 +130,13 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         }
         header.addView(headerTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
-        closeBtn.apply {
-            text = "✕"
-            textSize = 18f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClose?.invoke() }
-        }
-        header.addView(closeBtn, LinearLayout.LayoutParams(dp(48), dp(48)))
+        header.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+            ),
+        )
         drawerPanel.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(12)
         })
@@ -174,11 +173,8 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     }
 
     fun applyPalette(palette: ThemePalette) {
-        if (this.palette == palette) return
-        this.palette = palette
-        applyChromePalette()
-        updateTabStyles()
-        renderContent()
+        // QuickDrawer uses the unified Obsidian Mint chrome palette for visual consistency.
+        this.palette = ClockThemeEngine.palette(ClockSkin.OBSIDIAN)
     }
 
     fun setHaEntities(items: List<QuickHaEntity>) {
@@ -193,6 +189,14 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
 
     fun setRadioSearchResults(results: List<RadioBrowserClient.RadioStation>) {
         radioSearchResults = results
+        if (activeTab == QuickDrawerTab.MEDIA) renderContent()
+    }
+
+    fun setPlayingRadio(streamUrl: String, active: Boolean) {
+        val nextUrl = if (active) streamUrl else ""
+        if (playingRadioUrl == nextUrl && radioActive == active) return
+        playingRadioUrl = nextUrl
+        radioActive = active
         if (activeTab == QuickDrawerTab.MEDIA) renderContent()
     }
 
@@ -242,15 +246,12 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     }
 
     private fun applyChromePalette() {
-        val p = palette
         drawerPanel.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(ClockThemeEngine.withAlpha(p.bgTop, 246))
-            setStroke(dp(1), p.divider)
+            setColor(EchoUiTokens.BG_OVERLAY)
+            setStroke(dp(1), EchoUiTokens.BORDER)
         }
-        headerTitle.setTextColor(p.primaryText)
-        closeBtn.setTextColor(p.primaryText)
-        closeBtn.background = rippleRounded(p.cardBg, 12f, p.divider)
+        headerTitle.setTextColor(EchoUiTokens.TEXT_PRIMARY)
     }
 
     private fun setupTab(view: TextView, label: String, onClick: () -> Unit) {
@@ -272,14 +273,11 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     }
 
     private fun styleTab(view: TextView, selected: Boolean) {
-        val p = palette
-        if (selected) {
-            view.background = rounded(p.accent, 20f, p.accent)
-            view.setTextColor(contrastingText(p.accent))
-        } else {
-            view.background = rounded(p.cardBg, 20f, p.divider)
-            view.setTextColor(p.secondaryText)
-        }
+        EchoUiKit.stylePillButton(
+            context,
+            view,
+            if (selected) EchoPillStyle.PRIMARY else EchoPillStyle.SECONDARY,
+        )
     }
 
     private fun renderContent() {
@@ -296,18 +294,13 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         val p = palette
         if (haEntities.isEmpty()) {
             addEmptyMessage(context.getString(R.string.drawer_ha_empty))
-            val cfgBtn = TextView(context).apply {
-                text = context.getString(R.string.drawer_ha_configure)
-                textSize = 15f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(contrastingText(p.accent))
-                gravity = Gravity.CENTER
-                background = rippleRounded(p.accent, 14f, p.accent)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onOpenHaSettings?.invoke() }
-            }
+            val cfgBtn = EchoUiKit.pillButton(
+                context,
+                context.getString(R.string.drawer_ha_configure),
+                style = EchoPillStyle.PRIMARY,
+                minHeightDp = 48,
+                textSizeSp = 15f,
+            ) { onOpenHaSettings?.invoke() }
             contentContainer.addView(cfgBtn, rowParams())
             return
         }
@@ -345,9 +338,8 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     }
 
     private fun buildSensorChip(entity: QuickHaEntity): View {
-        val p = palette
-        val activeFill = ClockThemeEngine.lerpColor(p.cardBg, p.accent, 0.14f)
         val isBinary = domainOf(entity.entityId) == "binary_sensor"
+        val isActive = isBinary && entity.isOn
         val valueText = if (isBinary) {
             localizedHaState(entity.state)
         } else {
@@ -356,44 +348,36 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         }
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(
-                if (isBinary && entity.isOn) activeFill else p.cardBg,
-                12f,
-                if (isBinary && entity.isOn) p.accent else p.divider,
+            background = EchoUiKit.rounded(
+                context,
+                if (isActive) EchoUiTokens.CARD_ACTIVE else EchoUiTokens.CARD,
+                16f,
+                if (isActive) EchoUiTokens.ACCENT_BORDER else EchoUiTokens.BORDER,
             )
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
 
             addView(TextView(context).apply {
                 text = entity.label
                 textSize = 12f
-                setTextColor(p.secondaryText)
+                setTextColor(EchoUiTokens.TEXT_MUTED)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             })
             addView(TextView(context).apply {
                 text = valueText
-                textSize = 16f
+                textSize = 17f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(if (isBinary && entity.isOn) p.accent else p.primaryText)
+                setTextColor(if (isActive) EchoUiTokens.ACCENT else EchoUiTokens.TEXT_PRIMARY)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(2)
+                topMargin = dp(3)
             })
         }
     }
 
     private fun buildLightCard(entity: QuickHaEntity): View {
-        val p = palette
-        val activeFill = ClockThemeEngine.lerpColor(p.cardBg, p.accent, 0.16f)
-        val fill = if (entity.isOn) activeFill else p.cardBg
-        val stroke = if (entity.isOn) p.accent else p.divider
-
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(fill, 14f, stroke)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
+        val card = EchoUiKit.glassCard(context, paddingHDp = 16, paddingVDp = 14, active = entity.isOn)
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -402,42 +386,42 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             isFocusable = true
             setOnClickListener { onToggleHaEntity?.invoke(entity.entityId) }
         }
-        header.addView(buildEntityLabelColumn(entity), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+        val stateSubtitle = if (entity.isOn && entity.brightness != null) {
+            "${localizedHaState(entity.state)} · ${entity.brightness.coerceIn(0, 100)}%"
+        } else {
+            localizedHaState(entity.state)
+        }
+        val (labelCol, statusSubView) = buildEntityLabelColumnWithStatus(entity.label, stateSubtitle, entity.isOn)
+        header.addView(labelCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(12)
         })
-        val statusLabel = TextView(context).apply {
-            text = if (entity.isOn && entity.brightness != null) {
-                "${localizedHaState(entity.state)} · ${entity.brightness.coerceIn(0, 100)}%"
-            } else {
-                localizedHaState(entity.state)
-            }
-            textSize = 13f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(if (entity.isOn) p.accent else p.secondaryText)
+        val sw = PillSwitchView(context).apply {
+            isChecked = entity.isOn
+            onCheckedChange = { onToggleHaEntity?.invoke(entity.entityId) }
         }
-        header.addView(statusLabel)
+        header.addView(sw)
         card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         if (entity.isOn && entity.supportsBrightness) {
             val initialPct = (entity.brightness ?: 100).coerceIn(0, 100)
             val pctReadout = TextView(context).apply {
                 text = "☀ $initialPct%"
-                textSize = 12f
+                textSize = 12.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(p.secondaryText)
-                minWidth = dp(52)
+                setTextColor(EchoUiTokens.ACCENT)
+                minWidth = dp(56)
             }
             val slider = SeekBar(context).apply {
                 max = 100
                 progress = initialPct
-                thumbTintList = ColorStateList.valueOf(p.accent)
-                progressTintList = ColorStateList.valueOf(p.accent)
-                progressBackgroundTintList = ColorStateList.valueOf(p.divider)
+                thumbTintList = ColorStateList.valueOf(EchoUiTokens.ACCENT)
+                progressTintList = ColorStateList.valueOf(EchoUiTokens.ACCENT)
+                progressBackgroundTintList = ColorStateList.valueOf(EchoUiTokens.BORDER)
                 setPadding(dp(8), dp(10), dp(8), dp(10))
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                         pctReadout.text = "☀ $progress%"
-                        statusLabel.text = "${localizedHaState(entity.state)} · $progress%"
+                        statusSubView.text = "${localizedHaState(entity.state)} · $progress%"
                         if (fromUser) {
                             scheduleBrightnessDispatch(entity.entityId, progress)
                         }
@@ -474,27 +458,22 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             val nearestK = currentK?.let { k -> KELVIN_PRESETS.minByOrNull { abs(it - k) } }
             KELVIN_PRESETS.forEachIndexed { idx, kelvin ->
                 val selected = nearestK == kelvin
-                val chip = TextView(context).apply {
-                    text = "${kelvin}K"
-                    textSize = 12f
-                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    background = rippleRounded(
-                        if (selected) p.accent else p.cardBg,
-                        10f,
-                        if (selected) p.accent else p.divider,
-                    )
-                    setTextColor(if (selected) contrastingText(p.accent) else p.primaryText)
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { onSetLightColorTemp?.invoke(entity.entityId, kelvin) }
+                val chip = EchoUiKit.pillButton(
+                    context,
+                    "${kelvin}K",
+                    style = if (selected) EchoPillStyle.PRIMARY else EchoPillStyle.SECONDARY,
+                    minHeightDp = 42,
+                    textSizeSp = 12.5f,
+                ) { onSetLightColorTemp?.invoke(entity.entityId, kelvin) }.apply {
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                    minWidth = 0
                 }
-                kelvinRow.addView(chip, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                kelvinRow.addView(chip, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
                     if (idx < KELVIN_PRESETS.lastIndex) marginEnd = dp(8)
                 })
             }
             card.addView(kelvinRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
+                topMargin = dp(10)
             })
         }
 
@@ -502,29 +481,25 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
     }
 
     private fun buildClimateCard(entity: QuickHaEntity): View {
-        val p = palette
-        val activeFill = ClockThemeEngine.lerpColor(p.cardBg, p.accent, 0.14f)
         val unit = entity.unitOfMeasurement.trim().ifEmpty { "°C" }
         var targetTemp = entity.targetTemperature ?: entity.currentTemperature ?: 21.0
 
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(if (entity.isOn) activeFill else p.cardBg, 14f, if (entity.isOn) p.accent else p.divider)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
+        val card = EchoUiKit.glassCard(context, paddingHDp = 16, paddingVDp = 14, active = entity.isOn)
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(buildEntityLabelColumn(entity), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+        val currentMeta = entity.currentTemperature?.let { "Actual ${formatTemp(it, unit)}" } ?: localizedHaState(entity.state)
+        val (labelCol, _) = buildEntityLabelColumnWithStatus(entity.label, currentMeta, entity.isOn)
+        header.addView(labelCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(12)
         })
         header.addView(TextView(context).apply {
             text = localizedHaState(entity.state)
-            textSize = 13f
+            textSize = 12.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(if (entity.isOn) p.accent else p.secondaryText)
+            setTextColor(if (entity.isOn) EchoUiTokens.ACCENT else EchoUiTokens.TEXT_MUTED)
         })
         card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -533,26 +508,13 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val tempsCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
         val targetView = TextView(context).apply {
             text = formatTemp(targetTemp, unit)
-            textSize = 22f
+            textSize = 24f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(p.primaryText)
+            setTextColor(EchoUiTokens.ACCENT)
+            gravity = Gravity.CENTER
         }
-        tempsCol.addView(targetView)
-        if (entity.currentTemperature != null) {
-            tempsCol.addView(TextView(context).apply {
-                text = "Current: ${formatTemp(entity.currentTemperature, unit)}"
-                textSize = 12f
-                setTextColor(p.secondaryText)
-            })
-        }
-        controlRow.addView(tempsCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = dp(10)
-        })
 
         fun stepTemp(delta: Double) {
             val next = (((targetTemp + delta) * 2.0).roundToInt() / 2.0).coerceIn(5.0, 35.0)
@@ -561,55 +523,42 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             onSetClimateTemperature?.invoke(entity.entityId, next)
         }
 
-        val minusBtn = buildActionButton("−", p.cardBg, p.divider, p.primaryText) { stepTemp(-0.5) }
-        val plusBtn = buildActionButton("+", p.accent, p.accent, contrastingText(p.accent)) { stepTemp(0.5) }
+        val minusBtn = EchoUiKit.circleButton(context, "−", primary = false) { stepTemp(-0.5) }
+        val plusBtn = EchoUiKit.circleButton(context, "+", primary = true) { stepTemp(0.5) }
 
-        controlRow.addView(minusBtn, LinearLayout.LayoutParams(dp(56), dp(48)).apply { marginEnd = dp(8) })
-        controlRow.addView(plusBtn, LinearLayout.LayoutParams(dp(56), dp(48)))
+        controlRow.addView(minusBtn, LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)))
+        controlRow.addView(targetView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        controlRow.addView(plusBtn, LinearLayout.LayoutParams(dp(EchoUiTokens.STEPPER_BTN_SIZE_DP), dp(EchoUiTokens.STEPPER_BTN_SIZE_DP)))
 
         card.addView(controlRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(10)
+            topMargin = dp(12)
         })
         return card
     }
 
     private fun buildCoverCard(entity: QuickHaEntity): View {
-        val p = palette
-        val activeFill = ClockThemeEngine.lerpColor(p.cardBg, p.accent, 0.14f)
-
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(if (entity.isOn) activeFill else p.cardBg, 14f, if (entity.isOn) p.accent else p.divider)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
+        val card = EchoUiKit.glassCard(context, paddingHDp = 16, paddingVDp = 14, active = entity.isOn)
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(buildEntityLabelColumn(entity), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = dp(12)
-        })
         val posLabel = entity.coverPosition?.let { "${it.coerceIn(0, 100)}%" } ?: localizedHaState(entity.state)
-        header.addView(TextView(context).apply {
-            text = posLabel
-            textSize = 14f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(if (entity.isOn) p.accent else p.secondaryText)
-        })
+        val (labelCol, _) = buildEntityLabelColumnWithStatus(entity.label, posLabel, entity.isOn)
+        header.addView(labelCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val openBtn = buildActionButton("▲", p.cardBg, p.divider, p.primaryText) {
+        val openBtn = EchoUiKit.pillButton(context, "▲", EchoPillStyle.SECONDARY, minHeightDp = 46, textSizeSp = 16f) {
             onControlCover?.invoke(entity.entityId, "open")
         }
-        val stopBtn = buildActionButton("■", p.cardBg, p.divider, p.accent) {
+        val stopBtn = EchoUiKit.pillButton(context, "■", EchoPillStyle.PRIMARY, minHeightDp = 46, textSizeSp = 15f) {
             onControlCover?.invoke(entity.entityId, "stop")
         }
-        val closeBtn = buildActionButton("▼", p.cardBg, p.divider, p.primaryText) {
+        val closeBtn = EchoUiKit.pillButton(context, "▼", EchoPillStyle.SECONDARY, minHeightDp = 46, textSizeSp = 16f) {
             onControlCover?.invoke(entity.entityId, "close")
         }
         btnRow.addView(openBtn, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
@@ -617,92 +566,80 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         btnRow.addView(closeBtn, LinearLayout.LayoutParams(0, dp(46), 1f))
 
         card.addView(btnRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(10)
+            topMargin = dp(12)
         })
         return card
     }
 
     private fun buildGenericToggleCard(entity: QuickHaEntity): View {
-        val p = palette
-        val activeFill = ClockThemeEngine.lerpColor(p.cardBg, p.accent, 0.18f)
-        val fill = if (entity.isOn) activeFill else p.cardBg
-        val stroke = if (entity.isOn) p.accent else p.divider
+        val card = EchoUiKit.glassCard(context, paddingHDp = 16, paddingVDp = 14, active = entity.isOn)
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
+        card.isClickable = true
+        card.isFocusable = true
+        card.setOnClickListener { onToggleHaEntity?.invoke(entity.entityId) }
 
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rippleRounded(fill, 14f, stroke)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onToggleHaEntity?.invoke(entity.entityId) }
-
-            addView(buildEntityLabelColumn(entity), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(12)
-            })
-            addView(TextView(context).apply {
-                text = localizedHaState(entity.state)
-                textSize = 13f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(if (entity.isOn) p.accent else p.secondaryText)
-            })
+        val (labelCol, _) = buildEntityLabelColumnWithStatus(entity.label, localizedHaState(entity.state), entity.isOn)
+        card.addView(labelCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(12)
+        })
+        val sw = PillSwitchView(context).apply {
+            isChecked = entity.isOn
+            onCheckedChange = { onToggleHaEntity?.invoke(entity.entityId) }
         }
+        card.addView(sw)
+        return card
     }
 
-    private fun buildEntityLabelColumn(entity: QuickHaEntity): LinearLayout {
-        val p = palette
-        return LinearLayout(context).apply {
+    private fun buildEntityLabelColumnWithStatus(
+        title: String,
+        status: String,
+        active: Boolean,
+    ): Pair<LinearLayout, TextView> {
+        val statusView = TextView(context).apply {
+            text = status
+            textSize = 12.5f
+            setTextColor(if (active) EchoUiTokens.ACCENT else EchoUiTokens.TEXT_MUTED)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(context).apply {
-                text = entity.label
-                textSize = 16f
+                text = title
+                textSize = 15.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(p.primaryText)
+                setTextColor(EchoUiTokens.TEXT_PRIMARY)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             })
-            addView(TextView(context).apply {
-                text = entity.entityId
-                textSize = 12f
-                setTextColor(p.secondaryText)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+            addView(statusView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(2)
             })
         }
+        return col to statusView
     }
 
     private fun renderMediaTab() {
-        val p = palette
-        val stopBtn = TextView(context).apply {
-            text = context.getString(R.string.drawer_media_stop)
-            textSize = 15f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFFFFB4AB.toInt())
-            gravity = Gravity.CENTER
-            background = rippleRounded(0xFF331819.toInt(), 14f, 0xFF7D2E2A.toInt())
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onStopRadio?.invoke() }
+        if (radioActive) {
+            val stopBtn = EchoUiKit.pillButton(
+                context,
+                context.getString(R.string.drawer_media_stop),
+                style = EchoPillStyle.DANGER,
+                minHeightDp = 48,
+                textSizeSp = 14.5f,
+            ) { onStopRadio?.invoke() }
+            contentContainer.addView(stopBtn, rowParams())
         }
-        contentContainer.addView(stopBtn, rowParams())
 
         // Compact Radio Browser search bar
         val searchRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val searchInput = EditText(context).apply {
-            setText(radioSearchQuery)
+        val searchInput = EchoUiKit.inputField(context, "Radio Browser…", radioSearchQuery).apply {
             setSelection(radioSearchQuery.length)
-            hint = "Radio Browser…"
-            setHintTextColor(ClockThemeEngine.withAlpha(p.secondaryText, 160))
-            setTextColor(p.primaryText)
-            textSize = 14f
-            isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            background = rounded(p.cardBg, 12f, p.divider)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -720,21 +657,12 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
                 }
             }
         }
-        val searchBtn = TextView(context).apply {
-            text = "🔍"
-            textSize = 17f
-            gravity = Gravity.CENTER
-            background = rippleRounded(p.accent, 12f, p.accent)
-            setTextColor(contrastingText(p.accent))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                val q = radioSearchQuery.trim()
-                if (q.isNotEmpty()) onSearchRadio?.invoke(q)
-            }
+        val searchBtn = EchoUiKit.circleButton(context, "🔍", primary = true, textSizeSp = 16f) {
+            val q = radioSearchQuery.trim()
+            if (q.isNotEmpty()) onSearchRadio?.invoke(q)
         }
         searchRow.addView(searchInput, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
-        searchRow.addView(searchBtn, LinearLayout.LayoutParams(dp(48), dp(46)))
+        searchRow.addView(searchBtn, LinearLayout.LayoutParams(dp(46), dp(46)))
         contentContainer.addView(searchRow, rowParams())
 
         // Radio Browser search results
@@ -748,27 +676,22 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
                 text = "Radio Browser (${radioSearchResults.size})"
                 textSize = 12f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(p.accent)
+                setTextColor(EchoUiTokens.ACCENT_MUTED)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            resultsHeader.addView(TextView(context).apply {
-                text = "✕"
-                textSize = 13f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(p.secondaryText)
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
+            resultsHeader.addView(
+                EchoUiKit.circleButton(context, "✕", primary = false, textSizeSp = 13f) {
                     radioSearchResults = emptyList()
                     renderContent()
-                }
-            })
+                },
+                LinearLayout.LayoutParams(dp(34), dp(34)),
+            )
             contentContainer.addView(resultsHeader, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(6)
+                bottomMargin = dp(8)
             })
 
             radioSearchResults.forEach { station ->
                 val isSaved = savedUrls.contains(station.url)
+                val isPlayingThis = radioActive && playingRadioUrl == station.url
                 val meta = buildString {
                     if (station.country.isNotBlank()) append(station.country)
                     if (station.bitrate > 0) {
@@ -776,26 +699,24 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
                         append("${station.bitrate} kbps")
                     }
                 }
-                val row = LinearLayout(context).apply {
+                val row = EchoUiKit.glassCard(context, paddingHDp = 14, paddingVDp = 10, active = isPlayingThis).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = rounded(p.cardBg, 14f, p.divider)
-                    setPadding(dp(14), dp(10), dp(10), dp(10))
                 }
                 val infoCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 infoCol.addView(TextView(context).apply {
                     text = station.name
-                    textSize = 15f
+                    textSize = 14.5f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    setTextColor(p.primaryText)
+                    setTextColor(EchoUiTokens.TEXT_PRIMARY)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 })
                 if (meta.isNotEmpty()) {
                     infoCol.addView(TextView(context).apply {
                         text = meta
-                        textSize = 11f
-                        setTextColor(p.secondaryText)
+                        textSize = 11.5f
+                        setTextColor(EchoUiTokens.TEXT_MUTED)
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                     })
@@ -804,17 +725,21 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
                     marginEnd = dp(8)
                 })
 
-                val playBtn = buildActionButton("▶", p.accent, p.accent, contrastingText(p.accent)) {
-                    onPlayRadio?.invoke(station.name, station.url)
-                }
-                val saveBtn = buildActionButton(
-                    "★",
-                    if (isSaved) ClockThemeEngine.withAlpha(p.accent, 64) else p.cardBg,
-                    if (isSaved) p.accent else p.divider,
-                    if (isSaved) p.accent else p.primaryText,
+                val playBtn = EchoUiKit.circleButton(
+                    context,
+                    if (isPlayingThis) "■" else "▶",
+                    primary = !isPlayingThis,
+                    danger = isPlayingThis,
+                    textSizeSp = 15f,
                 ) {
-                    onSaveRadioStation?.invoke(station)
+                    if (isPlayingThis) onStopRadio?.invoke() else onPlayRadio?.invoke(station.name, station.url)
                 }
+                val saveBtn = EchoUiKit.circleButton(
+                    context,
+                    "★",
+                    primary = isSaved,
+                    textSizeSp = 15f,
+                ) { onSaveRadioStation?.invoke(station) }
                 row.addView(playBtn, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(6) })
                 row.addView(saveBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
                 contentContainer.addView(row, rowParams())
@@ -826,96 +751,115 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             return
         }
 
+        val isEs = Locale.getDefault().language.equals("es", ignoreCase = true)
         radioStations.forEach { station ->
+            val isPlayingThis = radioActive && playingRadioUrl == station.url
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = rounded(p.cardBg, 14f, p.divider)
-                setPadding(dp(14), dp(8), dp(8), dp(8))
             }
-            val playArea = TextView(context).apply {
-                text = "▶  ${station.name}"
-                textSize = 15f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(p.primaryText)
+
+            // Full-pill tactile station button: Obsidian Mint when playing (tap to stop), soft pill when idle (tap to play)
+            val stationPill = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(2), dp(8), dp(8), dp(8))
+                minimumHeight = dp(48)
+                setPadding(dp(18), dp(10), dp(16), dp(10))
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { onPlayRadio?.invoke(station.name, station.url) }
+                background = EchoUiKit.rippleRounded(
+                    context,
+                    if (isPlayingThis) EchoUiTokens.ACCENT else EchoUiTokens.SURFACE_PILL,
+                    EchoUiTokens.RADIUS_PILL,
+                    if (isPlayingThis) EchoUiTokens.ACCENT else EchoUiTokens.BORDER,
+                    ripple = if (isPlayingThis) EchoUiTokens.RIPPLE_DARK else EchoUiTokens.RIPPLE_LIGHT,
+                )
+                setOnClickListener {
+                    if (isPlayingThis) {
+                        onStopRadio?.invoke()
+                    } else {
+                        onPlayRadio?.invoke(station.name, station.url)
+                    }
+                }
             }
-            row.addView(playArea, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
+            stationPill.addView(
+                TextView(context).apply {
+                    text = station.name
+                    textSize = 14.5f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(if (isPlayingThis) EchoUiTokens.ON_ACCENT else EchoUiTokens.TEXT_PRIMARY)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
+            )
+            stationPill.addView(
+                TextView(context).apply {
+                    text = if (isPlayingThis) {
+                        if (isEs) "■ Parar" else "■ Stop"
+                    } else {
+                        "▶"
+                    }
+                    textSize = if (isPlayingThis) 12.5f else 13f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(if (isPlayingThis) EchoUiTokens.ON_ACCENT else EchoUiTokens.TEXT_MUTED)
+                },
+            )
+            row.addView(stationPill, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
             })
 
-            val removeBtn = TextView(context).apply {
-                text = "✕"
-                textSize = 15f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(0xFFFFB4AB.toInt())
-                gravity = Gravity.CENTER
-                background = rippleRounded(0xFF3A1A1A.toInt(), 10f, 0xFF7D2E2A.toInt())
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onRemoveRadioStation?.invoke(station.url) }
+            val removeBtn = EchoUiKit.circleButton(context, "✕", danger = true, textSizeSp = 14f) {
+                onRemoveRadioStation?.invoke(station.url)
             }
-            row.addView(removeBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
+            row.addView(removeBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
 
             contentContainer.addView(row, rowParams())
         }
     }
 
     private fun renderAlarmsTab() {
-        val p = palette
-        val addBtn = TextView(context).apply {
-            text = context.getString(R.string.drawer_alarms_add)
-            textSize = 15f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(contrastingText(p.accent))
-            gravity = Gravity.CENTER
-            background = rippleRounded(p.accent, 14f, p.accent)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onAddAlarmClick?.invoke() }
-        }
+        val addBtn = EchoUiKit.pillButton(
+            context,
+            context.getString(R.string.drawer_alarms_add),
+            style = EchoPillStyle.PRIMARY,
+            minHeightDp = 48,
+            textSizeSp = 15f,
+        ) { onAddAlarmClick?.invoke() }
         contentContainer.addView(addBtn, rowParams())
 
-        // Quick Timers pill row (+1m, +3m, +5m, +10m, +15m, +30m)
-        val timersRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        QUICK_TIMER_MINUTES.forEachIndexed { idx, minutes ->
-            val pill = TextView(context).apply {
-                text = "+${minutes}m"
-                textSize = 12f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(p.primaryText)
-                gravity = Gravity.CENTER
-                background = rippleRounded(p.cardBg, 18f, p.divider)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onQuickTimerClick?.invoke(minutes) }
+        // Quick Timers in 2 spacious 3-column rows of full pills (+1m, +3m, +5m / +10m, +15m, +30m)
+        QUICK_TIMER_MINUTES.toList().chunked(3).forEach { chunk ->
+            val timersRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            timersRow.addView(pill, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                if (idx < QUICK_TIMER_MINUTES.lastIndex) marginEnd = dp(6)
-            })
+            chunk.forEachIndexed { idx, minutes ->
+                val pill = EchoUiKit.pillButton(
+                    context,
+                    "+${minutes}m",
+                    style = EchoPillStyle.SECONDARY,
+                    minHeightDp = 46,
+                    textSizeSp = 13.5f,
+                ) { onQuickTimerClick?.invoke(minutes) }.apply {
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    minWidth = 0
+                }
+                timersRow.addView(pill, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                    if (idx < chunk.lastIndex) marginEnd = dp(8)
+                })
+            }
+            contentContainer.addView(timersRow, rowParams())
         }
-        contentContainer.addView(timersRow, rowParams())
 
         if (alarms.isEmpty()) {
             addEmptyMessage(context.getString(R.string.drawer_alarms_empty))
             return
         }
         alarms.forEach { alarm ->
-            val row = LinearLayout(context).apply {
+            val row = EchoUiKit.glassCard(context, paddingHDp = 16, paddingVDp = 14, active = alarm.enabled && !alarm.isTimer).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = rounded(p.cardBg, 14f, p.divider)
-                setPadding(dp(14), dp(12), dp(10), dp(12))
             }
 
             val textCol = LinearLayout(context).apply {
@@ -924,57 +868,40 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
             }
             textCol.addView(TextView(context).apply {
                 text = alarm.timeText
-                textSize = 21f
+                textSize = 23f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(p.primaryText)
+                setTextColor(EchoUiTokens.TEXT_PRIMARY)
             })
             if (alarm.label.isNotBlank()) {
                 textCol.addView(TextView(context).apply {
                     text = alarm.label
                     textSize = 13f
-                    setTextColor(p.secondaryText)
+                    setTextColor(EchoUiTokens.TEXT_MUTED)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 })
             }
             row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(10)
             })
 
             if (!alarm.isTimer) {
-                val toggle = Switch(context).apply {
+                val toggle = PillSwitchView(context).apply {
                     isChecked = alarm.enabled
-                    thumbTintList = ColorStateList.valueOf(if (alarm.enabled) p.accent else p.secondaryText)
-                    trackTintList = ColorStateList.valueOf(
-                        if (alarm.enabled) ClockThemeEngine.withAlpha(p.accent, 110) else p.divider,
-                    )
-                    setOnCheckedChangeListener { _, isChecked ->
+                    onCheckedChange = { isChecked ->
                         textCol.alpha = if (isChecked) 1f else 0.5f
-                        thumbTintList = ColorStateList.valueOf(if (isChecked) p.accent else p.secondaryText)
-                        trackTintList = ColorStateList.valueOf(
-                            if (isChecked) ClockThemeEngine.withAlpha(p.accent, 110) else p.divider,
-                        )
                         onToggleAlarmEnabled?.invoke(alarm.id, isChecked)
                     }
                 }
-                row.addView(toggle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)).apply {
-                    marginEnd = dp(8)
+                row.addView(toggle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(10)
                 })
             }
 
-            val deleteBtn = TextView(context).apply {
-                text = context.getString(R.string.drawer_alarms_delete)
-                textSize = 13f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(0xFFFFB4AB.toInt())
-                gravity = Gravity.CENTER
-                background = rippleRounded(0xFF3A1A1A.toInt(), 12f, 0xFF7D2E2A.toInt())
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onDeleteAlarm?.invoke(alarm.id) }
+            val deleteBtn = EchoUiKit.circleButton(context, "✕", danger = true, textSizeSp = 15f) {
+                onDeleteAlarm?.invoke(alarm.id)
             }
-            row.addView(deleteBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+            row.addView(deleteBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
 
             contentContainer.addView(row, rowParams())
         }
@@ -1012,7 +939,7 @@ class QuickDrawerView(context: Context) : FrameLayout(context) {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         setTextColor(textColor)
         gravity = Gravity.CENTER
-        background = rippleRounded(fill, 12f, stroke)
+        background = rippleRounded(fill, EchoUiTokens.RADIUS_PILL, stroke)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }

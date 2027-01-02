@@ -49,7 +49,7 @@ class WeatherDetailSheetView(context: Context) : FrameLayout(context) {
     private val conditionMetaView = TextView(context)
     private val currentIconView = TextView(context)
     private val currentTempView = TextView(context)
-    private val closeBtn = TextView(context)
+    private val closeBtn = EchoUiKit.closeButton(context) { dismiss() }
 
     private val hourlyLabelView = TextView(context)
     private val sparklineView = HourlySparklineView(context)
@@ -130,17 +130,13 @@ class WeatherDetailSheetView(context: Context) : FrameLayout(context) {
             },
         )
 
-        closeBtn.apply {
-            text = "✕"
-            contentDescription = context.getString(R.string.cd_close)
-            textSize = 16f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { dismiss() }
-        }
-        headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
+        headerRow.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+            ),
+        )
 
         cardRoot.addView(
             headerRow,
@@ -233,8 +229,8 @@ class WeatherDetailSheetView(context: Context) : FrameLayout(context) {
             metaParts.joinToString("  •  ")
         }
 
-        sparklineView.setForecast(snapshot.hourly, palette)
-        renderDailyRow(snapshot.days, palette, isEs)
+        sparklineView.setForecast(snapshot.hourly, this.palette)
+        renderDailyRow(snapshot.days, this.palette, isEs)
 
         animate().cancel()
         if (visibility != View.VISIBLE) {
@@ -276,27 +272,20 @@ class WeatherDetailSheetView(context: Context) : FrameLayout(context) {
     }
 
     private fun applyPalette(palette: ThemePalette) {
-        this.palette = palette
+        this.palette = ClockThemeEngine.palette(ClockSkin.OBSIDIAN)
         cardBackground.apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpf(20f)
-            setColor(ClockThemeEngine.withAlpha(palette.cardBg, 0xF5))
-            setStroke(dp(1), palette.divider)
+            cornerRadius = dpf(EchoUiTokens.RADIUS_CARD)
+            setColor(EchoUiTokens.CARD)
+            setStroke(dp(1), EchoUiTokens.BORDER)
         }
-        cityTitleView.setTextColor(palette.primaryText)
-        conditionMetaView.setTextColor(palette.secondaryText)
-        currentIconView.setTextColor(palette.accent)
-        currentTempView.setTextColor(palette.primaryText)
-        hourlyLabelView.setTextColor(palette.secondaryText)
-        dailyLabelView.setTextColor(palette.secondaryText)
-        dividerView.setBackgroundColor(ClockThemeEngine.withAlpha(palette.divider, 0xBB))
-
-        closeBtn.setTextColor(palette.primaryText)
-        closeBtn.background = rippleRounded(
-            fillColor = ClockThemeEngine.withAlpha(palette.bgBottom, 0xDD),
-            strokeColor = palette.divider,
-            rippleColor = ClockThemeEngine.withAlpha(palette.accent, 0x44),
-        )
+        cityTitleView.setTextColor(EchoUiTokens.TEXT_PRIMARY)
+        conditionMetaView.setTextColor(EchoUiTokens.TEXT_MUTED)
+        currentIconView.setTextColor(EchoUiTokens.ACCENT)
+        currentTempView.setTextColor(EchoUiTokens.TEXT_PRIMARY)
+        hourlyLabelView.setTextColor(EchoUiTokens.ACCENT_MUTED)
+        dailyLabelView.setTextColor(EchoUiTokens.ACCENT_MUTED)
+        dividerView.setBackgroundColor(EchoUiTokens.DIVIDER)
     }
 
     private fun renderDailyRow(days: List<DailyForecast>, palette: ThemePalette, isEs: Boolean) {

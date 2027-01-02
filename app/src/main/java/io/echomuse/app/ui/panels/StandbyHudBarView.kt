@@ -195,17 +195,16 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
     }
 
     fun applyPalette(palette: ThemePalette) {
-        this.palette = palette
+        this.palette = ClockThemeEngine.palette(ClockSkin.OBSIDIAN)
         pillBackground.apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpf(32f)
-            setColor(ClockThemeEngine.withAlpha(palette.cardBg, 0xE6))
-            setStroke(dp(1), ClockThemeEngine.withAlpha(palette.divider, 0xCC))
+            setColor(EchoUiTokens.BG_OVERLAY)
+            setStroke(dp(1), EchoUiTokens.BORDER)
         }
 
-        val dividerColor = ClockThemeEngine.withAlpha(palette.divider, 0xAA)
         for (div in dividers) {
-            div.setBackgroundColor(dividerColor)
+            div.setBackgroundColor(EchoUiTokens.DIVIDER)
         }
 
         updateButtonStyles()
@@ -351,39 +350,32 @@ class StandbyHudBarView(context: Context) : FrameLayout(context) {
     }
 
     private fun updateButtonStyles() {
-        val normalBg = ClockThemeEngine.withAlpha(palette.bgBottom, 0xCC)
-        val normalStroke = ClockThemeEngine.withAlpha(palette.divider, 0x99)
-        val rippleColor = ClockThemeEngine.withAlpha(palette.accent, 0x4D)
-
-        val primaryBg = ClockThemeEngine.withAlpha(palette.accent, 0x2E)
-        val primaryStroke = ClockThemeEngine.withAlpha(palette.accent, 0xBB)
-
-        val nightActiveBg = ClockThemeEngine.withAlpha(palette.accentAlt, 0x38)
-        val nightActiveStroke = ClockThemeEngine.withAlpha(palette.accentAlt, 0xCC)
-
         for (btn in allButtons) {
             when (btn) {
-                talkBtn -> {
-                    btn.setTextColor(palette.accent)
-                    btn.background = ripplePill(primaryBg, primaryStroke, rippleColor)
-                }
+                talkBtn -> EchoUiKit.stylePillButton(context, btn, EchoPillStyle.PRIMARY)
                 nightBtn -> {
                     if (nightActive) {
-                        btn.setTextColor(palette.accentAlt)
-                        btn.background = ripplePill(nightActiveBg, nightActiveStroke, rippleColor)
+                        btn.setTextColor(EchoUiTokens.ACCENT)
+                        btn.background = EchoUiKit.rippleRounded(
+                            context,
+                            EchoUiTokens.ACCENT_SOFT,
+                            EchoUiTokens.RADIUS_PILL,
+                            EchoUiTokens.ACCENT_BORDER,
+                        )
                     } else {
-                        btn.setTextColor(palette.primaryText)
-                        btn.background = ripplePill(normalBg, normalStroke, rippleColor)
+                        EchoUiKit.stylePillButton(context, btn, EchoPillStyle.SECONDARY)
                     }
                 }
                 studioBtn -> {
-                    btn.setTextColor(palette.accentAlt)
-                    btn.background = ripplePill(normalBg, normalStroke, rippleColor)
+                    btn.setTextColor(EchoUiTokens.ACCENT)
+                    btn.background = EchoUiKit.rippleRounded(
+                        context,
+                        EchoUiTokens.SURFACE_PILL,
+                        EchoUiTokens.RADIUS_PILL,
+                        EchoUiTokens.BORDER,
+                    )
                 }
-                else -> {
-                    btn.setTextColor(palette.primaryText)
-                    btn.background = ripplePill(normalBg, normalStroke, rippleColor)
-                }
+                else -> EchoUiKit.stylePillButton(context, btn, EchoPillStyle.SECONDARY)
             }
         }
     }

@@ -112,11 +112,11 @@ class PillSwitchView(context: Context) : View(context) {
     }
 
     companion object {
-        private const val COLOR_TRACK_OFF = 0xFF1E293B.toInt()
-        private const val COLOR_BORDER_OFF = 0xFF334155.toInt()
-        private const val COLOR_TRACK_ON = 0xFF58E4D3.toInt()
-        private const val COLOR_THUMB_OFF = 0xFFF8FAFC.toInt()
-        private const val COLOR_THUMB_ON = 0xFF071318.toInt()
+        private const val COLOR_TRACK_OFF = EchoUiTokens.SURFACE_PILL
+        private const val COLOR_BORDER_OFF = EchoUiTokens.BORDER
+        private const val COLOR_TRACK_ON = EchoUiTokens.ACCENT
+        private const val COLOR_THUMB_OFF = EchoUiTokens.TEXT_PRIMARY
+        private const val COLOR_THUMB_ON = EchoUiTokens.ON_ACCENT
     }
 }
 
@@ -142,8 +142,8 @@ class SegmentedPillView(
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 999f * density
-            setColor(0xFF141E33.toInt())
-            setStroke(dp(1), 0xFF283652.toInt())
+            setColor(EchoUiTokens.SURFACE_PILL)
+            setStroke(dp(1), EchoUiTokens.BORDER)
         }
 
         labels.forEachIndexed { idx, label ->
@@ -152,9 +152,9 @@ class SegmentedPillView(
                 textSize = 13.5f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 gravity = Gravity.CENTER
-                minHeight = dp(36)
-                minWidth = dp(52)
-                setPadding(dp(14), dp(6), dp(14), dp(6))
+                minHeight = dp(40)
+                minWidth = dp(56)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -185,13 +185,17 @@ class SegmentedPillView(
     private fun applyStyles() {
         buttons.forEachIndexed { idx, btn ->
             val active = idx == selectedIndex
-            btn.setTextColor(if (active) 0xFF071318.toInt() else 0xFF94A3B8.toInt())
+            btn.setTextColor(if (active) EchoUiTokens.ON_ACCENT else EchoUiTokens.TEXT_MUTED)
             val fill = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 999f * density
-                setColor(if (active) 0xFF58E4D3.toInt() else 0x00000000)
+                setColor(if (active) EchoUiTokens.ACCENT else 0x00000000)
             }
-            btn.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), fill, null)
+            btn.background = RippleDrawable(
+                ColorStateList.valueOf(if (active) EchoUiTokens.RIPPLE_DARK else EchoUiTokens.RIPPLE_LIGHT),
+                fill,
+                null,
+            )
         }
     }
 }

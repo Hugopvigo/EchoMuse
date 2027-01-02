@@ -50,7 +50,10 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
 
     private val density = context.resources.displayMetrics.density
     private val artworkView = ImageView(context)
-    private val backButton = TextView(context)
+    private val backButton = EchoUiKit.closeButton(
+        context,
+        contentDesc = context.getString(R.string.cd_back_to_standby),
+    ) { onBackClick?.invoke() }
     private val sourceBadge = TextView(context)
     private val volumeBadge = TextView(context)
     private val titleView = TextView(context)
@@ -135,18 +138,13 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
 
         topRow.addView(View(context), LayoutParams(0, 1, 1f))
 
-        backButton.apply {
-            text = "✕"
-            textSize = 18f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            contentDescription = context.getString(R.string.cd_back_to_standby)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onBackClick?.invoke() }
-        }
-        topRow.addView(backButton, LayoutParams(dp(42), dp(42)))
+        topRow.addView(
+            backButton,
+            LayoutParams(
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+            ),
+        )
 
         infoColumn.addView(topRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
@@ -394,39 +392,28 @@ class NowPlayingView(context: Context) : LinearLayout(context) {
     }
 
     private fun applyPalette(p: ThemePalette) {
-        setBackgroundColor(p.bgTop)
-        artworkView.background = rounded(p.cardBg, 18f, p.divider)
+        val obsidian = ClockThemeEngine.palette(ClockSkin.OBSIDIAN)
+        setBackgroundColor(EchoUiTokens.BG)
+        artworkView.background = EchoUiKit.rounded(context, EchoUiTokens.CARD, EchoUiTokens.RADIUS_CARD, EchoUiTokens.BORDER)
 
-        backButton.background = rippleRounded(p.cardBg, 12f, p.divider)
-        backButton.setTextColor(p.primaryText)
+        sourceBadge.background = EchoUiKit.rounded(context, EchoUiTokens.ACCENT_SOFT, EchoUiTokens.RADIUS_PILL, EchoUiTokens.ACCENT_BORDER)
+        sourceBadge.setTextColor(EchoUiTokens.ACCENT)
 
-        sourceBadge.background = rounded(ClockThemeEngine.withAlpha(p.accent, 42), 14f, ClockThemeEngine.withAlpha(p.accent, 96))
-        sourceBadge.setTextColor(p.accent)
+        volumeBadge.background = EchoUiKit.rounded(context, EchoUiTokens.SURFACE_PILL, EchoUiTokens.RADIUS_PILL, EchoUiTokens.BORDER)
+        volumeBadge.setTextColor(EchoUiTokens.TEXT_MUTED)
 
-        volumeBadge.background = rounded(p.cardBg, 14f, p.divider)
-        volumeBadge.setTextColor(p.secondaryText)
+        titleView.setTextColor(EchoUiTokens.TEXT_PRIMARY)
+        artistView.setTextColor(EchoUiTokens.TEXT_MUTED)
 
-        titleView.setTextColor(p.primaryText)
-        artistView.setTextColor(p.secondaryText)
+        progressBar.progressDrawable = buildProgressDrawable(obsidian)
+        elapsedText.setTextColor(EchoUiTokens.TEXT_MUTED)
+        durationText.setTextColor(EchoUiTokens.TEXT_MUTED)
 
-        progressBar.progressDrawable = buildProgressDrawable(p)
-        elapsedText.setTextColor(p.secondaryText)
-        durationText.setTextColor(p.secondaryText)
-
-        prevButton.background = rippleRounded(p.cardBg, 16f, p.divider)
-        prevButton.setTextColor(p.primaryText)
-
-        toggleButton.background = rippleRounded(p.accent, 16f, p.accent)
-        toggleButton.setTextColor(contrastingText(p.accent))
-
-        nextButton.background = rippleRounded(p.cardBg, 16f, p.divider)
-        nextButton.setTextColor(p.primaryText)
-
-        volDownButton.background = rippleRounded(p.cardBg, 16f, p.divider)
-        volDownButton.setTextColor(p.primaryText)
-
-        volUpButton.background = rippleRounded(p.cardBg, 16f, p.divider)
-        volUpButton.setTextColor(p.primaryText)
+        EchoUiKit.stylePillButton(context, prevButton, EchoPillStyle.SECONDARY)
+        EchoUiKit.stylePillButton(context, toggleButton, EchoPillStyle.PRIMARY)
+        EchoUiKit.stylePillButton(context, nextButton, EchoPillStyle.SECONDARY)
+        EchoUiKit.stylePillButton(context, volDownButton, EchoPillStyle.SECONDARY)
+        EchoUiKit.stylePillButton(context, volUpButton, EchoPillStyle.SECONDARY)
     }
 
     private fun buildProgressDrawable(p: ThemePalette): Drawable {

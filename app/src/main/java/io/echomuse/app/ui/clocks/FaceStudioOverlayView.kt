@@ -19,6 +19,9 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.echomuse.app.ui.panels.EchoPillStyle
+import io.echomuse.app.ui.panels.EchoUiKit
+import io.echomuse.app.ui.panels.EchoUiTokens
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
@@ -87,11 +90,22 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
             setPadding(dp(20), dp(14), dp(20), dp(14))
         }
 
-        // Header row
+        // Header row: circular close button + title/subtitle + primary Done pill
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val closeBtn = EchoUiKit.closeButton(context) {
+            close()
+            onClose?.invoke()
+        }
+        header.addView(
+            closeBtn,
+            LinearLayout.LayoutParams(
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+            ).apply { marginEnd = dp(12) },
+        )
         val titleCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -112,7 +126,7 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
             textSize = 14f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(dp(20), dp(8), dp(20), dp(8))
+            setPadding(dp(22), dp(8), dp(22), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -120,7 +134,7 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
                 onClose?.invoke()
             }
         }
-        header.addView(doneBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
+        header.addView(doneBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
         rootContainer.addView(
             header,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -320,7 +334,7 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
         }
         card.addView(
             toggleChip,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(30)),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)),
         )
 
         return FaceCardHolder(style, card, thumb, nameTv, toggleChip)
@@ -363,27 +377,21 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
 
     private fun refreshVisuals() {
         val p = activePalette
-        setBackgroundColor(ClockThemeEngine.withAlpha(p.bgTop, 0xE6))
+        setBackgroundColor(EchoUiTokens.BG_OVERLAY)
 
-        titleView.setTextColor(p.primaryText)
+        titleView.setTextColor(EchoUiTokens.TEXT_PRIMARY)
         val count = enabledStyles.size
         subtitleView.text = if (isEs) {
             "$count esferas en rotación  •  Skin: ${skinDisplayName(selectedSkin)}"
         } else {
             "$count faces in rotation  •  Skin: ${skinDisplayName(selectedSkin)}"
         }
-        subtitleView.setTextColor(p.secondaryText)
+        subtitleView.setTextColor(EchoUiTokens.TEXT_MUTED)
 
-        doneBtn.setTextColor(p.bgTop)
-        doneBtn.background = rippleRounded(
-            fillColor = p.accent,
-            strokeColor = p.accent,
-            rippleColor = ClockThemeEngine.withAlpha(p.primaryText, 0x44),
-            radiusDp = 20f,
-        )
+        EchoUiKit.stylePillButton(context, doneBtn, EchoPillStyle.PRIMARY)
 
-        facesLabelView.setTextColor(p.secondaryText)
-        skinsLabelView.setTextColor(p.secondaryText)
+        facesLabelView.setTextColor(EchoUiTokens.ACCENT_MUTED)
+        skinsLabelView.setTextColor(EchoUiTokens.ACCENT_MUTED)
 
         for (holder in faceHolders) {
             val isSelected = holder.style == selectedStyle
@@ -391,21 +399,15 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
             val isLastEnabled = isEnabled && enabledStyles.size <= 1
 
             holder.thumbView.setPalette(p)
-            holder.nameView.setTextColor(if (isSelected) p.accent else p.primaryText)
+            holder.nameView.setTextColor(if (isSelected) EchoUiTokens.ACCENT else EchoUiTokens.TEXT_PRIMARY)
 
             holder.cardView.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpf(16f)
-                setColor(
-                    if (isSelected) {
-                        ClockThemeEngine.withAlpha(p.cardBg, 0xFF)
-                    } else {
-                        ClockThemeEngine.withAlpha(p.cardBg, 0xBB)
-                    },
-                )
+                cornerRadius = dpf(EchoUiTokens.RADIUS_TILE)
+                setColor(if (isSelected) EchoUiTokens.CARD_ACTIVE else EchoUiTokens.CARD)
                 setStroke(
                     if (isSelected) dp(2) else dp(1),
-                    if (isSelected) p.accent else ClockThemeEngine.withAlpha(p.divider, 0xAA),
+                    if (isSelected) EchoUiTokens.ACCENT else EchoUiTokens.BORDER,
                 )
             }
 
@@ -416,37 +418,22 @@ class FaceStudioOverlayView(context: Context) : FrameLayout(context) {
                 else -> "○ Hidden"
             }
             holder.toggleChip.alpha = if (isLastEnabled) 0.72f else 1f
-            holder.toggleChip.setTextColor(if (isEnabled) p.accent else p.secondaryText)
-            holder.toggleChip.background = rippleRounded(
-                fillColor = if (isEnabled) {
-                    ClockThemeEngine.withAlpha(p.accent, 0x26)
-                } else {
-                    ClockThemeEngine.withAlpha(p.bgBottom, 0x99)
-                },
-                strokeColor = if (isEnabled) {
-                    ClockThemeEngine.withAlpha(p.accent, 0x99)
-                } else {
-                    ClockThemeEngine.withAlpha(p.divider, 0x88)
-                },
-                rippleColor = ClockThemeEngine.withAlpha(p.accent, 0x40),
-                radiusDp = 15f,
+            EchoUiKit.stylePillButton(
+                context,
+                holder.toggleChip,
+                if (isEnabled) EchoPillStyle.PRIMARY else EchoPillStyle.SECONDARY,
             )
         }
 
         for (holder in skinHolders) {
             val isSelected = holder.skin == selectedSkin
-            val sp = ClockThemeEngine.palette(holder.skin)
-            holder.labelView.setTextColor(if (isSelected) p.accent else p.primaryText)
-            holder.pillView.background = rippleRounded(
-                fillColor = if (isSelected) {
-                    ClockThemeEngine.withAlpha(p.cardBg, 0xFF)
-                } else {
-                    ClockThemeEngine.withAlpha(p.cardBg, 0xA8)
-                },
-                strokeColor = if (isSelected) p.accent else ClockThemeEngine.withAlpha(sp.divider, 0xCC),
-                rippleColor = ClockThemeEngine.withAlpha(sp.accent, 0x44),
-                radiusDp = 24f,
-                strokeWidthDp = if (isSelected) 2 else 1,
+            holder.labelView.setTextColor(if (isSelected) EchoUiTokens.ON_ACCENT else EchoUiTokens.TEXT_SECONDARY)
+            holder.pillView.background = EchoUiKit.rippleRounded(
+                context = context,
+                fill = if (isSelected) EchoUiTokens.ACCENT else EchoUiTokens.SURFACE_PILL,
+                radiusDp = EchoUiTokens.RADIUS_PILL,
+                stroke = if (isSelected) EchoUiTokens.ACCENT else EchoUiTokens.BORDER,
+                ripple = if (isSelected) EchoUiTokens.RIPPLE_DARK else EchoUiTokens.RIPPLE_LIGHT,
             )
         }
     }

@@ -94,7 +94,7 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
     private val bodyView = TextView(context)
     private val imageView = ImageView(context)
     private val buttonsRow = LinearLayout(context)
-    private val closeButton = TextView(context)
+    private val closeButton = EchoUiKit.closeButton(context) { onDismiss?.invoke() }
 
     private var scope: CoroutineScope? = null
     private var imageJob: Job? = null
@@ -102,20 +102,20 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
     private var currentImageUrl: String? = null
 
     init {
-        setBackgroundColor(0xE60B0F16.toInt())
+        setBackgroundColor(EchoUiTokens.BG_OVERLAY)
         setPadding(dp(20), dp(16), dp(20), dp(16))
         isClickable = true
         isFocusable = true
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(0xFF171E2A.toInt(), 20f, 0xFF2D394D.toInt())
+            background = EchoUiKit.rounded(context, EchoUiTokens.CARD, EchoUiTokens.RADIUS_CARD, EchoUiTokens.BORDER)
             setPadding(dp(22), dp(18), dp(22), dp(18))
             isClickable = true
             isFocusable = true
         }
 
-        // Top header row: title + close button
+        // Top header row: title + unified circular close button
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -123,7 +123,7 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
         titleView.apply {
             textSize = 24f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFFF4F7FC.toInt())
+            setTextColor(EchoUiTokens.TEXT_PRIMARY)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -131,19 +131,13 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
             marginEnd = dp(12)
         })
 
-        closeButton.apply {
-            text = context.getString(R.string.card_close)
-            textSize = 15f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFFF4F7FC.toInt())
-            gravity = Gravity.CENTER
-            background = rippleRounded(0xFF263143.toInt(), 14f, 0xFF3E4E68.toInt())
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onDismiss?.invoke() }
-        }
-        header.addView(closeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+        header.addView(
+            closeButton,
+            LinearLayout.LayoutParams(
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+                dp(EchoUiTokens.CLOSE_BTN_SIZE_DP),
+            ),
+        )
         card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(14)
         })
@@ -200,25 +194,16 @@ class InteractiveCardView(context: Context) : FrameLayout(context) {
         } else {
             buttonsRow.visibility = View.VISIBLE
             card.buttons.forEachIndexed { index, button ->
-                val btn = TextView(context).apply {
-                    text = button.label
-                    textSize = 16f
-                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setTextColor(if (index == 0) 0xFF0D1419.toInt() else 0xFFF2F5FA.toInt())
-                    background = if (index == 0) {
-                        rippleRounded(0xFF58E4D3.toInt(), 14f, 0xFF58E4D3.toInt())
-                    } else {
-                        rippleRounded(0xFF273245.toInt(), 14f, 0xFF3E4E68.toInt())
-                    }
-                    setPadding(dp(22), dp(12), dp(22), dp(12))
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { onButtonClick?.invoke(card.id, button.id) }
-                }
+                val btn = EchoUiKit.pillButton(
+                    context = context,
+                    label = button.label,
+                    style = if (index == 0) EchoPillStyle.PRIMARY else EchoPillStyle.SECONDARY,
+                    minHeightDp = 50,
+                    textSizeSp = 15.5f,
+                ) { onButtonClick?.invoke(card.id, button.id) }
                 buttonsRow.addView(btn, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(52),
+                    dp(50),
                 ).apply {
                     if (index > 0) marginStart = dp(12)
                 })

@@ -529,6 +529,9 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
             startVoiceCall()
         }
 
+        if (cfg.videoCallEnabled) {
+            _state.update { it.copy(videoCallEnabled = true) }
+        }
         val ha = HomeAssistantClient(
             scope = scope,
             configProvider = { IntegrationSettings.load(ctx) },
@@ -954,7 +957,17 @@ A bedside and desk smart display running Echo Muse on LineageOS 18.1 with a 960x
     }
 
     fun toggleVideoCallMode() {
-        _state.update { it.copy(videoCallEnabled = !it.videoCallEnabled) }
+        var next = false
+        _state.update {
+            next = !it.videoCallEnabled
+            it.copy(videoCallEnabled = next)
+        }
+        appContext?.let { ctx ->
+            val cur = IntegrationSettings.load(ctx)
+            if (cur.videoCallEnabled != next) {
+                IntegrationSettings.save(ctx, cur.copy(videoCallEnabled = next))
+            }
+        }
     }
 
     internal fun attachStoreForTest(
