@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/echomuse-hero.webp" alt="EchoMuse v4 — Compañero de voz Muse AI para Amazon Echo Show 5" width="100%">
+  <img src="docs/images/echomuse-hero-v4.webp" alt="EchoMuse v4 — Compañero de voz Muse AI para Amazon Echo Show 5" width="100%">
 </p>
 
 <p align="center">
@@ -63,21 +63,51 @@ Está diseñada desde cero en Kotlin puro sobre Canvas para hardware modesto (**
 
 ## Catálogo de 18 esferas
 
-| | | | |
-|---|---|---|---|
-| ![VU Meter](docs/images/clocks/vu-meter.webp)<br>**VU Meter Hi-Fi** | ![Nixie](docs/images/clocks/nixie.webp)<br>**Nixie** | ![Split-Flap](docs/images/clocks/split-flap.webp)<br>**Split-Flap** | ![Solar Horizon](docs/images/clocks/solar-horizon.webp)<br>**Solar Horizon** |
-| ![Word Clock](docs/images/clocks/word-clock.webp)<br>**Word Clock (ES/EN)** | ![Pixel Matrix](docs/images/clocks/pixel-matrix.webp)<br>**Pixel Matrix** | ![Editorial](docs/images/clocks/editorial.webp)<br>**Editorial 12h** | ![LCARS Pro](docs/images/clocks/lcars-pro.webp)<br>**LCARS Pro** |
-| ![Flip](docs/images/clocks/flip.webp)<br>**Flip** | ![Analógico](docs/images/clocks/analog.webp)<br>**Analógico** | ![Overlap](docs/images/clocks/overlap.webp)<br>**Overlap** | ![Dashboard](docs/images/clocks/dashboard.webp)<br>**Dashboard** |
-| ![Photo Frame](docs/images/clocks/photo-frame.webp)<br>**Photo Frame** | ![Muse Stage](docs/images/clocks/muse-stage.webp)<br>**Muse Stage** | ![Night Red](docs/images/screenshots/clock-night-red.webp)<br>**Night Red** | ![Muse Dock](docs/images/screenshots/muse-dock-sunset.webp)<br>**Muse Dock** |
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/clocks/muse-dock.webp" width="100%" alt="Muse Dock"><br><b>Muse Dock</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/vu-meter.webp" width="100%" alt="VU Meter Hi-Fi"><br><b>VU Meter Hi-Fi</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/nixie.webp" width="100%" alt="Nixie"><br><b>Nixie</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/split-flap.webp" width="100%" alt="Split-Flap"><br><b>Split-Flap</b></td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/clocks/solar-horizon.webp" width="100%" alt="Solar Horizon"><br><b>Solar Horizon</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/word-clock.webp" width="100%" alt="Word Clock"><br><b>Word Clock (ES/EN)</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/pixel-matrix.webp" width="100%" alt="Pixel Matrix"><br><b>Pixel Matrix</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/editorial.webp" width="100%" alt="Editorial 12h"><br><b>Editorial 12h</b></td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/clocks/lcars-pro.webp" width="100%" alt="LCARS Pro"><br><b>LCARS Pro</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/flip.webp" width="100%" alt="Flip"><br><b>Flip</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/analog.webp" width="100%" alt="Analógico"><br><b>Analógico</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/overlap.webp" width="100%" alt="Overlap"><br><b>Overlap</b></td>
+  </tr>
+  <tr>
+    <td width="25%" align="center"><img src="docs/images/clocks/dashboard.webp" width="100%" alt="Dashboard"><br><b>Dashboard</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/photo-frame.webp" width="100%" alt="Photo Frame"><br><b>Photo Frame</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/muse-stage.webp" width="100%" alt="Muse Stage"><br><b>Muse Stage</b></td>
+    <td width="25%" align="center"><img src="docs/images/clocks/night-red.webp" width="100%" alt="Night Red"><br><b>Night Red</b></td>
+  </tr>
+</table>
 
 ---
 
 ## Vídeos en acción
 
-| EchoMuse v4.0 — Recorrido completo | EchoMuse Clock v4.0 — Esferas y relojes |
-|---|---|
-| [![EchoMuse v4.0 Demo](docs/images/screenshots/muse-dock-spotify.webp)](https://youtu.be/o00rif-azVM) | [![EchoMuse Clock v4.0 Demo](docs/images/clocks/vu-meter.webp)](https://youtu.be/1QJAARUGsVw) |
-| [Ver en YouTube →](https://youtu.be/o00rif-azVM) | [Ver en YouTube →](https://youtu.be/1QJAARUGsVw) |
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b>EchoMuse v4.0 — Recorrido completo</b><br><br>
+      <a href="https://youtu.be/o00rif-azVM"><img src="https://img.youtube.com/vi/o00rif-azVM/hqdefault.jpg" width="100%" alt="EchoMuse v4.0 Demo en YouTube"></a><br>
+      <a href="https://youtu.be/o00rif-azVM">▶ Ver vídeo en YouTube</a>
+    </td>
+    <td width="50%" align="center">
+      <b>EchoMuse Clock v4.0 — Esferas y relojes</b><br><br>
+      <a href="https://youtu.be/1QJAARUGsVw"><img src="https://img.youtube.com/vi/1QJAARUGsVw/hqdefault.jpg" width="100%" alt="EchoMuse Clock v4.0 Demo en YouTube"></a><br>
+      <a href="https://youtu.be/1QJAARUGsVw">▶ Ver vídeo en YouTube</a>
+    </td>
+  </tr>
+</table>
 
 ---
 
